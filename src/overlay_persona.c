@@ -168,7 +168,14 @@ static void hle_SetFrameBuf(void) {
     psp_display_register();
     psp_hle_call(0x289D82FE);
     psp_hle_register(0x289D82FE, "sceDisplay", "sceDisplaySetFrameBuf", hle_SetFrameBuf);
+    if (psp_arg(0) && persona_flip_hook) {
+        uint32_t v0 = psp_cpu.r[PSP_REG_V0];
+        persona_flip_hook();
+        psp_cpu.r[PSP_REG_V0] = v0;
+    }
 }
+
+void (*persona_flip_hook)(void);
 
 /* ---- the interface dialogs use ---- */
 
