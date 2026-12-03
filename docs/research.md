@@ -323,11 +323,13 @@ pass `/utf-8` to avoid misread comments.
       - `sceRtcGetCurrentClockLocalTime`, which used the local wall clock;
       - the vblank gate in `src/hle_persona.c`. It paces Persona's vblank sub-interrupt
         (interrupt 30), whose handler sets the event flag other threads wait on.
-    - Two identical hospital-to-battle runs, compared one screenshot per game second, now
-      match from the 2F Lobby through the battle. They match in the field and dialogue except
-      for a few pixels of animation phase. Larger differences remain in the title movie and
-      from the room-302 scene to the anime cutscene (see Open issues).
-    - Headless runs got faster: about 30,300 frames in 300 s, from about 25,000.
+    - Runs are still not repeatable. Four identical hospital-to-battle runs were compared in
+      two pairs, one screenshot per game second: one pair with the vblank gate on host time,
+      one with it on virtual time. Only 64 and 55 of about 450 seconds were identical. The
+      mean score was 0.69 (host time) and 0.75 (virtual time); in the battle, 0.31–0.57 and
+      about 0.97. The gate stays on virtual time. A first pair that matched from the 2F Lobby
+      through the battle was luck. The remaining cause is thread order (see Open issues).
+    - Headless runs got faster: about 26,000–30,000 frames in 300 s, from about 25,000.
 
 Open issues:
 - `libc:_getmodreent: no reent structure` and a write to 0x00000004 at start of `user_main`
@@ -341,9 +343,9 @@ Open issues:
 - PPSSPP saves are not readable yet. Persona uses secure savedata, so PPSSPP stores each file
   encrypted (16 bytes longer than the game's buffer: 540 vs 524 for `SYSI`, 19,352 vs 19,336
   for a slot). Importing them needs the PSP savedata decryption.
-- Headless runs still differ in scenes where several guest threads poll each other: the title
-  movie and the room-302 scene through the anime cutscene (item 23). Guest threads run on
-  host threads, and which one runs after a wait depends partly on the host's scheduler.
+- Headless runs are not repeatable: two runs of the same script match only in short
+  stretches, though the clocks are fixed (item 23). Guest threads run on host
+  threads, and which one runs after a wait depends on the host's scheduler.
   Repeating runs exactly needs a deterministic scheduler in psprecomp. Not yet tried.
 
 ## Lessons from the Bakemonogatari Portable project (a sibling PSP reimplementation)

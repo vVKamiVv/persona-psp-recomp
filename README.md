@@ -84,8 +84,9 @@ Backspace = Select, or an XInput controller.
 
 Headless runs can be scripted and captured frame by frame. Times and frame numbers count frames
 the game has presented (59.94 per second), and the game's clocks follow emulated time from a
-fixed date. So a run mostly lands on the same frames every time; movies and some cutscenes can
-still differ (docs/research.md, item 23). The `seconds` argument is still wall time:
+fixed date. Runs are still not repeatable: guest threads run on host threads, so the same
+script can land on different frames each time (docs/research.md, item 23). The `seconds`
+argument is still wall time:
 
 - `PERSONA_INPUT="35:start,44:cross,50:left/2"` presses buttons at those seconds for 0.15 s
   (`/2` holds for 2 seconds, e.g. to walk), saving the screen before each press as
