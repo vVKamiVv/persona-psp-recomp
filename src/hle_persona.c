@@ -149,27 +149,40 @@ static void hle_RtcGetCurrentClockLocalTime(void) {
  * result 0; replace with real savedata on disk and a drawn dialog later. */
 
 #define DIALOG_RESULT              0x1C        /* pspUtilityDialogCommon.result */
+#define MSGDIALOG_BUTTON_PRESSED   0x240       /* SceUtilityMsgDialogParams.buttonPressed */
+#define MSGDIALOG_BUTTON_YES       1
 #define SAVEDATA_ERROR_NO_DATA     0x80110307u
-#define UTILITY_STATUS_NONE        0
-#define UTILITY_STATUS_FINISHED    3
+
+/* The dialog life cycle a game drives: InitStart -> VISIBLE (game calls Update
+ * each frame) -> QUIT (game calls ShutdownStart) -> FINISHED -> NONE. */
+enum { STATUS_NONE, STATUS_INIT, STATUS_VISIBLE, STATUS_QUIT, STATUS_FINISHED };
+
+static uint32_t dialog_status(int *s) {
+    int now = *s;
+    if (now == STATUS_VISIBLE)  *s = STATUS_QUIT;   /* closes right after it is seen */
+    if (now == STATUS_FINISHED) *s = STATUS_NONE;   /* FINISHED is reported once */
+    return (uint32_t)now;
+}
 
 static int g_savedata_status, g_msgdialog_status;
 
 static void hle_SavedataInitStart(void) {
     psp_write32(psp_arg(0) + DIALOG_RESULT, SAVEDATA_ERROR_NO_DATA);
-    g_savedata_status = UTILITY_STATUS_FINISHED;
+    g_savedata_status = STATUS_VISIBLE;
     psp_ret(0);
 }
-static void hle_SavedataGetStatus(void)     { psp_ret((uint32_t)g_savedata_status); }
-static void hle_SavedataShutdownStart(void) { g_savedata_status = UTILITY_STATUS_NONE; psp_ret(0); }
+static void hle_SavedataGetStatus(void)     { psp_ret(dialog_status(&g_savedata_status)); }
+static void hle_SavedataShutdownStart(void) { g_savedata_status = STATUS_FINISHED; psp_ret(0); }
 
 static void hle_MsgDialogInitStart(void) {
-    psp_write32(psp_arg(0) + DIALOG_RESULT, 0);
-    g_msgdialog_status = UTILITY_STATUS_FINISHED;
+    uint32_t p = psp_arg(0);
+    psp_write32(p + DIALOG_RESULT, 0);
+    psp_write32(p + MSGDIALOG_BUTTON_PRESSED, MSGDIALOG_BUTTON_YES);
+    g_msgdialog_status = STATUS_VISIBLE;
     psp_ret(0);
 }
-static void hle_MsgDialogGetStatus(void)     { psp_ret((uint32_t)g_msgdialog_status); }
-static void hle_MsgDialogShutdownStart(void) { g_msgdialog_status = UTILITY_STATUS_NONE; psp_ret(0); }
+static void hle_MsgDialogGetStatus(void)     { psp_ret(dialog_status(&g_msgdialog_status)); }
+static void hle_MsgDialogShutdownStart(void) { g_msgdialog_status = STATUS_FINISHED; psp_ret(0); }
 
 /* ---- sceSas extras: remembered, not yet acted on ---- */
 

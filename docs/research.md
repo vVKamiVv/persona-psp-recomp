@@ -156,13 +156,19 @@ pass `/utf-8` to avoid misread comments.
    non-clearing `sceKernelPollEventFlag`. The earlier stub (always empty) made a loop spin.
 10. **Result**: autosave notice → ✕ → intro movie (skipped) → **title screen** ("PRESS ANY
     BUTTON") → Start → menu transition. 0 unimplemented calls; all 193 imports are now registered.
+11. **Utility dialogs**: savedata and message dialogs now follow the firmware lifecycle
+    (INIT → VISIBLE → QUIT → FINISHED → NONE after shutdown). Reporting FINISHED as 3 stalled the
+    main menu. Savedata answers "no data"; message dialogs answer "Yes".
+12. **Result** (90 s headless, Up/✕ pairs): main menu → NEW GAME → difficulty select → disclaimer
+    → opening scenes → **in-game field, "1F Empty Classroom"**, with characters and the moon-phase
+    HUD. 44 MB read from the disc, 0 unimplemented calls.
 
 Open issues:
 - `libc:_getmodreent: no reent structure` and a write to 0x00000004 at start of `user_main`
   (new threads get `$k0` = 0). Not fatal so far.
 - Movies have no picture and music is silent (skip/silent modes above).
 - `sceKernelSetEventFlag` is called ~1.6 M times in 30 s: some thread still busy-polls.
-- Savedata always reports "no data"; message dialogs close at once.
+- Savedata always reports "no data", so saving and loading do nothing yet.
 
 ## Lessons from the Bakemonogatari Portable project (a sibling PSP reimplementation)
 

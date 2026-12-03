@@ -3,7 +3,7 @@
 A static recompilation of *Shin Megami Tensei: Persona* (PSP, ULUS-10432) to a native Windows
 executable, built on [psprecomp](https://github.com/sp00nznet/psprecomp).
 
-Status: research done, recompiler bring-up starting. See [docs/research.md](docs/research.md).
+Status: early bring-up; a new game reaches the first field. See [docs/research.md](docs/research.md).
 
 ## No game data here
 
@@ -57,7 +57,8 @@ build/game/Release/persona.exe extracted/EBOOT.reloc.prx extracted 0
 Controls: arrows = d-pad, Z = ✕, X = ○, A = □, S = △, Q/W = L/R, Enter = Start,
 Backspace = Select, or an XInput controller.
 
-Status: it reaches the title screen and the menus. Movies are skipped and music is silent for now.
+Status: a new game starts and reaches the first field (the school classroom). Movies are skipped,
+music is silent, and saving does not work yet.
 
 ## Requirements
 
