@@ -1,0 +1,238 @@
+/* Firmware calls Persona imports that psprecomp does not implement yet.
+ *
+ * Registered after psp_hle_init(). Where a call is a variant of one psprecomp
+ * already implements (the async I/O family, the *CB waits), it is forwarded to
+ * that handler with psp_hle_call() so there is one code path per operation.
+ * The full import list and status is in docs/imports.md. */
+#include <psprecomp/cpu.h>
+#include <psprecomp/hle.h>
+#include <psprecomp/mem.h>
+
+#include <time.h>
+
+#define R(n)    psp_cpu.r[n]
+#define REG_V1  3
+
+/* ---- async I/O: done synchronously, the result kept per fd until polled ---- */
+
+#define MAX_FD 64
+static int64_t g_async_result[MAX_FD];
+
+static void async_store(uint32_t fd, int64_t v) { if (fd < MAX_FD) g_async_result[fd] = v; }
+
+static void hle_OpenAsync(void) {
+    psp_hle_call(0x109F50BC); /* sceIoOpen: same arguments, returns the fd */
+    int32_t fd = (int32_t)R(PSP_REG_V0);
+    if (fd >= 0) async_store((uint32_t)fd, fd);
+}
+static void hle_ReadAsync(void) {
+    uint32_t fd = psp_arg(0);
+    psp_hle_call(0x6A638D83); /* sceIoRead */
+    async_store(fd, (int32_t)R(PSP_REG_V0));
+    psp_ret(0);
+}
+static void hle_LseekAsync(void) {
+    uint32_t fd = psp_arg(0);
+    psp_hle_call(0x27EB27B8); /* sceIoLseek: 64-bit result in $v0:$v1 */
+    async_store(fd, (int64_t)(((uint64_t)R(REG_V1) << 32) | R(PSP_REG_V0)));
+    psp_ret(0);
+}
+static void hle_CloseAsync(void) {
+    uint32_t fd = psp_arg(0);
+    psp_hle_call(0x810C4BC3); /* sceIoClose */
+    async_store(fd, (int32_t)R(PSP_REG_V0));
+    psp_ret(0);
+}
+static void hle_WaitAsync(void) { /* PollAsync and WaitAsyncCB: everything already finished */
+    uint32_t fd = psp_arg(0), res = psp_arg(1);
+    int64_t v = fd < MAX_FD ? g_async_result[fd] : 0;
+    if (res) { psp_write32(res, (uint32_t)v); psp_write32(res + 4, (uint32_t)((uint64_t)v >> 32)); }
+    psp_ret(0);
+}
+
+/* ---- UMD: the disc is always in and readable ---- */
+
+#define UMD_PRESENT_READY_READABLE 0x32u
+static void hle_UmdGetDriveStat(void) { psp_ret(UMD_PRESENT_READY_READABLE); }
+static void hle_UmdCheckMedium(void)  { psp_ret(1); }
+
+/* ---- lightweight mutexes: state lives in the guest workarea ---- */
+
+static uint32_t current_thread(void) { psp_hle_call(0x293B45B8); return R(PSP_REG_V0); } /* sceKernelGetThreadId */
+
+static void hle_CreateLwMutex(void) {
+    uint32_t w = psp_arg(0), attr = psp_arg(2), init = psp_arg(3);
+    psp_write32(w + 0, init);
+    psp_write32(w + 4, init ? current_thread() : 0);
+    psp_write32(w + 8, attr);
+    psp_ret(0);
+}
+static void hle_LockLwMutex(void) {
+    uint32_t w = psp_arg(0), count = psp_arg(1), self = current_thread();
+    while (psp_read32(w) != 0 && psp_read32(w + 4) != self)
+        psp_threadman_yield(); /* held by another guest thread: let it run */
+    psp_write32(w + 0, psp_read32(w) + count);
+    psp_write32(w + 4, self);
+    psp_ret(0);
+}
+static void hle_UnlockLwMutex(void) {
+    uint32_t w = psp_arg(0), count = psp_arg(1), c = psp_read32(w);
+    c = c > count ? c - count : 0;
+    psp_write32(w, c);
+    if (!c) psp_write32(w + 4, 0);
+    psp_ret(0);
+}
+
+/* ---- threads and time ---- */
+
+static void hle_WaitSemaCB(void)            { psp_hle_call(0x4E3A1105); } /* sceKernelWaitSema */
+static void hle_TerminateDeleteThread(void) { psp_hle_call(0x616403BA); psp_hle_call(0x9FA03CD3); }
+static void hle_GetSystemTimeLow(void)      { psp_ret((uint32_t)psp_threadman_vtime_us()); }
+
+/* shortcut: reports an empty flag with no waiters; implement from threadman's state if the game branches on it. */
+static void hle_ReferEventFlagStatus(void) {
+    uint32_t info = psp_arg(1);
+    for (uint32_t i = 4; i < 0x34; i += 4) psp_write32(info + i, 0);
+    psp_ret(0);
+}
+
+/* ---- display ---- */
+
+static void hle_WaitVblankCB(void)    { psp_hle_call(0x46F186C3); } /* sceDisplayWaitVblankStartCB */
+static void hle_GetVcount(void)       { psp_ret((uint32_t)psp_display_vblanks()); }
+static void hle_GetFramePerSec(void)  { psp_cpu.f[0] = 59.9400599f; }
+
+/* ---- RTC, from the host clock ---- */
+
+#define RTC_TICKS_TO_1970 62135596800000000ull  /* microseconds from 0001-01-01 to the Unix epoch */
+
+static void hle_RtcGetTick(void) {
+    struct timespec ts;
+    timespec_get(&ts, TIME_UTC);
+    uint64_t t = RTC_TICKS_TO_1970 + (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u;
+    uint32_t p = psp_arg(0);
+    psp_write32(p, (uint32_t)t);
+    psp_write32(p + 4, (uint32_t)(t >> 32));
+    psp_ret(0);
+}
+static void hle_RtcGetCurrentClockLocalTime(void) {
+    struct timespec ts;
+    timespec_get(&ts, TIME_UTC);
+    time_t now = ts.tv_sec;
+    struct tm lt;
+    localtime_s(&lt, &now);
+    uint32_t p = psp_arg(0); /* ScePspDateTime */
+    psp_write16(p + 0, (uint16_t)(lt.tm_year + 1900));
+    psp_write16(p + 2, (uint16_t)(lt.tm_mon + 1));
+    psp_write16(p + 4, (uint16_t)lt.tm_mday);
+    psp_write16(p + 6, (uint16_t)lt.tm_hour);
+    psp_write16(p + 8, (uint16_t)lt.tm_min);
+    psp_write16(p + 10, (uint16_t)lt.tm_sec);
+    psp_write32(p + 12, (uint32_t)(ts.tv_nsec / 1000));
+    psp_ret(0);
+}
+
+/* ---- utility dialogs: finish at once ----
+ * shortcut: savedata always reports "no data" and message dialogs close with
+ * result 0; replace with real savedata on disk and a drawn dialog later. */
+
+#define DIALOG_RESULT              0x1C        /* pspUtilityDialogCommon.result */
+#define SAVEDATA_ERROR_NO_DATA     0x80110307u
+#define UTILITY_STATUS_NONE        0
+#define UTILITY_STATUS_FINISHED    3
+
+static int g_savedata_status, g_msgdialog_status;
+
+static void hle_SavedataInitStart(void) {
+    psp_write32(psp_arg(0) + DIALOG_RESULT, SAVEDATA_ERROR_NO_DATA);
+    g_savedata_status = UTILITY_STATUS_FINISHED;
+    psp_ret(0);
+}
+static void hle_SavedataGetStatus(void)     { psp_ret((uint32_t)g_savedata_status); }
+static void hle_SavedataShutdownStart(void) { g_savedata_status = UTILITY_STATUS_NONE; psp_ret(0); }
+
+static void hle_MsgDialogInitStart(void) {
+    psp_write32(psp_arg(0) + DIALOG_RESULT, 0);
+    g_msgdialog_status = UTILITY_STATUS_FINISHED;
+    psp_ret(0);
+}
+static void hle_MsgDialogGetStatus(void)     { psp_ret((uint32_t)g_msgdialog_status); }
+static void hle_MsgDialogShutdownStart(void) { g_msgdialog_status = UTILITY_STATUS_NONE; psp_ret(0); }
+
+/* ---- sceSas extras: remembered, not yet acted on ---- */
+
+static uint32_t g_sas_grain = 256, g_sas_outputmode;
+static void hle_SasGetGrain(void)       { psp_ret(g_sas_grain); }
+static void hle_SasSetGrain(void)       { g_sas_grain = psp_arg(1); psp_ret(0); }
+static void hle_SasGetOutputmode(void)  { psp_ret(g_sas_outputmode); }
+static void hle_SasSetOutputmode(void)  { g_sas_outputmode = psp_arg(1); psp_ret(0); }
+/* shortcut: reports every voice silent; read real envelopes once psprecomp's sascore exposes them. */
+static void hle_SasGetAllEnvelopeHeights(void) {
+    uint32_t heights = psp_arg(1);
+    for (uint32_t i = 0; i < 32; i++) psp_write32(heights + i * 4, 0);
+    psp_ret(0);
+}
+
+/* ---- calls that only need to succeed ---- */
+
+static void hle_ok(void) { psp_ret(0); }
+static void hle_LoadModule(void) { psp_ret(0x00002000u); } /* a positive module id */
+
+void persona_hle_register(void) {
+    psp_hle_register(0x89AA9906, "IoFileMgrForUser", "sceIoOpenAsync",   hle_OpenAsync);
+    psp_hle_register(0xA0B5A7C2, "IoFileMgrForUser", "sceIoReadAsync",   hle_ReadAsync);
+    psp_hle_register(0x71B19E77, "IoFileMgrForUser", "sceIoLseekAsync",  hle_LseekAsync);
+    psp_hle_register(0xFF5940B6, "IoFileMgrForUser", "sceIoCloseAsync",  hle_CloseAsync);
+    psp_hle_register(0x3251EA56, "IoFileMgrForUser", "sceIoPollAsync",   hle_WaitAsync);
+    psp_hle_register(0x35DBD746, "IoFileMgrForUser", "sceIoWaitAsyncCB", hle_WaitAsync);
+    psp_hle_register(0x54F5FB11, "IoFileMgrForUser", "sceIoDevctl",      hle_ok);
+
+    psp_hle_register(0x6B4A146C, "sceUmdUser", "sceUmdGetDriveStat",    hle_UmdGetDriveStat);
+    psp_hle_register(0x46EBB729, "sceUmdUser", "sceUmdCheckMedium",     hle_UmdCheckMedium);
+    psp_hle_register(0xC6183D47, "sceUmdUser", "sceUmdActivate",        hle_ok);
+    psp_hle_register(0xE83742BA, "sceUmdUser", "sceUmdDeactivate",      hle_ok);
+    psp_hle_register(0x8EF08FCE, "sceUmdUser", "sceUmdWaitDriveStat",   hle_ok);
+    psp_hle_register(0x4A9E5E29, "sceUmdUser", "sceUmdWaitDriveStatCB", hle_ok);
+    psp_hle_register_unnamed(0x6AF9B50A, "sceUmdUser", hle_ok);
+
+    psp_hle_register(0x19CFF145, "ThreadManForUser", "sceKernelCreateLwMutex", hle_CreateLwMutex);
+    psp_hle_register(0x60107536, "ThreadManForUser", "sceKernelDeleteLwMutex", hle_ok);
+    psp_hle_register(0xBEA46419, "Kernel_Library",   "sceKernelLockLwMutex",   hle_LockLwMutex);
+    psp_hle_register(0x15B6446B, "Kernel_Library",   "sceKernelUnlockLwMutex", hle_UnlockLwMutex);
+
+    psp_hle_register(0x6D212BAC, "ThreadManForUser", "sceKernelWaitSemaCB",            hle_WaitSemaCB);
+    psp_hle_register(0x383F7BCC, "ThreadManForUser", "sceKernelTerminateDeleteThread", hle_TerminateDeleteThread);
+    psp_hle_register(0x369ED59D, "ThreadManForUser", "sceKernelGetSystemTimeLow",      hle_GetSystemTimeLow);
+    psp_hle_register(0xA66B0120, "ThreadManForUser", "sceKernelReferEventFlagStatus",  hle_ReferEventFlagStatus);
+
+    psp_hle_register(0x8EB9EC49, "sceDisplay", "sceDisplayWaitVblankCB",   hle_WaitVblankCB);
+    psp_hle_register(0x9C6EAAD7, "sceDisplay", "sceDisplayGetVcount",      hle_GetVcount);
+    psp_hle_register(0x4D4E10EC, "sceDisplay", "sceDisplayIsVblank",       hle_ok);
+    psp_hle_register(0xDBA6C4C4, "sceDisplay", "sceDisplayGetFramePerSec", hle_GetFramePerSec);
+
+    psp_hle_register(0x6FF40ACC, "sceRtc", "sceRtcGetTick",                  hle_RtcGetTick);
+    psp_hle_register(0xE7C27D1B, "sceRtc", "sceRtcGetCurrentClockLocalTime", hle_RtcGetCurrentClockLocalTime);
+
+    psp_hle_register(0x50C4CD57, "sceUtility", "sceUtilitySavedataInitStart",     hle_SavedataInitStart);
+    psp_hle_register(0x8874DBE0, "sceUtility", "sceUtilitySavedataGetStatus",     hle_SavedataGetStatus);
+    psp_hle_register(0xD4B95FFB, "sceUtility", "sceUtilitySavedataUpdate",        hle_ok);
+    psp_hle_register(0x9790B33C, "sceUtility", "sceUtilitySavedataShutdownStart", hle_SavedataShutdownStart);
+    psp_hle_register(0x2AD8E239, "sceUtility", "sceUtilityMsgDialogInitStart",     hle_MsgDialogInitStart);
+    psp_hle_register(0x9A1C91D7, "sceUtility", "sceUtilityMsgDialogGetStatus",     hle_MsgDialogGetStatus);
+    psp_hle_register(0x95FC253B, "sceUtility", "sceUtilityMsgDialogUpdate",        hle_ok);
+    psp_hle_register(0x67AF3428, "sceUtility", "sceUtilityMsgDialogShutdownStart", hle_MsgDialogShutdownStart);
+    psp_hle_register(0x2A2B3DE0, "sceUtility", "sceUtilityLoadModule",             hle_ok);
+
+    psp_hle_register(0xBD11B7C2, "sceSasCore", "__sceSasGetGrain",              hle_SasGetGrain);
+    psp_hle_register(0xD1E0A01E, "sceSasCore", "__sceSasSetGrain",              hle_SasSetGrain);
+    psp_hle_register(0xE175EF66, "sceSasCore", "__sceSasGetOutputmode",         hle_SasGetOutputmode);
+    psp_hle_register(0xE855BF76, "sceSasCore", "__sceSasSetOutputmode",         hle_SasSetOutputmode);
+    psp_hle_register(0x07F58C24, "sceSasCore", "__sceSasGetAllEnvelopeHeights", hle_SasGetAllEnvelopeHeights);
+    psp_hle_register(0xE1CD9561, "sceSasCore", "__sceSasSetVoicePCM",           hle_ok);
+
+    psp_hle_register(0x36AA6E91, "sceImpose",        "sceImposeSetLanguageMode",      hle_ok);
+    psp_hle_register(0x3EE30821, "UtilsForUser",     "sceKernelDcacheWritebackRange", hle_ok);
+    psp_hle_register(0x977DE386, "ModuleMgrForUser", "sceKernelLoadModule",           hle_LoadModule);
+    psp_hle_register_unnamed(0x8F2DF740, "ModuleMgrForUser", hle_ok);
+    psp_hle_register_unnamed(0x91DE343C, "SysMemUserForUser", hle_ok);
+}

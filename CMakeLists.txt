@@ -9,6 +9,8 @@ if(MSVC)
     add_compile_options(/utf-8)
 endif()
 
+# Persona's threads wait on each other; psprecomp's inline mode stops at the first such wait.
+set(PSPRECOMP_REAL_THREADS ON CACHE BOOL "Cooperative host threads (required by Persona)")
 add_subdirectory(external/psprecomp)
 
 # C generated from the player's own EBOOT by `allegrexrecomp emit` (see README).
@@ -25,5 +27,5 @@ if(MSVC)
     target_compile_options(persona_generated PRIVATE /W1)
 endif()
 
-add_executable(persona src/main.c)
+add_executable(persona src/main.c src/hle_persona.c src/io_persona.c)
 target_link_libraries(persona PRIVATE persona_generated)

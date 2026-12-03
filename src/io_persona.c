@@ -1,0 +1,158 @@
+/* File I/O on file descriptors, owned by the host instead of psprecomp.
+ *
+ * Persona reads its data as raw disc sectors: it opens paths like
+ * "disc0:/sce_lbn0xe020_size0x126b0" (logical block 0xE020, 0x126B0 bytes).
+ * Those are served straight from the ISO; any other path maps to a host file
+ * under the root, the way psprecomp maps it (disc0:/umd0: -> disc, ms0: -> ms).
+ * psprecomp keeps sceIoGetstat and sceIoRename, which take paths, not fds. */
+#include <psprecomp/cpu.h>
+#include <psprecomp/hle.h>
+#include <psprecomp/mem.h>
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define SECTOR        2048u
+#define FD_BASE       3        /* 0-2 are the std streams */
+#define MAX_OPEN      64
+#define PSP_O_WRONLY  0x0002u
+#define PSP_O_RDWR    0x0003u
+#define PSP_O_APPEND  0x0100u
+#define PSP_O_CREAT   0x0200u
+#define PSP_O_TRUNC   0x0400u
+#define ERR_NOENT     0x80010002u
+#define ERR_BADF      0x80010009u
+#define ERR_MFILE     0x80010018u
+#define ERR_INVAL     0x80010016u
+
+typedef struct {
+    FILE    *f;
+    uint64_t base;   /* byte offset of the file inside f (an LBN window), else 0 */
+    uint64_t size;   /* window size for LBN opens; UINT64_MAX for host files */
+    uint64_t pos;
+} open_file;
+
+static open_file g_open[MAX_OPEN];
+static char      g_root[512] = "extracted";
+static char      g_iso[512]  = "Shin Megami Tensei - Persona.iso";
+static uint64_t  g_bytes_read;
+
+uint64_t persona_io_bytes_read(void) { return g_bytes_read; }
+
+static open_file *get(uint32_t fd) {
+    if (fd < FD_BASE || fd >= FD_BASE + MAX_OPEN || !g_open[fd - FD_BASE].f) return NULL;
+    return &g_open[fd - FD_BASE];
+}
+
+static const char *strip_device(const char *p, const char **sub) {
+    static const struct { const char *dev, *sub; } map[] = {
+        { "disc0:", "disc" }, { "umd0:", "disc" }, { "ms0:", "ms" }, { "flash0:", "flash" }, { "host0:", "host" },
+    };
+    *sub = "disc";
+    for (size_t i = 0; i < sizeof map / sizeof map[0]; i++) {
+        size_t n = strlen(map[i].dev);
+        if (!strncmp(p, map[i].dev, n)) { p += n; *sub = map[i].sub; break; }
+    }
+    while (*p == '/' || *p == '\\') p++;
+    return p;
+}
+
+static void hle_Open(void) {
+    char guest[512], host[1100];
+    uint32_t name = psp_arg(0), flags = psp_arg(1);
+    if (!name) { psp_ret(ERR_INVAL); return; }
+    psp_str(name, guest, sizeof guest);
+
+    int slot = -1;
+    for (int i = 0; i < MAX_OPEN; i++) if (!g_open[i].f) { slot = i; break; }
+    if (slot < 0) { psp_ret(ERR_MFILE); return; }
+
+    const char *sub, *rest = strip_device(guest, &sub);
+    unsigned lbn = 0, size = 0;
+    open_file o = { NULL, 0, UINT64_MAX, 0 };
+    if (!strcmp(sub, "disc") && sscanf(rest, "sce_lbn%x_size%x", &lbn, &size) == 2) {
+        o.f = fopen(g_iso, "rb");
+        o.base = (uint64_t)lbn * SECTOR;
+        o.size = size;
+    } else if (rest[0]) {
+        snprintf(host, sizeof host, "%s/%s/%s", g_root, sub, rest);
+        const char *mode = "rb";
+        if (flags & PSP_O_TRUNC)                      mode = (flags & PSP_O_RDWR) == PSP_O_RDWR ? "w+b" : "wb";
+        else if (flags & PSP_O_APPEND)                mode = "ab";
+        else if ((flags & PSP_O_RDWR) == PSP_O_RDWR)  mode = "r+b";
+        else if (flags & PSP_O_WRONLY)                mode = (flags & PSP_O_CREAT) ? "wb" : "r+b";
+        o.f = fopen(host, mode);
+        if (!o.f && (flags & PSP_O_CREAT)) o.f = fopen(host, "w+b");
+    }
+    if (getenv("PSPRECOMP_TRACE_IO"))
+        fprintf(stderr, "io: open \"%s\" -> %s\n", guest, o.f ? "ok" : "not found");
+    if (!o.f) { psp_ret(ERR_NOENT); return; }
+    g_open[slot] = o;
+    psp_ret((uint32_t)(FD_BASE + slot));
+}
+
+static void hle_Close(void) {
+    open_file *o = get(psp_arg(0));
+    if (!o) { psp_ret(ERR_BADF); return; }
+    fclose(o->f);
+    memset(o, 0, sizeof *o);
+    psp_ret(0);
+}
+
+static void hle_Read(void) {
+    open_file *o = get(psp_arg(0));
+    uint32_t buf = psp_arg(1), len = psp_arg(2);
+    if (!o) { psp_ret(ERR_BADF); return; }
+    if (o->pos >= o->size) { psp_ret(0); return; }
+    if (len > o->size - o->pos) len = (uint32_t)(o->size - o->pos);
+    void *dst = len ? psp_mem_ptr(buf, len) : NULL;
+    if (len && !dst) { psp_ret(ERR_INVAL); return; }
+    _fseeki64(o->f, (long long)(o->base + o->pos), SEEK_SET);
+    size_t n = len ? fread(dst, 1, len, o->f) : 0;
+    o->pos += n;
+    g_bytes_read += n;
+    psp_ret((uint32_t)n);
+}
+
+static void hle_Write(void) {
+    uint32_t fd = psp_arg(0), buf = psp_arg(1), len = psp_arg(2);
+    const void *src = len ? psp_mem_ptr(buf, len) : NULL;
+    if (len && !src) { psp_ret(ERR_INVAL); return; }
+    if (fd == 1 || fd == 2) { fwrite(src, 1, len, fd == 1 ? stdout : stderr); psp_ret(len); return; }
+    open_file *o = get(fd);
+    if (!o || o->size != UINT64_MAX) { psp_ret(ERR_BADF); return; } /* the disc is read-only */
+    _fseeki64(o->f, (long long)o->pos, SEEK_SET);
+    size_t n = fwrite(src, 1, len, o->f);
+    o->pos += n;
+    psp_ret((uint32_t)n);
+}
+
+static void hle_Lseek(void) {
+    /* o32: fd in $a0, the 64-bit offset in the aligned pair $a2:$a3, whence in $t0 */
+    open_file *o = get(psp_arg(0));
+    int64_t off = (int64_t)(((uint64_t)psp_arg(3) << 32) | psp_arg(2));
+    uint32_t whence = psp_arg(4);
+    int64_t r;
+    if (!o) {
+        r = (int32_t)ERR_BADF;
+    } else {
+        int64_t end = (int64_t)o->size;
+        if (o->size == UINT64_MAX) { _fseeki64(o->f, 0, SEEK_END); end = _ftelli64(o->f); }
+        int64_t from = whence == 1 ? (int64_t)o->pos : whence == 2 ? end : 0;
+        r = from + off < 0 ? (int32_t)ERR_INVAL : from + off;
+        if (r >= 0) o->pos = (uint64_t)r;
+    }
+    psp_cpu.r[PSP_REG_V0] = (uint32_t)r;
+    psp_cpu.r[3] = (uint32_t)((uint64_t)r >> 32); /* $v1 */
+}
+
+void persona_io_register(const char *root, const char *iso) {
+    if (root) snprintf(g_root, sizeof g_root, "%s", root);
+    if (iso)  snprintf(g_iso, sizeof g_iso, "%s", iso);
+    psp_hle_register(0x109F50BC, "IoFileMgrForUser", "sceIoOpen",  hle_Open);
+    psp_hle_register(0x810C4BC3, "IoFileMgrForUser", "sceIoClose", hle_Close);
+    psp_hle_register(0x6A638D83, "IoFileMgrForUser", "sceIoRead",  hle_Read);
+    psp_hle_register(0x42EC03AC, "IoFileMgrForUser", "sceIoWrite", hle_Write);
+    psp_hle_register(0x27EB27B8, "IoFileMgrForUser", "sceIoLseek", hle_Lseek);
+}
