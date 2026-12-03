@@ -27,5 +27,5 @@ if(MSVC)
     target_compile_options(persona_generated PRIVATE /W1)
 endif()
 
-add_executable(persona src/main.c src/hle_persona.c src/io_persona.c)
+add_executable(persona src/main.c src/hle_persona.c src/io_persona.c src/mpeg_persona.c src/atrac_persona.c)
 target_link_libraries(persona PRIVATE persona_generated)

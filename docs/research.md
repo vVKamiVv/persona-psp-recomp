@@ -144,11 +144,24 @@ pass `/utf-8` to avoid misread comments.
    served from the ISO at lba × 2048. Our host owns the fd-based I/O calls for this.
 5. **Result** (30 s headless): 1.2 MB read, 2,323 vblanks, 32 M GE commands, 0 unimplemented
    calls. The screen shows the autosave notice, waiting for ✕.
+6. **Input**: `PERSONA_INPUT="4:cross,18:start"` scripts presses in headless runs and saves the
+   screen before each one (`build/shot_NN.ppm`; `tools/ppm2png.py` converts). `seconds = 0`
+   opens psprecomp's window (keyboard/XInput) instead.
+7. **Movies** (`src/mpeg_persona.c`, skip mode): ring buffer is real and calls the game's read
+   callback, so each PSMF file streams to EOF; access units answer "no data" (0x80618001), which
+   ends the movie. Before this, unimplemented calls returned 0 and the player spun forever.
+8. **Music** (`src/atrac_persona.c`, silent mode): RIFF header parsed for channels/frame size/length,
+   decode returns silence and advances the position, tracks loop or end as asked.
+9. **Event flags**: `sceKernelReferEventFlagStatus` now reads the real pattern through a
+   non-clearing `sceKernelPollEventFlag`. The earlier stub (always empty) made a loop spin.
+10. **Result**: autosave notice → ✕ → intro movie (skipped) → **title screen** ("PRESS ANY
+    BUTTON") → Start → menu transition. 0 unimplemented calls; all 193 imports are now registered.
 
 Open issues:
 - `libc:_getmodreent: no reent structure` and a write to 0x00000004 at start of `user_main`
   (new threads get `$k0` = 0). Not fatal so far.
-- No window/input yet; sceMpeg (movies) and sceAtrac (music) are still unimplemented.
+- Movies have no picture and music is silent (skip/silent modes above).
+- `sceKernelSetEventFlag` is called ~1.6 M times in 30 s: some thread still busy-polls.
 - Savedata always reports "no data"; message dialogs close at once.
 
 ## Lessons from the Bakemonogatari Portable project (a sibling PSP reimplementation)

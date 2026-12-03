@@ -89,11 +89,23 @@ static void hle_WaitSemaCB(void)            { psp_hle_call(0x4E3A1105); } /* sce
 static void hle_TerminateDeleteThread(void) { psp_hle_call(0x616403BA); psp_hle_call(0x9FA03CD3); }
 static void hle_GetSystemTimeLow(void)      { psp_ret((uint32_t)psp_threadman_vtime_us()); }
 
-/* shortcut: reports an empty flag with no waiters; implement from threadman's state if the game branches on it. */
+/* SceKernelEventFlagInfo: the current pattern is read with a non-clearing
+ * sceKernelPollEventFlag(uid, all bits, OR), which writes it before testing.
+ * shortcut: name, attributes and waiter count read as zero. */
+#define EVF_INFO_CURRENT 44
+#define EVF_INFO_END     0x34
+#define PSP_EVENT_WAITOR 1u
 static void hle_ReferEventFlagStatus(void) {
-    uint32_t info = psp_arg(1);
-    for (uint32_t i = 4; i < 0x34; i += 4) psp_write32(info + i, 0);
-    psp_ret(0);
+    uint32_t uid = psp_arg(0), info = psp_arg(1);
+    for (uint32_t i = 4; i < EVF_INFO_END; i += 4) psp_write32(info + i, 0);
+    uint32_t saved[4] = { R(PSP_REG_A0), R(PSP_REG_A0 + 1), R(PSP_REG_A0 + 2), R(PSP_REG_A0 + 3) };
+    R(PSP_REG_A0) = uid;
+    R(PSP_REG_A0 + 1) = 0xFFFFFFFFu;
+    R(PSP_REG_A0 + 2) = PSP_EVENT_WAITOR;
+    R(PSP_REG_A0 + 3) = info + EVF_INFO_CURRENT;
+    psp_hle_call(0x30FD48F0); /* sceKernelPollEventFlag */
+    for (int i = 0; i < 4; i++) R(PSP_REG_A0 + i) = saved[i];
+    psp_ret(R(PSP_REG_V0) == SCE_KERNEL_ERROR_UNKNOWN_UID ? SCE_KERNEL_ERROR_UNKNOWN_UID : 0);
 }
 
 /* ---- display ---- */
