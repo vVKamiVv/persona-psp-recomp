@@ -138,6 +138,21 @@ int main(void) {
     CHECK(cancel_load(yes, 2) == 1);
     CHECK(cancel_load(back, 1) == 3);              /* V3: Back answers 3 */
 
+    /* AUTODELETE, as the game drops its suspend save once loaded. */
+    CHECK(run(9, "SYSI", NULL) == 0);
+    CHECK(run(0, "SYSI", NULL) == 0x80110307u);
+    CHECK(run(9, "SYSI", NULL) == 0x80110347u);
+
+    /* sceRtcGetTick(date, &tick), which Persona's play-time clock uses. */
+    psp_write16(BUF, 2000); psp_write16(BUF + 2, 3); psp_write16(BUF + 4, 1);
+    psp_write16(BUF + 6, 12); psp_write16(BUF + 8, 34); psp_write16(BUF + 10, 56);
+    psp_write32(BUF + 12, 789);
+    psp_cpu.r[PSP_REG_A0] = BUF;
+    psp_cpu.r[PSP_REG_A1] = BUF + 32;
+    psp_hle_call(0x6FF40ACC);
+    uint64_t tick = psp_read32(BUF + 32) | (uint64_t)psp_read32(BUF + 36) << 32;
+    CHECK(psp_cpu.r[PSP_REG_V0] == 0 && tick == 63087510896000789ull);   /* from Python's datetime */
+
     puts(failures ? "test_savedata: FAILED" : "test_savedata: ok");
     return failures != 0;
 }

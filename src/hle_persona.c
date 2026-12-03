@@ -166,15 +166,23 @@ static void hle_GetFramePerSec(void)  { psp_cpu.f[0] = 59.9400599f; }
 
 /* ---- RTC, from the host clock ---- */
 
-#define RTC_TICKS_TO_1970 62135596800000000ull  /* microseconds from 0001-01-01 to the Unix epoch */
+#define RTC_DAYS_TO_1970 719162   /* days from 0001-01-01 to the Unix epoch */
 
+/* sceRtcGetTick(const ScePspDateTime *date, u64 *tick): microseconds since
+ * 0001-01-01 for that date. Persona times play with it (local clock -> tick). */
 static void hle_RtcGetTick(void) {
-    struct timespec ts;
-    timespec_get(&ts, TIME_UTC);
-    uint64_t t = RTC_TICKS_TO_1970 + (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u;
-    uint32_t p = psp_arg(0);
-    psp_write32(p, (uint32_t)t);
-    psp_write32(p + 4, (uint32_t)(t >> 32));
+    uint32_t d = psp_arg(0), out = psp_arg(1);
+    int64_t y = psp_read16(d), m = psp_read16(d + 2), day = psp_read16(d + 4);
+    if (!out || m < 1 || m > 12 || day < 1 || day > 31) { psp_ret(0x80000102u); return; }   /* invalid value */
+    /* Days from 1970-01-01 to y-m-day (proleptic Gregorian, H. Hinnant's days_from_civil). */
+    y -= m <= 2;
+    int64_t era = (y >= 0 ? y : y - 399) / 400, yoe = y - era * 400;
+    int64_t doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + day - 1;
+    int64_t days = era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468 + RTC_DAYS_TO_1970;
+    uint64_t secs = (uint64_t)days * 86400u + psp_read16(d + 6) * 3600u + psp_read16(d + 8) * 60u + psp_read16(d + 10);
+    uint64_t t = secs * 1000000u + psp_read32(d + 12);
+    psp_write32(out, (uint32_t)t);
+    psp_write32(out + 4, (uint32_t)(t >> 32));
     psp_ret(0);
 }
 static void hle_RtcGetCurrentClockLocalTime(void) {

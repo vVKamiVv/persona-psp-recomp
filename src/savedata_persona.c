@@ -22,8 +22,11 @@
 #ifdef _WIN32
 #include <direct.h>
 #define make_dir(p) _mkdir(p)
+#define remove_dir(p) _rmdir(p)
 #else
+#include <unistd.h>
 #define make_dir(p) mkdir((p), 0777)
+#define remove_dir(p) rmdir(p)
 #endif
 
 #include "overlay_persona.h"
@@ -46,9 +49,11 @@ void persona_dialog_buttons(uint32_t params, uint32_t *ok, uint32_t *back, const
 #define SFOPARAM_SIZE 0x504
 #define CANCELLED     1      /* result when the player backs out of the list */
 
-enum { AUTOLOAD = 0, AUTOSAVE = 1, LOAD = 2, SAVE = 3, LISTLOAD = 4, LISTSAVE = 5 };
+enum { AUTOLOAD = 0, AUTOSAVE = 1, LOAD = 2, SAVE = 3, LISTLOAD = 4, LISTSAVE = 5,
+       AUTODELETE = 9, DELETE = 10 };
 
 #define ERR_LOAD_NO_DATA  0x80110307u
+#define ERR_DELETE_NO_DATA 0x80110347u
 #define ERR_LOAD_ACCESS   0x80110305u   /* read failed */
 #define ERR_SAVE_ACCESS   0x80110385u   /* write failed */
 #define MAX_LIST 64
@@ -108,6 +113,18 @@ static uint32_t do_load(uint32_t p, const char *save) {
     return 0;
 }
 
+/* The game deletes its suspend save ("CNTI") once it has been loaded. */
+static uint32_t do_delete(uint32_t p, const char *save) {
+    char dir[600], path[640];
+    save_dir(p, save, dir, sizeof dir);
+    save_file(p, save, path, sizeof path);
+    int gone = remove(path) == 0;
+    snprintf(path, sizeof path, "%s/PARAM.BIN", dir);
+    remove(path);
+    remove_dir(dir);
+    return gone ? 0 : ERR_DELETE_NO_DATA;
+}
+
 static uint32_t do_save(uint32_t p, const char *save) {
     char dir[600], path[640];
     save_dir(p, save, dir, sizeof dir);
@@ -153,7 +170,8 @@ static struct {
     int slot[MAX_LIST];            /* row -> index in names */
 } g_pick;
 
-/* A row: the save's own title and first detail line, then when it was saved. */
+/* A row: the save's detail lines (Persona: "name Lv / place / play time
+ * difficulty"), else its title, then when it was saved. */
 static void slot_label(uint32_t p, int i, char *out, size_t n) {
     char dir[600], path[640], sfo[SFOPARAM_SIZE + 1] = { 0 }, when[32];
     time_t t = (time_t)g_pick.time[i];
@@ -164,7 +182,16 @@ static void slot_label(uint32_t p, int i, char *out, size_t n) {
     if (f) { fread(sfo, 1, SFOPARAM_SIZE, f); fclose(f); }
     char *title = sfo + 0x80, *detail = sfo + 0x100;
     sfo[0xFF] = 0;
-    detail[strcspn(detail, "\r\n")] = 0;
+    char lines[0x400 * 2];                 /* the detail lines, two spaces between */
+    size_t k = 0;
+    for (const char *c = detail; *c && k < sizeof lines - 3; c++) {
+        if (*c == '\r') continue;
+        if (*c == '\n') { lines[k++] = ' '; lines[k++] = ' '; }
+        else lines[k++] = *c;
+    }
+    lines[k] = 0;
+    detail = lines;
+    if (*detail) title = "";
 #ifdef _WIN32
     localtime_s(&lt, &t);
 #else
@@ -281,6 +308,8 @@ static void hle_SavedataInitStart(void) {
         result = do_load(p, save);
     } else if (mode == AUTOSAVE || mode == SAVE) {
         result = do_save(p, save);
+    } else if (mode == AUTODELETE || mode == DELETE) {
+        result = do_delete(p, save);
     } else {
         fprintf(stderr, "savedata: mode %u not implemented, reporting no data\n", mode);
         result = ERR_LOAD_NO_DATA;
