@@ -9,7 +9,12 @@
 #include <psprecomp/hle.h>
 #include <psprecomp/mem.h>
 
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <time.h>
+
+#include "overlay_persona.h"
 
 #define R(n)    psp_cpu.r[n]
 #define REG_V1  3
@@ -189,36 +194,104 @@ static void hle_RtcGetCurrentClockLocalTime(void) {
     psp_ret(0);
 }
 
-/* ---- utility dialogs: finish at once ----
- * Savedata is in src/savedata_persona.c.
- * shortcut: message dialogs close at once answering "Yes"; draw them later. */
-
-#define DIALOG_RESULT              0x1C        /* pspUtilityDialogCommon.result */
-#define MSGDIALOG_BUTTON_PRESSED   0x240       /* SceUtilityMsgDialogParams.buttonPressed */
-#define MSGDIALOG_BUTTON_YES       1
+/* ---- utility dialogs ----
+ * Savedata is in src/savedata_persona.c; both draw with src/overlay_persona.c. */
 
 /* The dialog life cycle a game drives: InitStart -> VISIBLE (game calls Update
- * each frame) -> QUIT (game calls ShutdownStart) -> FINISHED -> NONE. */
+ * each frame) -> QUIT (game calls ShutdownStart) -> FINISHED -> NONE.
+ * A dialog stays VISIBLE until `done`, which is when the player has answered. */
 enum { STATUS_NONE, STATUS_INIT, STATUS_VISIBLE, STATUS_QUIT, STATUS_FINISHED };
 
-uint32_t persona_dialog_status(int *s) {
+uint32_t persona_dialog_status(int *s, int done) {
     int now = *s;
-    if (now == STATUS_VISIBLE)  *s = STATUS_QUIT;   /* closes right after it is seen */
+    if (now == STATUS_VISIBLE && done) *s = STATUS_QUIT;
     if (now == STATUS_FINISHED) *s = STATUS_NONE;   /* FINISHED is reported once */
     return (uint32_t)now;
 }
 
-static int g_msgdialog_status;
+/* Which of cross and circle confirms: pspUtilityDialogCommon.buttonSwap, 1 = cross.
+ * The window maps Z (pad A) to cross and X (pad B) to circle. */
+void persona_dialog_buttons(uint32_t params, uint32_t *ok, uint32_t *back, const char **ok_key, const char **back_key) {
+    int cross = psp_read32(params + 8) == 1;
+    *ok   = cross ? BTN_CROSS : BTN_CIRCLE;  *ok_key   = cross ? "Z" : "X";
+    *back = cross ? BTN_CIRCLE : BTN_CROSS;  *back_key = cross ? "X" : "Z";
+}
+
+/* SceUtilityMsgDialogParams, after the 0x30-byte common header (PPSSPP's
+ * semantics for versions: V1 572 bytes, V2 580, V3 708). */
+#define MSG_RESULT   0x30
+#define MSG_TYPE     0x34      /* 0 error code, 1 text */
+#define MSG_ERRORNUM 0x38
+#define MSG_STRING   0x3C      /* char[512] */
+#define MSG_OPTIONS  0x23C
+#define MSG_PRESSED  0x240
+#define OPT_YESNO     0x10
+#define OPT_OK        0x20     /* V3 only */
+#define OPT_NOCANCEL  0x80     /* V3 only */
+#define OPT_DEFAULT_NO 0x100
+
+static struct {
+    int status, done, yesno, ok_row, cancel, cancel_code, sel;
+    uint32_t p, ok_btn, back_btn;
+    char text[520], hint[64];
+} g_msg;
+
+static void msg_show(void) {
+    persona_panel panel = { g_msg.text, { 0 }, 0, g_msg.sel, g_msg.hint };
+    if (g_msg.yesno)       { panel.rows[0] = "Yes"; panel.rows[1] = "No"; panel.count = 2; }
+    else if (g_msg.ok_row) { panel.rows[0] = "OK"; panel.count = 1; }
+    persona_overlay_show(&panel);
+}
+
+static void msg_answer(uint32_t pressed) {
+    psp_write32(g_msg.p + MSG_RESULT, 0);
+    psp_write32(g_msg.p + MSG_PRESSED, pressed);
+    persona_overlay_hide();
+    g_msg.done = 1;
+}
+
+static void msg_step(void) {
+    if (g_msg.status != STATUS_VISIBLE || g_msg.done) return;
+    uint32_t b = persona_overlay_pressed();
+    int confirm = g_msg.yesno || g_msg.ok_row || !g_msg.cancel;   /* never a dialog with no way out */
+    if (g_msg.yesno && (b & (BTN_UP | BTN_LEFT)) && g_msg.sel)     { g_msg.sel = 0; msg_show(); }
+    if (g_msg.yesno && (b & (BTN_DOWN | BTN_RIGHT)) && !g_msg.sel) { g_msg.sel = 1; msg_show(); }
+    if (confirm && (b & g_msg.ok_btn))           msg_answer(g_msg.yesno ? (uint32_t)(g_msg.sel ? 2 : 1) : 1);
+    else if (g_msg.cancel && (b & g_msg.back_btn)) msg_answer((uint32_t)g_msg.cancel_code);
+}
 
 static void hle_MsgDialogInitStart(void) {
-    uint32_t p = psp_arg(0);
-    psp_write32(p + DIALOG_RESULT, 0);
-    psp_write32(p + MSGDIALOG_BUTTON_PRESSED, MSGDIALOG_BUTTON_YES);
-    g_msgdialog_status = STATUS_VISIBLE;
+    uint32_t p = psp_arg(0), size = psp_read32(p), opt = psp_read32(p + MSG_OPTIONS);
+    int v3 = size >= 708;
+    const char *ok_key, *back_key;
+    memset(&g_msg, 0, sizeof g_msg);
+    g_msg.p = p;
+    g_msg.yesno  = (opt & OPT_YESNO) != 0;
+    g_msg.ok_row = !g_msg.yesno && v3 && (opt & OPT_OK);
+    g_msg.cancel = !(v3 && (opt & OPT_NOCANCEL));
+    g_msg.cancel_code = v3 || (size == 580 && g_msg.yesno) ? 3 : 0;
+    g_msg.sel = g_msg.yesno && (opt & OPT_DEFAULT_NO);
+    persona_dialog_buttons(p, &g_msg.ok_btn, &g_msg.back_btn, &ok_key, &back_key);
+
+    if (psp_read32(p + MSG_TYPE) == 0)
+        snprintf(g_msg.text, sizeof g_msg.text, "An error occurred. (%08X)", psp_read32(p + MSG_ERRORNUM));
+    else
+        for (int i = 0; i < 512 && (g_msg.text[i] = (char)psp_read8(p + MSG_STRING + i)); i++) {}
+    int confirm = g_msg.yesno || g_msg.ok_row || !g_msg.cancel;
+    snprintf(g_msg.hint, sizeof g_msg.hint, "%s%s%s%s%s", confirm ? ok_key : "", confirm ? " OK" : "",
+             confirm && g_msg.cancel ? "    " : "", g_msg.cancel ? back_key : "", g_msg.cancel ? " Back" : "");
+    if (getenv("PERSONA_TRACE_DIALOG"))
+        fprintf(stderr, "msgdialog: size %u options 0x%X \"%s\"\n", size, opt, g_msg.text);
+
+    psp_write32(p + MSG_RESULT, 0);
+    persona_overlay_input_reset();
+    msg_show();
+    g_msg.status = STATUS_VISIBLE;
     psp_ret(0);
 }
-static void hle_MsgDialogGetStatus(void)     { psp_ret(persona_dialog_status(&g_msgdialog_status)); }
-static void hle_MsgDialogShutdownStart(void) { g_msgdialog_status = STATUS_FINISHED; psp_ret(0); }
+static void hle_MsgDialogUpdate(void)        { msg_step(); psp_ret(0); }
+static void hle_MsgDialogGetStatus(void)     { msg_step(); psp_ret(persona_dialog_status(&g_msg.status, g_msg.done)); }
+static void hle_MsgDialogShutdownStart(void) { persona_overlay_hide(); g_msg.status = STATUS_FINISHED; psp_ret(0); }
 
 /* ---- sceSas extras: remembered, not yet acted on ---- */
 
@@ -277,7 +350,7 @@ void persona_hle_register(void) {
 
     psp_hle_register(0x2AD8E239, "sceUtility", "sceUtilityMsgDialogInitStart",     hle_MsgDialogInitStart);
     psp_hle_register(0x9A1C91D7, "sceUtility", "sceUtilityMsgDialogGetStatus",     hle_MsgDialogGetStatus);
-    psp_hle_register(0x95FC253B, "sceUtility", "sceUtilityMsgDialogUpdate",        hle_ok);
+    psp_hle_register(0x95FC253B, "sceUtility", "sceUtilityMsgDialogUpdate",        hle_MsgDialogUpdate);
     psp_hle_register(0x67AF3428, "sceUtility", "sceUtilityMsgDialogShutdownStart", hle_MsgDialogShutdownStart);
     psp_hle_register(0x2A2B3DE0, "sceUtility", "sceUtilityLoadModule",             hle_ok);
 

@@ -69,8 +69,9 @@ effects play in window mode, and movies play when built with FFmpeg (see Build).
 `PERSONA_AUDIO_WAV=build/audio.wav` writes the game's sound to a WAV file instead of the
 speakers, including in headless runs.
 
-Saves go to `extracted/ms/PSP/SAVEDATA/` (one folder per slot, plain files). There is no slot
-picker yet: loading takes the newest save, and saving reuses the slot you loaded or last saved.
+Saves go to `extracted/ms/PSP/SAVEDATA/` (one folder per slot, plain files). The system
+screens the PSP itself would draw (the save/load slot list, Yes/No messages) appear as a panel
+over the game; Z (pad A) confirms and X (pad B) goes back, as the game's own prompts say ✕ and ○.
 PPSSPP saves can't be imported yet, because they are stored encrypted.
 
 ## Requirements

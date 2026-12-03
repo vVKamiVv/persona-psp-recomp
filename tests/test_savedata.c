@@ -1,6 +1,7 @@
-/* Round trip through src/savedata_persona.c without the game: list-save, save
- * again to the same slot, list-load the newest, and "no data" for a missing
- * file. Run from the build tree; saves go under ./test_savedata_tmp. */
+/* src/savedata_persona.c and the message dialog without the game: the slot
+ * picker driven by button presses (list-save, overwrite, back out, list-load,
+ * "no data"), the auto modes, and Yes/No/Back on a message. Run from the build
+ * tree; saves go under ./test_savedata_tmp. */
 #include <psprecomp/cpu.h>
 #include <psprecomp/hle.h>
 #include <psprecomp/mem.h>
@@ -24,9 +25,53 @@ static void put_str(uint32_t a, const char *s, int n) {
     for (int i = 0; i < n; i++) psp_write8(a + i, (uint8_t)(i < (int)strlen(s) ? s[i] : 0));
 }
 
+#define CROSS  0x4000u   /* confirms: buttonSwap is 1 below */
+#define CIRCLE 0x2000u
+#define UP     0x0010u
+#define DOWN   0x0040u
+
+/* One frame with `buttons` held, then one with none, as the game drives a dialog. */
+static void press_on(uint32_t update_nid, uint32_t buttons) {
+    psp_ctrl_set(buttons, 128, 128);
+    psp_hle_call(update_nid);
+    psp_ctrl_set(0, 128, 128);
+    psp_hle_call(update_nid);
+}
+static void press(uint32_t buttons) { press_on(0xD4B95FFB, buttons); }   /* sceUtilitySavedataUpdate */
+
+/* The message dialog Persona shows after an empty load list (V3, Yes/No,
+ * starting on No), answered with `keys`; returns buttonPressed. */
+static uint32_t cancel_load(const uint32_t *keys, int n) {
+    for (uint32_t i = 0; i < 708; i += 4) psp_write32(PARAM + i, 0);
+    psp_write32(PARAM, 708);
+    psp_write32(PARAM + 8, 1);                     /* buttonSwap: cross confirms */
+    psp_write32(PARAM + 0x34, 1);                  /* text */
+    put_str(PARAM + 0x3C, "Cancel load?", 512);
+    psp_write32(PARAM + 0x23C, 0x111);             /* YESNO | DEFAULT_NO, as the game passes */
+    psp_cpu.r[PSP_REG_A0] = PARAM;
+    psp_hle_call(0x2AD8E239);                      /* sceUtilityMsgDialogInitStart */
+    for (int i = 0; i < n; i++) press_on(0x95FC253B, keys[i]);   /* sceUtilityMsgDialogUpdate */
+    psp_hle_call(0x9A1C91D7);                      /* GetStatus: VISIBLE, then QUIT */
+    psp_hle_call(0x9A1C91D7);
+    int quit = psp_cpu.r[PSP_REG_V0] == 3;
+    psp_hle_call(0x67AF3428);                      /* ShutdownStart */
+    psp_hle_call(0x9A1C91D7);                      /* FINISHED, then NONE */
+    return quit ? psp_read32(PARAM + 0x240) : 0xFFFFFFFFu;
+}
+
+static uint32_t status(void) {
+    psp_hle_call(0x8874DBE0);                      /* sceUtilitySavedataGetStatus */
+    return psp_cpu.r[PSP_REG_V0];
+}
+
+/* Answered: the dialog reports VISIBLE once more, then QUIT. */
+static int closed(void) { return status() == 2 && status() == 3; }
+
 static uint32_t run(uint32_t mode, const char *save, const char *data) {
     for (uint32_t i = 0; i < 0x600; i += 4) psp_write32(PARAM + i, 0);
     psp_write32(PARAM, 0x600);
+    psp_write32(PARAM + 8, 1);                     /* buttonSwap: cross confirms */
+    put_str(PARAM + 0x80 + 0x80, "Persona test", 0x80);   /* sfoParam.savedataTitle */
     psp_write32(PARAM + 0x30, mode);
     put_str(PARAM + 0x3C, "ULUS10432", 13);
     put_str(PARAM + 0x4C, save, 20);
@@ -52,19 +97,46 @@ int main(void) {
     put_str(LIST, "0000", 20); put_str(LIST + 20, "0001", 20); put_str(LIST + 40, "", 20);
 
     CHECK(run(0, "SYSI", NULL) == 0x80110307u);    /* AUTOLOAD, nothing saved */
-    CHECK(run(4, "0000", NULL) == 0x80110307u);    /* LISTLOAD, nothing saved */
-    CHECK(run(5, "0000", "first") == 0);           /* LISTSAVE -> first empty slot, 0000 */
-    CHECK(run(5, "0001", "second") == 0);          /* same slot again, not 0001 */
+    CHECK(closed());                          /* VISIBLE once, then QUIT */
+
+    run(4, "0000", NULL);                          /* LISTLOAD, nothing saved: a message */
+    CHECK(status() == 2);                          /* waits for the player */
+    press(CROSS);
+    CHECK(psp_read32(PARAM + 0x1C) == 0x80110307u && closed());
+
+    run(5, "0000", "first");                       /* LISTSAVE starts on the first empty slot */
+    press(CROSS);
+    CHECK(psp_read32(PARAM + 0x1C) == 0 && closed());
+
+    run(5, "0001", "second");                      /* starts on 0000 again, which is used */
+    press(CROSS);                                  /* asks to overwrite, on "No" */
+    CHECK(status() == 2);
+    press(UP);                                     /* "Yes" */
+    press(CROSS);
+    CHECK(psp_read32(PARAM + 0x1C) == 0 && closed());
     FILE *f = fopen(SLOT0, "rb");
     char got[16] = { 0 };
     CHECK(f != NULL);
     if (f) { fread(got, 1, sizeof got - 1, f); fclose(f); }
     CHECK(!strcmp(got, "second"));
-    CHECK(run(4, "", NULL) == 0);                  /* LISTLOAD -> newest, 0000 */
-    CHECK(psp_read32(PARAM + 0x7C) == 6);
+
+    run(5, "", "third");                           /* back out: result 1, nothing written */
+    press(DOWN);
+    press(CIRCLE);
+    CHECK(psp_read32(PARAM + 0x1C) == 1 && closed());
+
+    run(4, "", NULL);                              /* LISTLOAD lists 0000 only */
+    press(CROSS);
+    CHECK(psp_read32(PARAM + 0x1C) == 0 && psp_read32(PARAM + 0x7C) == 6);
     CHECK(psp_read8(BUF) == 's' && psp_read8(PARAM + 0x4C) == '0' && psp_read8(PARAM + 0x4F) == '0');
+
     CHECK(run(1, "SYSI", "sys") == 0);             /* AUTOSAVE */
     CHECK(run(0, "SYSI", NULL) == 0 && psp_read32(PARAM + 0x7C) == 3);
+
+    const uint32_t no[] = { CROSS }, yes[] = { UP, CROSS }, back[] = { CIRCLE };
+    CHECK(cancel_load(no, 1) == 2);
+    CHECK(cancel_load(yes, 2) == 1);
+    CHECK(cancel_load(back, 1) == 3);              /* V3: Back answers 3 */
 
     puts(failures ? "test_savedata: FAILED" : "test_savedata: ok");
     return failures != 0;

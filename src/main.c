@@ -24,6 +24,7 @@ void persona_mpeg_register(void); /* src/mpeg_persona.c */
 void persona_atrac_register(void); /* src/atrac_persona.c */
 void persona_savedata_register(const char *root); /* src/savedata_persona.c */
 void persona_audio_register(int speakers);        /* src/audio_persona.c */
+void persona_overlay_register(void);              /* src/overlay_persona.c */
 
 /* Facts about ULUS-10432's EBOOT (see docs/research.md). */
 #define BASE        0x08804000u  /* where the PSP loader puts the module */
@@ -113,6 +114,7 @@ int main(int argc, char **argv) {
     persona_io_register(root, argc > 4 ? argv[4] : NULL);
     persona_mpeg_register();
     persona_atrac_register();
+    persona_overlay_register();
     persona_savedata_register(root);
     persona_audio_register(argc > 3 && atof(argv[3]) <= 0);   /* speakers in window mode only */
 

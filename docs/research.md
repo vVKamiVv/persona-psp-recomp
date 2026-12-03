@@ -204,6 +204,22 @@ pass `/utf-8` to avoid misread comments.
     - **Result:** the intro movie plays with 0 decoder errors, and its audio runs from 6 s on.
     - The FFmpeg used is PPSSPP's prebuilt LGPL one (3.0, avcodec 57.24), hence
       `avcodec_decode_video2`. Without it, the skip mode is kept.
+17. **System dialogs** (`src/overlay_persona.c`): on a PSP the firmware draws the save list
+    and message boxes over a game that stops rendering. Ours is a panel rendered with GDI
+    (Segoe UI) into a host bitmap and painted into each frame the game flips to
+    (`sceDisplaySetFrameBuf`) and into the current one at every dialog update. Input is read
+    through `sceCtrlReadBufferPositive`, edge-triggered from when the dialog opened.
+    - **Message dialog**: Yes/No/OK/Back with PPSSPP's semantics (buttonPressed Yes 1, No 2,
+      Back 3 for V3 or V2 with Yes/No, else 0; `DEFAULT_NO`; `NOCANCEL`; `buttonSwap` picks
+      which of ✕/○ confirms). Persona passes size 708 (V3) and options 0x111.
+    - **Slot picker** (LISTLOAD/LISTSAVE): rows show the save's own title and detail line,
+      kept in `PARAM.BIN` (the 0x504-byte sfoParam) beside each save, and its date. Loading
+      lists only used slots and starts on the newest; saving starts on the slot last used, else
+      the first empty one, and asks before overwriting. Back answers result 1.
+    - A dialog stays VISIBLE until answered, then reports VISIBLE once more and QUIT.
+    - **Result**: Main menu → LOAD GAME with no saves shows "There is no save data.", then the
+      game's own "Cancel load?" (Yes/No, on No); No reopens the list. `ctest` drives the picker
+      and the message dialog with button presses. `PERSONA_TRACE_DIALOG` logs each message.
 
 Open issues:
 - `libc:_getmodreent: no reent structure` and a write to 0x00000004 at start of `user_main`
@@ -212,8 +228,8 @@ Open issues:
   end of a movie, and only one movie at a time is modelled.
 - `sceAudioChangeChannelVolume` is ignored, and ATRAC streaming (`AddStreamData` into a
   partial buffer) is not modelled. Persona loads each track whole.
-- Savedata has no slot picker: LISTLOAD takes the newest slot, LISTSAVE the slot last used
-  (else the first empty one).
+- System dialogs skip the firmware's "Saving…"/"Completed" screens and the savedata focus
+  field; the panel's hints name the keyboard keys, not the pad buttons.
 - PPSSPP saves are not readable yet. Persona uses secure savedata, so PPSSPP stores each file
   encrypted (16 bytes longer than the game's buffer: 540 vs 524 for `SYSI`, 19,352 vs 19,336
   for a slot). Importing them needs the PSP savedata decryption.
