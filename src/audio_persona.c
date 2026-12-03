@@ -4,8 +4,8 @@
  * host clock, but drops the samples. This replaces it: every output call mixes
  * its buffer into one ring at that channel's cursor, and an output thread plays
  * the ring through waveOut (window mode) or writes it to a WAV file
- * (PERSONA_AUDIO_WAV=path, for headless checks). Ring positions are host time in
- * 44.1 kHz samples; a channel writes LATENCY ahead of now and a blocking call
+ * (PERSONA_AUDIO_WAV=path, for headless checks). Ring positions are host time
+ * (virtual time headless) in 44.1 kHz samples; a channel writes LATENCY ahead of now and a blocking call
  * waits while it is more than one buffer further ahead, which is what paces the
  * game's audio threads, as on hardware. */
 #include <psprecomp/cpu.h>
@@ -36,7 +36,12 @@ static uint64_t host_us(void) {
     timespec_get(&ts, TIME_UTC);
     return (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u;
 }
-static uint64_t now_frames(void) { return (host_us() - g_t0_us) * RATE / 1000000u; }
+/* The output clock. With a fixed clock (headless) it is virtual time: a blocking
+ * output then waits a set number of yields, not however long the host takes. */
+static uint64_t now_frames(void) {
+    if (psp_clock_fixed()) return psp_threadman_vtime_us() * RATE / 1000000u;
+    return (host_us() - g_t0_us) * RATE / 1000000u;
+}
 
 #ifdef _WIN32
 #include <windows.h>
