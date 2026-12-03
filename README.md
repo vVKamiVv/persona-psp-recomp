@@ -7,8 +7,9 @@ Status: research done, recompiler bring-up starting. See [docs/research.md](docs
 
 ## No game data here
 
-This repository holds only our own code and notes. It contains no ISO, no EBOOT, no assets,
-no decryption keys, and no C generated from the game's code. You need your own copy of the game.
+This repository contains no ISO, no EBOOT, no assets and no decryption keys. You need your own
+copy of the game. It does contain C generated from the game's code (`generated/`), which is
+derived from the game, so this repository stays private.
 
 ## Setup
 

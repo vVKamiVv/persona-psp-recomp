@@ -15,8 +15,8 @@ extracted/
 *keys*.txt
 !**/psp_keys.example.txt
 
-# C generated from the game's code (derived from the game, not ours to publish)
-generated/
+# C generated from the game's code IS committed (generated/), as psprecomp suggests.
+# It is derived from the game: keep this repo private, or scrub generated/ from history before publishing.
 
 # Build output
 build/
