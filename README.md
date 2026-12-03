@@ -31,7 +31,20 @@ psprecomp (in `external/psprecomp`) is MIT-licensed under its own notice.
    It should start with `7F 45 4C 46` ("ELF").
 4. Check it: `python -I tools/analyze_elf.py ULUS10432_EBOOT.BIN`
 
-Build steps come once the recompiler runs on the game.
+## Build
+
+From a shell in the repo root (Windows, VS 2022 Build Tools):
+
+```
+cmake -S external/psprecomp -B build/psprecomp -G "Visual Studio 17 2022" -A x64
+cmake --build build/psprecomp --config Release --target allegrexrecomp
+mkdir generated
+build/psprecomp/tools/allegrexrecomp/Release/allegrexrecomp.exe emit ULUS10432_EBOOT.BIN generated persona --base 0x08804000
+cmake -S . -B build/game -G "Visual Studio 17 2022" -A x64
+cmake --build build/game --config Release --target persona
+```
+
+The game does not run yet: `persona.exe` only registers the recompiled functions so far.
 
 ## Requirements
 

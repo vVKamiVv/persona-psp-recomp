@@ -96,6 +96,40 @@ discovery falls back to heuristics (psprecomp reports 70–88% of `.text` reache
 | sceRtc, LoadExecForUser | 2 each | clock, exit |
 | scePower, sceImpose, sceSuspendForUser | 1 each | misc |
 
+## First psprecomp run (v0.6.0, 2026-12-02)
+
+Built with VS 2022 Build Tools (x64, Release); all 27 of its tests pass. MSVC warns C4819 on
+psprecomp's UTF-8 sources because this PC's code page is 932 (Japanese): our own CMake should
+pass `/utf-8` to avoid misread comments.
+
+- `cover`: 390,018 words in `.text`, **100% decoded**, 0 VFPU, 0 unknown. The opcode histogram is
+  normal compiled MIPS (addiu 18%, addu 10%, lw 10%, sw 7%), which also confirms the decryption.
+- `funcs`: 6,759 seeds (entry + 2 exports + 6,756 relocation pointers), **15,651 functions**,
+  91.7% of `.text` reached, 174 distinct firmware calls, 704 jump tables → 26,748 targets,
+  **0 unresolved computed jumps**.
+- Problem: `funcs` walks the whole first segment (0x0–0x2634B0) on purpose, to catch code outside
+  `.text`. In our module that segment also holds the export table and `.rodata`, so **137
+  "functions" at 0x17D464–0x262330 are data**. All of the 183 VFPU and 114 invalid instructions it
+  reports are in those. Fix: limit the walk to the executable sections (`.init`, `.text`, `.fini`,
+  `.sceStub.text`, i.e. 0x0–0x17D45C), which section headers give us. Needs a psprecomp patch.
+- Also reported: 12,936 functions with no `jr $ra` and 2,761 "scattered" (suspect boundaries).
+  psprecomp makes every relocation and jump-table target an entry ("over-split is safe"), so many
+  of these are interior labels, not real functions. Check after the first emit compiles.
+
+## First emit and compile (2026-12-02)
+
+- `emit --base 0x08804000` (the real load address): 0.5 s, 245 files, 46.5 MB of C, 15,467
+  functions + 26,903 interior entries, 174 import thunks. With `--base`, discovery finds 184 fewer
+  functions than without it.
+- Trap sites: 682 `psp_unimplemented`, no VFPU or syscall traps. **All 238 in real code are
+  `break`** (GCC's divide-by-zero guard after `div`), harmless. The other 444 are in the data
+  "functions" past 0x0898145C, which nothing calls.
+- Full MSVC build (`/utf-8`, generated code at `/W1`): **0 errors**, 72 s, `persona.exe` 12.5 MB.
+  It links the whole corpus against the psprecomp runtime and runs `psp_recomp_register()`.
+  The 2 warnings are a non-UTF-8 byte in a comment in psprecomp's `ctors.h`.
+- Next: load the relocated module image (`allegrexrecomp relocate`), set up memory and HLE,
+  call `module_start`, and follow the first unimplemented firmware calls.
+
 ## Lessons from the Bakemonogatari Portable project (a sibling PSP reimplementation)
 
 - Their decrypted EBOOT came out **relocatable** (PRX, module base 0x08804000, runtime address =
