@@ -244,7 +244,18 @@ pass `/utf-8` to avoid misread comments.
       PSP the framebuffer's alpha byte is the stencil, which draws leave alone while the stencil
       test is off; after the clear it stays 0. psprecomp wrote the source alpha, so behind an
       opaque background dstA = 255 and transparent texels came out black. Draws now keep it.
-    - Both fixes are in psprecomp, on our fork's `persona` branch, with a raster test.
+    - **Broken frames when something new appears** (first frame of a dialogue: room from the
+      frame before, no text box, garbled place label, draws reading all-zero vertices). Persona
+      starts each frame's list and moves its stall in the uncached mirror (0x48BAAFD0) and
+      JUMPs into the cached one (0x08BA....). psprecomp compared the raw addresses, never met
+      the stall, and ran on into commands and vertices left from an older frame. The stall is
+      now compared through the mirrors; the list advances in ~60 steps a frame as the CPU
+      writes it.
+    - All three fixes are in psprecomp, on our fork's `persona` branch, with tests.
+    - `tools/odd_frames.py` collapses repeated frames and flags pictures far from both
+      neighbours (it finds the dialogue glitch above); `tools/contact_sheet.py` tiles captures
+      into one PNG. After the fixes, 3,051 frames (dialogue, examining, walking, camera turns)
+      have no outliers.
     - Persona renders at 30 fps: each picture is flipped twice, alternating between the two
       framebuffers at VRAM 0x000000 and 0x088000.
 
@@ -255,10 +266,6 @@ Open issues:
   end of a movie, and only one movie at a time is modelled.
 - `sceAudioChangeChannelVolume` is ignored, and ATRAC streaming (`AddStreamData` into a
   partial buffer) is not modelled. Persona loads each track whole.
-- The first frame of a field dialogue (frames 3596–3597 in the run above, Ms. Saeko) shows the
-  room shifted, no dimming or text box, the portrait mid-slide and the place label garbled.
-  The frame is drawn exactly as shown, from a different draw list than the next frame, so it
-  is game state, not the rasterizer. Not yet compared with PPSSPP.
 - System dialogs skip the firmware's "Saving…"/"Completed" screens and the savedata focus
   field; the panel's hints name the keyboard keys, not the pad buttons.
 - PPSSPP saves are not readable yet. Persona uses secure savedata, so PPSSPP stores each file

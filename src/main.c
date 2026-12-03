@@ -34,15 +34,16 @@ void persona_audio_register(int speakers);        /* src/audio_persona.c */
 #define GP          (BASE + 0x2634C0u + 0x962D0u)  /* module info's gp is relative to the data segment */
 #define HEAP_LO     0x08C00000u  /* psprecomp's default heap start (sysmem.c) */
 
-/* Scripted input for headless runs: PERSONA_INPUT="4:cross,8.5:start" presses
- * each button at that many seconds for PRESS_S, saving the screen just before
+/* Scripted input for headless runs: PERSONA_INPUT="4:cross,8.5:start,12:up/2" presses
+ * each button at that many seconds for PRESS_S (or holds it as long as /s
+ * says; a press due while one is held cuts it short), saving the screen just before
  * as build/shot_<n>.ppm so a run can be walked through afterwards.
  * Seconds are game time: frames the game has presented / 59.94. A script and
  * its captures land on the same frames however fast the host runs. */
 #define MAX_PRESSES 512
 #define PRESS_S     0.15
 #define FPS         59.94
-static struct { double at; uint32_t buttons; } g_script[MAX_PRESSES];
+static struct { double at, hold; uint32_t buttons; } g_script[MAX_PRESSES];
 static int g_npress, g_next, g_held = -1;
 static uint32_t g_flips;
 static double g_shot_every, g_next_shot;          /* PERSONA_SHOT_EVERY */
@@ -64,12 +65,15 @@ static uint32_t button_bits(const char *name) {
 static void script_load(const char *s) {
     while (s && *s && g_npress < MAX_PRESSES) {
         char name[16] = { 0 };
-        double at;
-        if (sscanf(s, "%lf:%15[a-z]", &at, name) != 2 || !button_bits(name)) {
+        double at, hold = PRESS_S;
+        int used = 0;
+        if (sscanf(s, "%lf:%15[a-z]%n", &at, name, &used) != 2 || !button_bits(name) ||
+            (s[used] == '/' && (sscanf(s + used + 1, "%lf", &hold) != 1 || hold <= 0))) {
             fprintf(stderr, "persona: bad PERSONA_INPUT entry near \"%s\"\n", s);
             exit(1);
         }
         g_script[g_npress].at = at;
+        g_script[g_npress].hold = hold;
         g_script[g_npress++].buttons = button_bits(name);
         s = strchr(s, ',');
         if (s) s++;
@@ -100,7 +104,7 @@ static void on_flip(void) {
                 g_flips, t, g_script[g_next].buttons, path);
         g_held = g_next++;
     }
-    if (g_held >= 0 && t >= g_script[g_held].at + PRESS_S) g_held = -1;
+    if (g_held >= 0 && t >= g_script[g_held].at + g_script[g_held].hold) g_held = -1;
     psp_ctrl_set(g_held >= 0 ? g_script[g_held].buttons : 0, 128, 128);   /* one sample per frame */
 }
 
