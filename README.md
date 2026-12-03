@@ -59,8 +59,11 @@ Tests (host code only): `ctest --test-dir build/game -C Release`
 Controls: arrows = d-pad, Z = ✕, X = ○, A = □, S = △, Q/W = L/R, Enter = Start,
 Backspace = Select, or an XInput controller.
 
-Status: a new game starts and reaches the first field (the school classroom). Movies are skipped
-and music is silent.
+Status: a new game starts and reaches the first field (the school classroom). Music and sound
+effects play in window mode. Movies are skipped.
+
+`PERSONA_AUDIO_WAV=build/audio.wav` writes the game's sound to a WAV file instead of the
+speakers, including in headless runs.
 
 Saves go to `extracted/ms/PSP/SAVEDATA/` (one folder per slot, plain files). There is no slot
 picker yet: loading takes the newest save, and saving reuses the slot you loaded or last saved.

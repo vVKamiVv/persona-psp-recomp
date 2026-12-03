@@ -173,11 +173,25 @@ pass `/utf-8` to avoid misread comments.
     `0000`.. (19,336 bytes), all in `PERSONA.SAV`. Saves are plain files at
     `<root>/ms/PSP/SAVEDATA/<game><save>/PERSONA.SAV`, written to a temporary file and renamed
     over the old one. A missing file answers "no data".
+15. **Music and sound**:
+    - The 45 `.at3` tracks are ATRAC3+ (tag 0xFFFE), stereo, 44.1 kHz, 376-byte frames.
+      `src/atrac_persona.c` decodes them with FFmpeg's decoder as extracted by PPSSPP
+      (`third_party/at3_standalone`, LGPL-2.1). It uses PPSSPP's sample mapping: decoded
+      sample = game sample + 0x170 + fact[1]; loop points come from `smpl`, shifted by
+      fact[1] − fact[2].
+    - psprecomp's sceAudio paced output but dropped the samples. `src/audio_persona.c` replaces
+      it: every channel is mixed into one ring indexed by host time, then played through waveOut
+      in window mode, or written to a WAV file (`PERSONA_AUDIO_WAV`).
+    - psprecomp's Sas core already renders the VAG sound effects, so those come through as well.
+    - Check: a 40 s headless capture of the intro and title has sound from 7 s on, peaks at
+      ~11.6 k, and crosses zero 0.03–0.05 of the time (tonal, not decoder noise).
 
 Open issues:
 - `libc:_getmodreent: no reent structure` and a write to 0x00000004 at start of `user_main`
   (new threads get `$k0` = 0). Not fatal so far.
-- Movies have no picture and music is silent (skip/silent modes above).
+- Movies have no picture and no sound (skip mode above).
+- `sceAudioChangeChannelVolume` is ignored, and ATRAC streaming (`AddStreamData` into a
+  partial buffer) is not modelled. Persona loads each track whole.
 - Savedata has no slot picker: LISTLOAD takes the newest slot, LISTSAVE the slot last used
   (else the first empty one).
 - PPSSPP saves are not readable yet. Persona uses secure savedata, so PPSSPP stores each file

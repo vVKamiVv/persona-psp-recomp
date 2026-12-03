@@ -1,15 +1,25 @@
-/* sceAtrac3plus, in "silent" mode: tracks play out in time, but as silence.
+/* sceAtrac3plus over the ATRAC3/ATRAC3+ decoder in third_party/at3_standalone.
  *
- * The track header is read for real (channels, frame size, length), the play
- * position advances one frame per decode, and a track ends or loops as the
- * game asked -- only the samples are zero. Every track is treated as fully in
- * memory, so the game never needs to stream more data.
- * shortcut: no music; replace the zero fill with an ATRAC3/ATRAC3+ decoder later. */
+ * The game hands over a whole RIFF/WAVE file in memory. Positions the game sees
+ * ("samples") start at the first audible sample; the decoder's output starts
+ * 0x170 (ATRAC3+) or 0x45 (ATRAC3) samples plus fact[1] earlier, and loop points
+ * in the smpl chunk are shifted by fact[1] - fact[2] -- the same mapping PPSSPP
+ * uses (Core/Util/AtracTrack.cpp). Each DecodeData returns one frame's worth of
+ * samples, stops at the loop end and jumps back to the loop start while loops
+ * remain.
+ * shortcut: streaming (AddStreamData into a partial buffer) is not modelled;
+ * frames past the buffer the game gave decode as silence. Persona loads each
+ * track whole, so it has not mattered. */
 #include <psprecomp/cpu.h>
 #include <psprecomp/hle.h>
 #include <psprecomp/mem.h>
 
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+
+#include "at3_decoders.h"
 
 #define ATRAC_ERROR_NO_ATRACID           0x80630003u
 #define ATRAC_ERROR_BAD_ATRACID          0x80630005u
@@ -20,44 +30,121 @@
 #define MAX_IDS 6
 
 typedef struct {
-    int      used;
-    uint32_t buf, channels, frame_samples, end_sample, pos;
-    int32_t  loops;  /* -1 forever */
+    int      used, plus;
+    uint32_t buf, size, data_off, align, channels, frame_samples;
+    uint32_t end, pos, skip;          /* end: sample count; skip: decoder lead-in */
+    int32_t  loop_start, loop_end;    /* inclusive, -1 when the track has none */
+    int32_t  loops;                   /* -1 forever */
+    at3_decoder *dec;
+    int32_t  cache_frame, last_frame; /* frame in pcm[], frame the decoder last saw */
+    int16_t  pcm[AT3_MAX_SAMPLES * 2];
 } track;
 
 static track g_track[MAX_IDS];
 
 static track *get(uint32_t id) { return id < MAX_IDS && g_track[id].used ? &g_track[id] : NULL; }
 
-/* Read channels, frame size and length from the RIFF/WAVE header. */
+/* Read the codec, channels, frame size, length, lead-in and loop from the RIFF header. */
 static void parse_header(track *t, uint32_t buf, uint32_t size) {
+    uint32_t fact1 = 0, fact2 = 0, fact_len = 0, smpl_start = 0, smpl_end = 0, extra = 0, extra_len = 0;
+    int has_loop = 0;
     t->channels = 2;
-    t->frame_samples = 1024;
-    t->end_sample = 0x7FFFFFFF;
+    t->plus = 1;
+    t->end = 0x7FFFFFFF;
+    t->loop_start = t->loop_end = -1;
     if (psp_read32(buf) != 0x46464952u /* "RIFF" */) return;
     for (uint32_t off = 12; off + 8 <= size;) {
-        uint32_t id = psp_read32(buf + off), len = psp_read32(buf + off + 4);
+        uint32_t id = psp_read32(buf + off), len = psp_read32(buf + off + 4), c = buf + off + 8;
         if (id == 0x20746D66u /* "fmt " */) {
-            uint32_t tag = psp_read16(buf + off + 8);
-            t->channels = psp_read16(buf + off + 10);
-            t->frame_samples = tag == WAVE_FORMAT_ATRAC3 ? 1024 : 2048;
+            t->plus = psp_read16(c) != WAVE_FORMAT_ATRAC3;
+            t->channels = psp_read16(c + 2);
+            t->align = psp_read16(c + 12);
+            if (!t->plus && len >= 18) { extra = c + 18; extra_len = psp_read16(c + 16); }
         } else if (id == 0x74636166u /* "fact" */) {
-            t->end_sample = psp_read32(buf + off + 8);
+            fact_len = len;
+            t->end = psp_read32(c);
+            if (len >= 8)  fact1 = psp_read32(c + 4);
+            if (len >= 12) fact2 = psp_read32(c + 8);
+        } else if (id == 0x6C706D73u /* "smpl" */ && len >= 36 + 24 && psp_read32(c + 28)) {
+            has_loop = 1;
+            smpl_start = psp_read32(c + 36 + 8);
+            smpl_end   = psp_read32(c + 36 + 12);
         } else if (id == 0x61746164u /* "data" */) {
+            t->data_off = off + 8;
             break;
         }
         off += 8 + len;
+    }
+    t->frame_samples = t->plus ? 2048 : 1024;
+    t->skip = (t->plus ? 0x170 : 0x45) + fact1;
+    if (has_loop) {
+        int32_t adjust = fact_len >= 12 ? (int32_t)(fact1 - fact2) : 0;
+        t->loop_start = (int32_t)smpl_start + adjust - (int32_t)fact1;
+        t->loop_end   = (int32_t)smpl_end   + adjust - (int32_t)fact1;
+    }
+    if (t->align && t->channels && t->channels <= 2)
+        t->dec = at3_open(t->plus, (int)t->channels, (int)t->align,
+                          extra_len ? psp_mem_ptr(extra, extra_len) : NULL, (int)extra_len);
+    if (!t->dec) fprintf(stderr, "atrac: track at 0x%08X not decodable, playing silence\n", buf);
+    if (getenv("PERSONA_TRACE_ATRAC"))
+        fprintf(stderr, "atrac: 0x%08X size %u %s ch %u align %u end %u skip %u loop %d..%d\n",
+                buf, size, t->plus ? "AT3+" : "AT3", t->channels, t->align, t->end, t->skip,
+                t->loop_start, t->loop_end);
+}
+
+/* Decode frame k into pcm[]. The decoder overlaps each frame with the one before,
+ * so a jump decodes (and discards) the previous frame first. */
+static void load_frame(track *t, int32_t k) {
+    if (k == t->cache_frame) return;
+    if (t->dec && k != t->last_frame + 1) {
+        at3_flush(t->dec);
+        if (k > 0) { t->last_frame = k - 2; t->cache_frame = -2; load_frame(t, k - 1); }
+    }
+    int16_t *out = t->pcm;
+    memset(out, 0, sizeof t->pcm);
+    t->cache_frame = k;
+    if (!t->dec) return;
+    t->last_frame = k;
+    uint32_t at = t->data_off + (uint32_t)k * t->align;
+    if (at + t->align > t->size) return;   /* past what the game loaded: silence */
+    const uint8_t *frame = psp_mem_ptr(t->buf + at, t->align);
+    static float l[AT3_MAX_SAMPLES], r[AT3_MAX_SAMPLES];
+    int n = 0;
+    if (!frame || at3_decode(t->dec, frame, (int)t->align, l, r, &n) < 0) return;
+    for (int i = 0; i < n && i < AT3_MAX_SAMPLES; i++) {
+        float s[2] = { l[i], r[i] };
+        for (uint32_t ch = 0; ch < t->channels; ch++) {
+            float v = s[ch] * 32768.0f;
+            out[i * t->channels + ch] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+        }
+    }
+}
+
+/* Copy n samples starting at position pos to guest memory at out. */
+static void copy_samples(track *t, uint32_t out, uint32_t pos, uint32_t n) {
+    while (n) {
+        uint32_t d = pos + t->skip, k = d / t->frame_samples, o = d % t->frame_samples;
+        uint32_t m = t->frame_samples - o;
+        if (m > n) m = n;
+        load_frame(t, (int32_t)k);
+        void *dst = psp_mem_ptr(out, m * t->channels * 2);
+        if (dst) memcpy(dst, &t->pcm[o * t->channels], m * t->channels * 2);
+        out += m * t->channels * 2;
+        pos += m;
+        n -= m;
     }
 }
 
 static void hle_SetDataAndGetID(void) {
     for (uint32_t i = 0; i < MAX_IDS; i++) {
         if (g_track[i].used) continue;
-        memset(&g_track[i], 0, sizeof g_track[i]);
-        g_track[i].used = 1;
-        g_track[i].buf = psp_arg(0);
-        g_track[i].loops = 0;
-        parse_header(&g_track[i], psp_arg(0), psp_arg(1));
+        track *t = &g_track[i];
+        memset(t, 0, offsetof(track, pcm));
+        t->used = 1;
+        t->buf = psp_arg(0);
+        t->size = psp_arg(1);
+        t->cache_frame = t->last_frame = -2;
+        parse_header(t, t->buf, t->size);
         psp_ret(i);
         return;
     }
@@ -66,8 +153,13 @@ static void hle_SetDataAndGetID(void) {
 
 static void hle_ReleaseAtracID(void) {
     track *t = get(psp_arg(0));
-    if (t) t->used = 0;
+    if (t) { at3_close(t->dec); t->dec = NULL; t->used = 0; }
     psp_ret(t ? 0 : ATRAC_ERROR_BAD_ATRACID);
+}
+
+/* Where the current pass stops: the loop end while loops remain, else the end. */
+static uint32_t limit(const track *t) {
+    return t->loops != 0 && t->loop_end >= 0 ? (uint32_t)t->loop_end + 1 : t->end;
 }
 
 /* DecodeData(id, out samples, *count, *end, *remainFrame) */
@@ -75,7 +167,7 @@ static void hle_DecodeData(void) {
     track *t = get(psp_arg(0));
     uint32_t out = psp_arg(1), count = psp_arg(2), end = psp_arg(3), remain = psp_arg(4);
     if (!t) { psp_ret(ATRAC_ERROR_BAD_ATRACID); return; }
-    if (t->pos >= t->end_sample) {
+    if (t->pos >= limit(t)) {
         if (t->loops == 0) {
             if (count) psp_write32(count, 0);
             if (end) psp_write32(end, 1);
@@ -83,14 +175,14 @@ static void hle_DecodeData(void) {
             return;
         }
         if (t->loops > 0) t->loops--;
-        t->pos = 0;
+        t->pos = t->loop_start >= 0 ? (uint32_t)t->loop_start : 0;
     }
-    uint32_t n = t->frame_samples;
-    if (n > t->end_sample - t->pos) n = t->end_sample - t->pos;
-    if (out) for (uint32_t i = 0; i < n * t->channels * 2; i += 4) psp_write32(out + i, 0);
+    uint32_t n = t->frame_samples, lim = limit(t);
+    if (n > lim - t->pos) n = lim - t->pos;
+    if (out) copy_samples(t, out, t->pos, n);
     t->pos += n;
     if (count)  psp_write32(count, n);
-    if (end)    psp_write32(end, t->pos >= t->end_sample && t->loops == 0);
+    if (end)    psp_write32(end, t->pos >= t->end && t->loops == 0);
     if (remain) psp_write32(remain, ALLDATA_IS_ON_MEMORY);
     psp_ret(0);
 }
@@ -105,16 +197,16 @@ static void hle_GetNextDecodePosition(void) {
     track *t = get(psp_arg(0));
     if (!t) { psp_ret(ATRAC_ERROR_BAD_ATRACID); return; }
     psp_write32(psp_arg(1), t->pos);
-    psp_ret(t->pos >= t->end_sample && t->loops == 0 ? ATRAC_ERROR_ALL_DATA_DECODED : 0);
+    psp_ret(t->pos >= t->end && t->loops == 0 ? ATRAC_ERROR_ALL_DATA_DECODED : 0);
 }
 
 /* GetSoundSample(id, *endSample, *loopStart, *loopEnd) */
 static void hle_GetSoundSample(void) {
     track *t = get(psp_arg(0));
     if (!t) { psp_ret(ATRAC_ERROR_BAD_ATRACID); return; }
-    psp_write32(psp_arg(1), t->end_sample - 1);
-    psp_write32(psp_arg(2), 0xFFFFFFFFu);
-    psp_write32(psp_arg(3), 0xFFFFFFFFu);
+    psp_write32(psp_arg(1), t->end - 1);
+    psp_write32(psp_arg(2), (uint32_t)t->loop_start);
+    psp_write32(psp_arg(3), (uint32_t)t->loop_end);
     psp_ret(0);
 }
 
