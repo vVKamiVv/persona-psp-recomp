@@ -1,0 +1,29 @@
+cmake_minimum_required(VERSION 3.16)
+project(persona_recomp C)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+
+# This PC's code page is 932 (Japanese); without /utf-8 MSVC misreads UTF-8 sources.
+if(MSVC)
+    add_compile_options(/utf-8)
+endif()
+
+add_subdirectory(external/psprecomp)
+
+# C generated from the player's own EBOOT by `allegrexrecomp emit` (see README).
+file(GLOB PERSONA_GENERATED CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/generated/*.c)
+if(NOT PERSONA_GENERATED)
+    message(FATAL_ERROR "generated/ is empty: run allegrexrecomp emit first (see README).")
+endif()
+
+add_library(persona_generated STATIC ${PERSONA_GENERATED})
+target_include_directories(persona_generated PRIVATE ${CMAKE_SOURCE_DIR}/generated)
+target_link_libraries(persona_generated PUBLIC psprecomp)
+if(MSVC)
+    # Generated code is machine-translated: signed/unsigned and unused-label noise is expected.
+    target_compile_options(persona_generated PRIVATE /W1)
+endif()
+
+add_executable(persona src/main.c)
+target_link_libraries(persona PRIVATE persona_generated)
