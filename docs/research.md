@@ -270,8 +270,31 @@ pass `/utf-8` to avoid misread comments.
     - **Scripting first person**: holding a direction turns twice for a press of about 0.15 s,
       and holding forward at a dead end turns the party around. Scripts tap turns for about
       0.1 s (`left/0.1`).
-    - In the action phase the party members other than the actor draw as black silhouettes
-      (see Open issues).
+    - In the action phase the party members other than the actor draw as black silhouettes.
+      PPSSPP draws them the same way (item 21), so this is the game's own effect.
+21. **Comparing with PPSSPP** (2026-12-03). The original game runs in PPSSPP under a script,
+    and its frames are scored against the port's (README: Comparing with PPSSPP).
+    - PPSSPP loads the EBOOT at the same base, 0x08804000, so guest addresses are the same in
+      both. `tools/ppsspp_capture.py` breaks on the game's `sceDisplaySetFrameBuf` import stub
+      (0x0898117C, module base 0x08804000 + 0x17D17C). It counts flips there, sends the
+      scripted buttons and reads each frame from VRAM.
+    - Our saves load in PPSSPP when given a `PARAM.SFO` without `SAVEDATA_PARAMS`, which
+      PPSSPP reads as unencrypted (`tools/save_to_ppsspp.py`).
+    - PPSSPP's debugger: the headless build never initialises Winsock on Windows, so its
+      `--debugger` cannot listen. The GUI build serves it with `RemoteDebuggerOnStartup`.
+      While its web server runs, PPSSPP reports the local address and port to
+      report.ppsspp.org every 9 minutes (`RegisterServer` in `Core/WebServer.cpp`).
+    - Boot to the title: frame numbers match, and frames score 0.9997–1.0000.
+    - PPSSPP emulates the UMD's read speed and the port reads instantly, so loads take longer
+      in PPSSPP. From the hospital suspend save the first battle starts about 2,516 frames
+      later than in the port. Scripts timed for the port need later presses in PPSSPP.
+    - First battle, matched by content: action frames score 0.980–0.993. The silhouettes
+      match. The remaining differences are animation phase and texture filtering: PPSSPP
+      filters the sprites bilinearly, ours are point-sampled (see Open issues).
+    - PPSSPP has a Persona-specific hook, `persona1_download_frame` (EBOOT 0x0886665C, i.e.
+      module base 0x08804000 + 0x6265C). The game reads finished frames back from VRAM
+      0x000000/0x088000, which a hardware renderer must first copy down. The port and the
+      software renderer have them in memory already.
 
 Open issues:
 - `libc:_getmodreent: no reent structure` and a write to 0x00000004 at start of `user_main`
@@ -285,10 +308,9 @@ Open issues:
 - PPSSPP saves are not readable yet. Persona uses secure savedata, so PPSSPP stores each file
   encrypted (16 bytes longer than the game's buffer: 540 vs 524 for `SYSI`, 19,352 vs 19,336
   for a slot). Importing them needs the PSP savedata decryption.
-- Battle: during the action phase the party members other than the actor draw as black
-  silhouettes. Their draws are ordinary (white material, modulate, alpha blend); the black
-  comes from the sprite's CLUT, which the game rewrites.
-  Not yet compared with a real PSP or PPSSPP.
+- Texture filtering: psprecomp samples textures nearest-neighbour only, and ignores the
+  game's bilinear filter setting (GE command 0xC6, TEXFILTER). Sprites and floors look sharper
+  than in PPSSPP (item 21).
 
 ## Lessons from the Bakemonogatari Portable project (a sibling PSP reimplementation)
 

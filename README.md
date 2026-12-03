@@ -86,6 +86,27 @@ the game has presented (59.94 per second), so a run lands on the same frames eve
 `tools/ppm2png.py` converts captures to PNG, `tools/contact_sheet.py` tiles many into one, and
 `tools/odd_frames.py` lists pictures that differ from both neighbours (one-frame glitches).
 
+### Comparing with PPSSPP
+
+The same script can be played in PPSSPP, and the frames compared:
+
+1. Make a private copy of a PPSSPP Windows build: `PPSSPPWindows64.exe` plus its `assets/`,
+   in a folder of its own (e.g. `build/ppsspp_gui`). Give it a
+   `memstick/PSP/SYSTEM/ppsspp.ini` with `RemoteDebuggerOnStartup = True` and
+   `RemoteISOPort = 45678` under `[General]`, and `SoftwareRenderer = True`,
+   `InternalResolution = 1` and `GraphicsBackend = 2 (DIRECT3D11)` under `[Graphics]`.
+   PPSSPP's headless build can't serve its debugger on Windows. While its debugger runs,
+   PPSSPP reports the PC's local address and port to report.ppsspp.org.
+2. `python -I tools/save_to_ppsspp.py extracted/ms/PSP/SAVEDATA build/ppsspp_gui/memstick/PSP/SAVEDATA`
+   copies our saves there. PPSSPP reads them as unencrypted saves.
+3. `python -I tools/ppsspp_capture.py build/ppsspp_gui/PPSSPPWindows64.exe <iso> --input "..." --frames a-b --out build/ref`
+   plays `--input` (the `PERSONA_INPUT` syntax) and saves frames numbered like `PERSONA_FRAMES`.
+   `--every N` saves every Nth frame. The window opens minimised.
+4. `python -I tools/compare_frames.py build/frames build/ref --pairs build/pairs` scores each
+   frame: the share of pixels within 32/255. It saves the worst pairs side by side, port on the left.
+   Loading takes a different number of frames in each, so `--search` looks for the best match
+   within ±N frames.
+
 `PERSONA_AUDIO_WAV=build/audio.wav` writes the game's sound to a WAV file instead of the
 speakers, including in headless runs.
 
