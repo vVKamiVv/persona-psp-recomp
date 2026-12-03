@@ -5,13 +5,30 @@ executable, built on [psprecomp](https://github.com/sp00nznet/psprecomp). The su
 our fork ([vVKamiVv/psprecomp](https://github.com/vVKamiVv/psprecomp), branch `persona`), which
 carries psprecomp fixes found with this game.
 
-Status: early bring-up; the game plays into its first battle. See [docs/research.md](docs/research.md).
+> **Work in progress.** This is not a playable port yet. A new game runs through the opening into
+> the school, and the first battle runs from a save, but most of the game has not been tried, and
+> there is no installer or release. See [Status](#status).
 
-## No game data here
+**No game data is in this repository.** You need your own dump of the game. There is no ISO,
+EBOOT, asset, decryption key or C generated from the game's code here: you generate the code
+locally from your own copy.
 
-This repository holds only our own code and notes. It contains no ISO, no EBOOT, no assets,
-no decryption keys, and no C generated from the game's code: you generate that locally from
-your own dump. You need your own copy of the game.
+## Status
+
+| Area | State |
+|---|---|
+| Boot, title screen, menus | Run, in a window and headless |
+| New game | Plays through the opening into the school: free roam and the first-person corridor |
+| Mikage Hospital to the first battle | Runs headless from a suspend save: the hospital, a movie and the first, scripted battle |
+| The rest of the game | Not yet tested |
+| Saves | Saving at the Agastya Tree, loading and Suspend/CONTINUE work; saves are plain files in `extracted/ms/PSP/SAVEDATA/` |
+| System dialogs | The save/load slot list and Yes/No messages are drawn as a panel over the game; the firmware's "Saving…" screens are skipped |
+| Graphics | psprecomp's software renderer at 480×272, with bilinear filtering; first-battle frames score 0.999–1.000 against the same frames in PPSSPP's software renderer ([research](docs/research.md), items 21–22) |
+| Music and sound effects | Play in window mode; headless runs can write them to a WAV file |
+| Movies | Play when built with FFmpeg; skipped without it |
+| PPSSPP saves | Not importable yet: PPSSPP stores Persona's saves encrypted |
+
+The bring-up log and open issues are in [docs/research.md](docs/research.md).
 
 ## License
 
@@ -65,11 +82,6 @@ Tests (host code only): `ctest --test-dir build/game -C Release`
 Controls: arrows = d-pad, Z = ✕, X = ○, A = □, S = △, Q/W = L/R, Enter = Start,
 Backspace = Select, or an XInput controller.
 
-Status: a new game plays through the opening into the school (free roam and the first-person
-corridor), and saving at the Agastya Tree, loading, and Suspend/CONTINUE work. From a suspend
-save at Mikage Hospital, the hospital, a movie and the first, scripted battle run headless. Music
-and sound effects play in window mode, and movies play when built with FFmpeg (see Build).
-
 Headless runs can be scripted and captured frame by frame. Times and frame numbers count frames
 the game has presented (59.94 per second), and the game's clocks follow emulated time from a
 fixed date. So a run mostly lands on the same frames every time; movies and some cutscenes can
@@ -114,7 +126,6 @@ speakers, including in headless runs.
 Saves go to `extracted/ms/PSP/SAVEDATA/` (one folder per slot, plain files). The system
 screens the PSP itself would draw (the save/load slot list, Yes/No messages) appear as a panel
 over the game; Z (pad A) confirms and X (pad B) goes back, as the game's own prompts say ✕ and ○.
-PPSSPP saves can't be imported yet, because they are stored encrypted.
 
 ## Requirements
 
