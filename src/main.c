@@ -24,7 +24,7 @@ void persona_mpeg_register(void); /* src/mpeg_persona.c */
 void persona_atrac_register(void); /* src/atrac_persona.c */
 void persona_savedata_register(const char *root); /* src/savedata_persona.c */
 void persona_audio_register(int speakers);        /* src/audio_persona.c */
-void persona_overlay_register(void);              /* src/overlay_persona.c */
+#include "overlay_persona.h"                      /* src/overlay_persona.c */
 
 /* Facts about ULUS-10432's EBOOT (see docs/research.md). */
 #define BASE        0x08804000u  /* where the PSP loader puts the module */
@@ -36,11 +36,19 @@ void persona_overlay_register(void);              /* src/overlay_persona.c */
 
 /* Scripted input for headless runs: PERSONA_INPUT="4:cross,8.5:start" presses
  * each button at that many seconds for PRESS_S, saving the screen just before
- * as build/shot_<n>.ppm so a run can be walked through afterwards. */
+ * as build/shot_<n>.ppm so a run can be walked through afterwards.
+ * Seconds are game time: frames the game has presented / 59.94. A script and
+ * its captures land on the same frames however fast the host runs. */
 #define MAX_PRESSES 512
 #define PRESS_S     0.15
+#define FPS         59.94
 static struct { double at; uint32_t buttons; } g_script[MAX_PRESSES];
 static int g_npress, g_next, g_held = -1;
+static uint32_t g_flips;
+static double g_shot_every, g_next_shot;          /* PERSONA_SHOT_EVERY */
+static uint32_t g_frames_from, g_frames_to;       /* PERSONA_FRAMES */
+static uint32_t g_trace_from, g_trace_to;         /* PERSONA_TRACE_FRAMES */
+static int g_shot;
 
 static uint32_t button_bits(const char *name) {
     static const struct { const char *name; uint32_t bit; } map[] = {
@@ -68,20 +76,32 @@ static void script_load(const char *s) {
     }
 }
 
-static void script_tick(double t) {
-    static double last_sample;
+/* Each presented frame: the script, then the captures and trace asked for.
+ * The trace set at frame n covers the draws that make frame n + 1. */
+static void on_flip(void) {
+    const double t = ++g_flips / FPS;
+    psp_ge_trace_now = g_trace_to && g_flips >= g_trace_from && g_flips <= g_trace_to;
+    if (psp_ge_trace_now) fprintf(stderr, "== frame %u shows %08X\n", g_flips, psp_display_framebuffer());
+    char path[600];
+    if (g_frames_to && g_flips >= g_frames_from && g_flips <= g_frames_to) {
+        const char *dir = getenv("PERSONA_FRAMES_DIR");
+        snprintf(path, sizeof path, "%s/f%06u.ppm", dir ? dir : "build/frames", g_flips);
+        psp_display_capture(path);
+    }
+    if (g_shot_every > 0 && t >= g_next_shot) {
+        snprintf(path, sizeof path, "build/auto_%03d.ppm", g_shot++);
+        psp_display_capture(path);
+        g_next_shot += g_shot_every;
+    }
     if (g_next < g_npress && t >= g_script[g_next].at) {
-        char path[64];
         snprintf(path, sizeof path, "build/shot_%02d.ppm", g_next);
         psp_display_capture(path);
-        fprintf(stderr, "persona: %.1f s: press 0x%04X (screen before: %s)\n", t, g_script[g_next].buttons, path);
+        fprintf(stderr, "persona: frame %u (%.1f s): press 0x%04X (screen before: %s)\n",
+                g_flips, t, g_script[g_next].buttons, path);
         g_held = g_next++;
     }
     if (g_held >= 0 && t >= g_script[g_held].at + PRESS_S) g_held = -1;
-    if (t - last_sample >= 1.0 / 60) { /* one controller sample per frame, like the window */
-        psp_ctrl_set(g_held >= 0 ? g_script[g_held].buttons : 0, 128, 128);
-        last_sample = t;
-    }
+    psp_ctrl_set(g_held >= 0 ? g_script[g_held].buttons : 0, 128, 128);   /* one sample per frame */
 }
 
 static void on_budget(void) {
@@ -156,25 +176,29 @@ int main(int argc, char **argv) {
         fflush(stderr);
         _exit(0);
     }
+    /* Headless: seconds is wall time to run. PERSONA_SHOT_EVERY=s saves the screen
+     * every s seconds of game time as build/auto_NNN.ppm; PERSONA_FRAMES=a-b saves
+     * every presented frame a..b as fNNNNNN.ppm in PERSONA_FRAMES_DIR (default
+     * build/frames; the folder must exist). PERSONA_TRACE_FRAMES=a-b logs every GE
+     * command and primitive drawn for frames a+1..b+1 to stderr. */
     script_load(getenv("PERSONA_INPUT"));
-    const clock_t start = clock(), until = start + (clock_t)(seconds * CLOCKS_PER_SEC);
-    /* PERSONA_SHOT_EVERY=s also saves the screen every s seconds as build/auto_NNN.ppm. */
-    const double every = getenv("PERSONA_SHOT_EVERY") ? atof(getenv("PERSONA_SHOT_EVERY")) : 0;
-    double next_shot = every;
-    int shot = 0;
-    while (!psp_exit_requested() && clock() < until) {
-        double t = (double)(clock() - start) / CLOCKS_PER_SEC;
-        script_tick(t);
-        if (every > 0 && t >= next_shot) {
-            char path[64];
-            snprintf(path, sizeof path, "build/auto_%03d.ppm", shot++);
-            psp_display_capture(path);
-            next_shot += every;
-        }
-        psp_threadman_yield();
+    g_shot_every = g_next_shot = getenv("PERSONA_SHOT_EVERY") ? atof(getenv("PERSONA_SHOT_EVERY")) : 0;
+    if (getenv("PERSONA_FRAMES") && sscanf(getenv("PERSONA_FRAMES"), "%u-%u", &g_frames_from, &g_frames_to) != 2) {
+        fprintf(stderr, "persona: PERSONA_FRAMES wants first-last, e.g. 3000-3600\n");
+        return 1;
     }
+    if (getenv("PERSONA_TRACE_FRAMES") &&
+        sscanf(getenv("PERSONA_TRACE_FRAMES"), "%u-%u", &g_trace_from, &g_trace_to) != 2) {
+        fprintf(stderr, "persona: PERSONA_TRACE_FRAMES wants first-last, e.g. 3570-3576\n");
+        return 1;
+    }
+    persona_flip_hook = on_flip;
+    const clock_t until = clock() + (clock_t)(seconds * CLOCKS_PER_SEC);
+    while (!psp_exit_requested() && clock() < until)
+        psp_threadman_yield();
 
-    fprintf(stderr, "\npersona: stopped after %.0f s%s\n", seconds, psp_exit_requested() ? " (game asked to exit)" : "");
+    fprintf(stderr, "\npersona: stopped after %.0f s, %u frames presented%s\n", seconds, g_flips,
+            psp_exit_requested() ? " (game asked to exit)" : "");
     fprintf(stderr, "  dispatched calls  %llu\n", (unsigned long long)psp_dispatch_calls());
     fprintf(stderr, "  vblanks           %llu\n", (unsigned long long)psp_display_vblanks());
     fprintf(stderr, "  GE commands       %llu\n", (unsigned long long)psp_ge_command_count());

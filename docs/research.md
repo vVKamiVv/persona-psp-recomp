@@ -231,6 +231,22 @@ pass `/utf-8` to avoid misread comments.
     - **Play time stayed 0:00.** Our `sceRtcGetTick` treated its first argument as the output
       and wrote the current time over the game's date struct; it takes (date, &tick) and
       converts the date. Fixed; the clock advances (0:01 after a minute).
+19. **Frame-by-frame capture** (2026-12-03). The window showed lines across the screen during
+    fades and black boxes around sprites (the Agastya Tree). Scripts, captures and GE traces now
+    count presented frames instead of wall time, so runs repeat exactly (README: Build). Load
+    Data from the title reaches the Infirmary at frame ~3565 with
+    `PERSONA_INPUT="35:start,44:cross,50:cross,54:cross"`.
+    - **Seams**: screens are drawn as tiles of triangle strips, and the rasterizer took every
+      pixel on a triangle's edges, so shared edges were drawn twice. Blended, that showed as
+      lines along x≈238 and y≈130/197 in every fade. Coverage now uses the pixel centre and a
+      top-left rule.
+    - **Black boxes**: sprites blend with `DF 000052` (src × srcA + dst × (1 − dstA)). On the
+      PSP the framebuffer's alpha byte is the stencil, which draws leave alone while the stencil
+      test is off; after the clear it stays 0. psprecomp wrote the source alpha, so behind an
+      opaque background dstA = 255 and transparent texels came out black. Draws now keep it.
+    - Both fixes are in psprecomp, on our fork's `persona` branch, with a raster test.
+    - Persona renders at 30 fps: each picture is flipped twice, alternating between the two
+      framebuffers at VRAM 0x000000 and 0x088000.
 
 Open issues:
 - `libc:_getmodreent: no reent structure` and a write to 0x00000004 at start of `user_main`
@@ -239,8 +255,10 @@ Open issues:
   end of a movie, and only one movie at a time is modelled.
 - `sceAudioChangeChannelVolume` is ignored, and ATRAC streaming (`AddStreamData` into a
   partial buffer) is not modelled. Persona loads each track whole.
-- One frame in the opening showed the font atlas over the text box: the window presents a
-  frame the game was still drawing. Not seen again.
+- The first frame of a field dialogue (frames 3596–3597 in the run above, Ms. Saeko) shows the
+  room shifted, no dimming or text box, the portrait mid-slide and the place label garbled.
+  The frame is drawn exactly as shown, from a different draw list than the next frame, so it
+  is game state, not the rasterizer. Not yet compared with PPSSPP.
 - System dialogs skip the firmware's "Saving…"/"Completed" screens and the savedata focus
   field; the panel's hints name the keyboard keys, not the pad buttons.
 - PPSSPP saves are not readable yet. Persona uses secure savedata, so PPSSPP stores each file

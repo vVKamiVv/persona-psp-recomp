@@ -20,6 +20,11 @@ typedef struct {
 #define BTN_CROSS  0x4000
 
 void     persona_overlay_register(void);
+
+/* Called on the game's thread after each sceDisplaySetFrameBuf, with the frame
+ * now presented (and the panel painted into it). src/main.c uses it to drive
+ * scripted input and captures by frame, which repeat run to run. */
+extern void (*persona_flip_hook)(void);
 void     persona_overlay_show(const persona_panel *p);
 void     persona_overlay_hide(void);
 void     persona_overlay_input_reset(void);   /* call when a dialog opens: held buttons don't count */
