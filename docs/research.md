@@ -185,11 +185,31 @@ pass `/utf-8` to avoid misread comments.
     - psprecomp's Sas core already renders the VAG sound effects, so those come through as well.
     - Check: a 40 s headless capture of the intro and title has sound from 7 s on, peaks at
       ~11.6 k, and crosses zero 0.03–0.05 of the time (tonal, not decoder noise).
+16. **Movies** (`src/mpeg_persona.c`, with `-DFFMPEG_DIR`): the 45 PMFs are MPEG-PS in 2048-byte
+    packs, with H.264 video (0xE0) and ATRAC3+ audio (private stream 1, frames with a 0x0FD0
+    header).
+    - **Data path.** Each RingbufferPut is copied out to a host buffer, and a small demuxer walks
+      it pack by pack.
+    - **Video.** FFmpeg's H.264 parser cuts access units. The game uses the YCbCr path:
+      AvcDecodeYCbCr decodes to a host RGBA image, and AvcCsc copies a range out as ABGR8888.
+    - **Audio.** Uses the same ATRAC3+ decoder as the music. Timestamps come from the PES headers.
+    - **The ring buffer must report its fill level.** Put adds to packetsAvail, demuxing a pack
+      removes one, and AvailableSize returns the free space. When the ring always read as empty,
+      the game streamed the whole file and ended the movie without asking for a single frame.
+      That is also why skip mode worked.
+    - **A parser bug.** FFmpeg's H.264 parser hands back a finished frame with 0 bytes used when
+      an access unit starts exactly at a PES boundary. Treating that as "done" dropped a payload
+      every ~55 frames. The fix was checked by diffing our access units against
+      `ffmpeg -c copy -f h264` output: identical.
+    - **Result:** the intro movie plays with 0 decoder errors, and its audio runs from 6 s on.
+    - The FFmpeg used is PPSSPP's prebuilt LGPL one (3.0, avcodec 57.24), hence
+      `avcodec_decode_video2`. Without it, the skip mode is kept.
 
 Open issues:
 - `libc:_getmodreent: no reent structure` and a write to 0x00000004 at start of `user_main`
   (new threads get `$k0` = 0). Not fatal so far.
-- Movies have no picture and no sound (skip mode above).
+- Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the
+  end of a movie, and only one movie at a time is modelled.
 - `sceAudioChangeChannelVolume` is ignored, and ATRAC streaming (`AddStreamData` into a
   partial buffer) is not modelled. Persona loads each track whole.
 - Savedata has no slot picker: LISTLOAD takes the newest slot, LISTSAVE the slot last used

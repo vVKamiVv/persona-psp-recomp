@@ -34,6 +34,20 @@ if(WIN32)
     target_link_libraries(persona PRIVATE winmm)
 endif()
 
+# Movies need FFmpeg's H.264 decoder: point FFMPEG_DIR at a folder with include/ and lib/
+# (e.g. ppsspp-ffmpeg's Windows/x86_64). Without it, movies are skipped.
+set(FFMPEG_DIR "" CACHE PATH "FFmpeg (avcodec, avutil) with include/ and lib/")
+if(FFMPEG_DIR)
+    find_library(AVCODEC_LIB NAMES avcodec PATHS ${FFMPEG_DIR}/lib NO_DEFAULT_PATH REQUIRED)
+    find_library(AVUTIL_LIB  NAMES avutil  PATHS ${FFMPEG_DIR}/lib NO_DEFAULT_PATH REQUIRED)
+    target_include_directories(persona PRIVATE ${FFMPEG_DIR}/include)
+    target_compile_definitions(persona PRIVATE PERSONA_HAVE_FFMPEG)
+    target_link_libraries(persona PRIVATE ${AVCODEC_LIB} ${AVUTIL_LIB})
+    if(WIN32)
+        target_link_libraries(persona PRIVATE bcrypt)
+    endif()
+endif()
+
 # Host-side tests: no game code, so they run without generated/ being linked in.
 enable_testing()
 add_executable(test_savedata tests/test_savedata.c src/savedata_persona.c src/hle_persona.c)

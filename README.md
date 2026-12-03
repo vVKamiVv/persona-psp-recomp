@@ -41,10 +41,14 @@ cmake --build build/psprecomp --config Release --target allegrexrecomp
 mkdir generated
 build/psprecomp/tools/allegrexrecomp/Release/allegrexrecomp.exe emit ULUS10432_EBOOT.BIN generated persona --base 0x08804000
 build/psprecomp/tools/allegrexrecomp/Release/allegrexrecomp.exe relocate ULUS10432_EBOOT.BIN 0x08804000 extracted/EBOOT.reloc.prx
-cmake -S . -B build/game -G "Visual Studio 17 2022" -A x64
+cmake -S . -B build/game -G "Visual Studio 17 2022" -A x64 -DFFMPEG_DIR=<ppsspp-ffmpeg>/Windows/x86_64
 cmake --build build/game --config Release --target persona
 build/game/Release/persona.exe extracted/EBOOT.reloc.prx extracted 30
 ```
+
+Movies need FFmpeg's H.264 decoder. `FFMPEG_DIR` points at a prebuilt FFmpeg with `include/` and
+`lib/`. PPSSPP's LGPL build works: `git clone https://github.com/hrydgard/ppsspp-ffmpeg`, then use
+its `Windows/x86_64`. Without `FFMPEG_DIR` the game still builds, and movies are skipped.
 
 `persona.exe [image] [root] [seconds] [iso]` runs the game headless for `seconds`, reading disc
 sectors straight from the ISO, then prints a report and saves the screen to `build/last_frame.ppm`.
@@ -60,7 +64,7 @@ Controls: arrows = d-pad, Z = ✕, X = ○, A = □, S = △, Q/W = L/R, Enter =
 Backspace = Select, or an XInput controller.
 
 Status: a new game starts and reaches the first field (the school classroom). Music and sound
-effects play in window mode. Movies are skipped.
+effects play in window mode, and movies play when built with FFmpeg (see Build).
 
 `PERSONA_AUDIO_WAV=build/audio.wav` writes the game's sound to a WAV file instead of the
 speakers, including in headless runs.
