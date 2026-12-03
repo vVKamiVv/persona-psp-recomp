@@ -289,12 +289,26 @@ pass `/utf-8` to avoid misread comments.
       in PPSSPP. From the hospital suspend save the first battle starts about 2,516 frames
       later than in the port. Scripts timed for the port need later presses in PPSSPP.
     - First battle, matched by content: action frames score 0.980–0.993. The silhouettes
-      match. The remaining differences are animation phase and texture filtering: PPSSPP
-      filters the sprites bilinearly, ours are point-sampled (see Open issues).
+      match. The remaining differences were animation phase and texture filtering: PPSSPP
+      filtered the sprites bilinearly, ours were point-sampled (fixed in item 22).
     - PPSSPP has a Persona-specific hook, `persona1_download_frame` (EBOOT 0x0886665C, i.e.
       module base 0x08804000 + 0x6265C). The game reads finished frames back from VRAM
       0x000000/0x088000, which a hardware renderer must first copy down. The port and the
       software renderer have them in memory already.
+22. **Bilinear texture filtering** (2026-12-03). psprecomp decodes TFLT (GE command 0xC6):
+    bit 0 picks linear minification, bit 8 linear magnification (mipmap levels are not modelled).
+    - Each triangle or sprite picks the minify filter when one pixel steps 1.0625 texels or
+      more along x (du/dx) or y (dv/dy). These are the axes and 1/16 steps of PPSSPP's
+      `CalculateSamplingParams`. PPSSPP chooses per pixel; ours is per primitive, and the
+      TEXLEVEL bias (0xC8) is not decoded.
+    - A bilinear sample blends the four texels around (u − 0.5, v − 0.5) in 1/16 steps, as
+      PPSSPP's `SampleLinearLevel` does. At 1:1 it lands on texel centres and equals the
+      nearest texel, so 2D UI is unchanged.
+    - Against PPSSPP, the first battle's matching frames went from 0.987–0.993 to
+      0.9989–1.0000.
+    - Headless runs are not exactly repeatable: one run reached the 2F Lobby about 370 frames
+      earlier than the others, and its battle took different turns. The game reads the host's
+      clock somewhere (see Open issues).
 
 Open issues:
 - `libc:_getmodreent: no reent structure` and a write to 0x00000004 at start of `user_main`
@@ -308,9 +322,10 @@ Open issues:
 - PPSSPP saves are not readable yet. Persona uses secure savedata, so PPSSPP stores each file
   encrypted (16 bytes longer than the game's buffer: 540 vs 524 for `SYSI`, 19,352 vs 19,336
   for a slot). Importing them needs the PSP savedata decryption.
-- Texture filtering: psprecomp samples textures nearest-neighbour only, and ignores the
-  game's bilinear filter setting (GE command 0xC6, TEXFILTER). Sprites and floors look sharper
-  than in PPSSPP (item 21).
+- Headless runs are not exactly repeatable: the system clock the game reads is the host's,
+  so a run can reach a scene at another frame number and a battle can play out differently
+  (item 22). Deriving the clock from presented frames in headless mode would make
+  runs repeatable. Not yet tried.
 
 ## Lessons from the Bakemonogatari Portable project (a sibling PSP reimplementation)
 
