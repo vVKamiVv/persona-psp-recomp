@@ -351,10 +351,17 @@ pass `/utf-8` to avoid misread comments.
       script.
     - Tests: psprecomp's `test_scheduler` runs its lifecycle stress in both orders and checks
       the turns and virtual times of three threads of two priorities.
+25. **Each thread's `$k0` area** (2026-12-03). The game's libc keeps a per-thread `reent`
+    pointer at `$k0` + 4: `user_main` stores it at EBOOT 0x088042F8 (module base 0x08804000),
+    and `_getmodreent` reads it back. psprecomp started every thread with `$k0` = 0, so the
+    store went to address 0x00000004 and libc printed "no reent structure".
+    - A started thread now gets the kernel's per-thread area, as in PPSSPP: the top 0x100
+      bytes of its stack, zeroed, with the thread id at +0xC0, the stack base at +0xC8 and
+      0xFFFFFFFF at +0xF8 and +0xFC. `$k0` points at it, and `$sp` starts below it.
+    - The message and the bad write are gone. The hospital-to-battle run is otherwise
+      unchanged: all 214 screenshots up to the level-up screen match the earlier build.
 
 Open issues:
-- `libc:_getmodreent: no reent structure` and a write to 0x00000004 at start of `user_main`
-  (new threads get `$k0` = 0). Not fatal so far.
 - Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the
   end of a movie, and only one movie at a time is modelled.
 - `sceAudioChangeChannelVolume` is ignored, and ATRAC streaming (`AddStreamData` into a
