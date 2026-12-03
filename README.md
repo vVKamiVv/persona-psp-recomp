@@ -40,11 +40,16 @@ cmake -S external/psprecomp -B build/psprecomp -G "Visual Studio 17 2022" -A x64
 cmake --build build/psprecomp --config Release --target allegrexrecomp
 mkdir generated
 build/psprecomp/tools/allegrexrecomp/Release/allegrexrecomp.exe emit ULUS10432_EBOOT.BIN generated persona --base 0x08804000
+build/psprecomp/tools/allegrexrecomp/Release/allegrexrecomp.exe relocate ULUS10432_EBOOT.BIN 0x08804000 extracted/EBOOT.reloc.prx
 cmake -S . -B build/game -G "Visual Studio 17 2022" -A x64
 cmake --build build/game --config Release --target persona
+build/game/Release/persona.exe extracted/EBOOT.reloc.prx extracted 30
 ```
 
-The game does not run yet: `persona.exe` only registers the recompiled functions so far.
+`persona.exe [image] [root] [seconds] [iso]` runs the game headless for `seconds`, reading disc
+sectors straight from the ISO, then prints a report and saves the screen to `build/last_frame.ppm`.
+Status: it boots, loads data and draws its first screen (the autosave notice). There is no window
+or input yet, so it stops there.
 
 ## Requirements
 

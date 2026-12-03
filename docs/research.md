@@ -130,6 +130,27 @@ pass `/utf-8` to avoid misread comments.
 - Next: load the relocated module image (`allegrexrecomp relocate`), set up memory and HLE,
   call `module_start`, and follow the first unimplemented firmware calls.
 
+## Bring-up log
+
+1. **Boot** (`src/main.c`): load the flat image from `allegrexrecomp relocate` at 0x08804000,
+   reserve 0x08C00000–image end in psprecomp's heap (its default heap starts inside our `.bss`),
+   check `$gp` = 0x08AFD790 (module info gp is relative to the *data* segment, +0x2634C0).
+2. **Threads**: inline mode stops at the first cross-thread wait; `PSPRECOMP_REAL_THREADS=ON` is
+   required (now the default in our CMakeLists). The host keeps calling `psp_threadman_yield()`.
+3. **Firmware**: `src/hle_persona.c` adds the 50 non-movie, non-ATRAC calls psprecomp lacked
+   (UMD, LwMutex, async I/O, RTC, display, utility dialogs, Sas extras). `docs/imports.md`
+   (`tools/import_report.py`) tracks all 193.
+4. **Disc I/O** (`src/io_persona.c`): the game reads raw sectors (`disc0:/sce_lbn0x<lba>_size0x<n>`),
+   served from the ISO at lba × 2048. Our host owns the fd-based I/O calls for this.
+5. **Result** (30 s headless): 1.2 MB read, 2,323 vblanks, 32 M GE commands, 0 unimplemented
+   calls. The screen shows the autosave notice, waiting for ✕.
+
+Open issues:
+- `libc:_getmodreent: no reent structure` and a write to 0x00000004 at start of `user_main`
+  (new threads get `$k0` = 0). Not fatal so far.
+- No window/input yet; sceMpeg (movies) and sceAtrac (music) are still unimplemented.
+- Savedata always reports "no data"; message dialogs close at once.
+
 ## Lessons from the Bakemonogatari Portable project (a sibling PSP reimplementation)
 
 - Their decrypted EBOOT came out **relocatable** (PRX, module base 0x08804000, runtime address =
