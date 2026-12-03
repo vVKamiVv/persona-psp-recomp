@@ -18,7 +18,7 @@ Date: 2026-12-02. Source: the user's own disc dump, `Shin Megami Tensei - Person
   encrypted module named `pspsys`, version 1.1, 2 segments, user mode, not compressed.
   The decrypted ELF is 0x3A88E0 = 3,836,128 bytes.
 - `BOOT.BIN` is the same size as the decrypted ELF, but every byte is zero. The game
-  ships no plain copy, so we must decrypt `EBOOT.BIN` ourselves.
+  ships no plain copy, so `EBOOT.BIN` has to be decrypted first.
 - There are no `.prx` modules in `USRDIR`. All game logic is in one executable, which
   is the simplest case for a recomp.
 - `SYSDIR/UPDATE/` is a firmware updater. Ignore it.
@@ -48,7 +48,7 @@ sceIo over the ISO, savedata, and kernel threads.
 
 Risk to check early: retail EBOOTs are usually ET_EXEC with no relocations, so function
 discovery falls back to heuristics (psprecomp reports 70–88% of `.text` reached on such modules).
-**Not our case:** our EBOOT is a PRX with full relocations (see below).
+**Not the case here:** Persona's EBOOT is a PRX with full relocations (see below).
 
 ## Community resources for this game
 
@@ -99,7 +99,7 @@ discovery falls back to heuristics (psprecomp reports 70–88% of `.text` reache
 ## First psprecomp run (v0.6.0, 2026-12-02)
 
 Built with VS 2022 Build Tools (x64, Release); all 27 of its tests pass. MSVC warns C4819 on
-psprecomp's UTF-8 sources because this PC's code page is 932 (Japanese): our own CMake should
+psprecomp's UTF-8 sources on a system whose code page is 932 (Japanese): the project's CMake should
 pass `/utf-8` to avoid misread comments.
 
 - `cover`: 390,018 words in `.text`, **100% decoded**, 0 VFPU, 0 unknown. The opcode histogram is
@@ -108,10 +108,10 @@ pass `/utf-8` to avoid misread comments.
   91.7% of `.text` reached, 174 distinct firmware calls, 704 jump tables → 26,748 targets,
   **0 unresolved computed jumps**.
 - Problem: `funcs` walks the whole first segment (0x0–0x2634B0) on purpose, to catch code outside
-  `.text`. In our module that segment also holds the export table and `.rodata`, so **137
+  `.text`. In Persona's module that segment also holds the export table and `.rodata`, so **137
   "functions" at 0x17D464–0x262330 are data**. All of the 183 VFPU and 114 invalid instructions it
   reports are in those. Fix: limit the walk to the executable sections (`.init`, `.text`, `.fini`,
-  `.sceStub.text`, i.e. 0x0–0x17D45C), which section headers give us. Needs a psprecomp patch.
+  `.sceStub.text`, i.e. 0x0–0x17D45C), which the section headers give. Needs a psprecomp patch.
 - Also reported: 12,936 functions with no `jr $ra` and 2,761 "scattered" (suspect boundaries).
   psprecomp makes every relocation and jump-table target an entry ("over-split is safe"), so many
   of these are interior labels, not real functions. Check after the first emit compiles.
@@ -133,15 +133,15 @@ pass `/utf-8` to avoid misread comments.
 ## Bring-up log
 
 1. **Boot** (`src/main.c`): load the flat image from `allegrexrecomp relocate` at 0x08804000,
-   reserve 0x08C00000–image end in psprecomp's heap (its default heap starts inside our `.bss`),
+   reserve 0x08C00000–image end in psprecomp's heap (its default heap starts inside the module's `.bss`),
    check `$gp` = 0x08AFD790 (module info gp is relative to the *data* segment, +0x2634C0).
 2. **Threads**: inline mode stops at the first cross-thread wait; `PSPRECOMP_REAL_THREADS=ON` is
-   required (now the default in our CMakeLists). The host keeps calling `psp_threadman_yield()`.
+   required (now the default in the project's CMakeLists). The host keeps calling `psp_threadman_yield()`.
 3. **Firmware**: `src/hle_persona.c` adds the 50 non-movie, non-ATRAC calls psprecomp lacked
    (UMD, LwMutex, async I/O, RTC, display, utility dialogs, Sas extras). `docs/imports.md`
    (`tools/import_report.py`) tracks all 193.
 4. **Disc I/O** (`src/io_persona.c`): the game reads raw sectors (`disc0:/sce_lbn0x<lba>_size0x<n>`),
-   served from the ISO at lba × 2048. Our host owns the fd-based I/O calls for this.
+   served from the ISO at lba × 2048. The port's host code owns the fd-based I/O calls for this.
 5. **Result** (30 s headless): 1.2 MB read, 2,323 vblanks, 32 M GE commands, 0 unimplemented
    calls. The screen shows the autosave notice, waiting for ✕.
 6. **Input**: `PERSONA_INPUT="4:cross,18:start"` scripts presses in headless runs and saves the
@@ -199,13 +199,13 @@ pass `/utf-8` to avoid misread comments.
       That is also why skip mode worked.
     - **A parser bug.** FFmpeg's H.264 parser hands back a finished frame with 0 bytes used when
       an access unit starts exactly at a PES boundary. Treating that as "done" dropped a payload
-      every ~55 frames. The fix was checked by diffing our access units against
+      every ~55 frames. The fix was checked by diffing the port's access units against
       `ffmpeg -c copy -f h264` output: identical.
     - **Result:** the intro movie plays with 0 decoder errors, and its audio runs from 6 s on.
     - The FFmpeg used is PPSSPP's prebuilt LGPL one (3.0, avcodec 57.24), hence
       `avcodec_decode_video2`. Without it, the skip mode is kept.
 17. **System dialogs** (`src/overlay_persona.c`): on a PSP the firmware draws the save list
-    and message boxes over a game that stops rendering. Ours is a panel rendered with GDI
+    and message boxes over a game that stops rendering. The port's is a panel rendered with GDI
     (Segoe UI) into a host bitmap and painted into each frame the game flips to
     (`sceDisplaySetFrameBuf`) and into the current one at every dialog update. Input is read
     through `sceCtrlReadBufferPositive`, edge-triggered from when the dialog opened.
@@ -223,12 +223,12 @@ pass `/utf-8` to avoid misread comments.
 18. **First play session** (window mode, driven by keyboard): new game on Beginner → opening
     in the classroom → anime cutscenes (movies end and hand back cleanly) → name entry →
     Infirmary (free roam) → St. Hermelin 1F (first-person corridor).
-    - **Saving**: the Agastya Tree in the Infirmary saves with LISTSAVE through our picker
+    - **Saving**: the Agastya Tree in the Infirmary saves with LISTSAVE through the port's picker
       (slot `0000`); System → Load Data lists it and loads it back. Persona's sfoParam detail
       is "name Lv / place / play time difficulty"; rows now show those lines and the date.
     - **Suspend**: System → Suspend Game writes `CNTI` (mode 3 SAVE) and `SYSI`; CONTINUE
       loads it (mode 2) and deletes it with mode 9, AUTODELETE, now implemented (also 10).
-    - **Play time stayed 0:00.** Our `sceRtcGetTick` treated its first argument as the output
+    - **Play time stayed 0:00.** The port's `sceRtcGetTick` treated its first argument as the output
       and wrote the current time over the game's date struct; it takes (date, &tick) and
       converts the date. Fixed; the clock advances (0:01 after a minute).
 19. **Frame-by-frame capture** (2026-12-03). The window showed lines across the screen during
@@ -251,7 +251,7 @@ pass `/utf-8` to avoid misread comments.
       the stall, and ran on into commands and vertices left from an older frame. The stall is
       now compared through the mirrors; the list advances in ~60 steps a frame as the CPU
       writes it.
-    - All three fixes are in psprecomp, on our fork's `persona` branch, with tests.
+    - All three fixes are in psprecomp, on the fork's `persona` branch, with tests.
     - `tools/odd_frames.py` collapses repeated frames and flags pictures far from both
       neighbours (it finds the dialogue glitch above); `tools/contact_sheet.py` tiles captures
       into one PNG. After the fixes, 3,051 frames (dialogue, examining, walking, camera turns)
@@ -278,7 +278,7 @@ pass `/utf-8` to avoid misread comments.
       both. `tools/ppsspp_capture.py` breaks on the game's `sceDisplaySetFrameBuf` import stub
       (0x0898117C, module base 0x08804000 + 0x17D17C). It counts flips there, sends the
       scripted buttons and reads each frame from VRAM.
-    - Our saves load in PPSSPP when given a `PARAM.SFO` without `SAVEDATA_PARAMS`, which
+    - The port's saves load in PPSSPP when given a `PARAM.SFO` without `SAVEDATA_PARAMS`, which
       PPSSPP reads as unencrypted (`tools/save_to_ppsspp.py`).
     - PPSSPP's debugger: the headless build never initialises Winsock on Windows, so its
       `--debugger` cannot listen. The GUI build serves it with `RemoteDebuggerOnStartup`.
@@ -290,7 +290,7 @@ pass `/utf-8` to avoid misread comments.
       later than in the port. Scripts timed for the port need later presses in PPSSPP.
     - First battle, matched by content: action frames score 0.980–0.993. The silhouettes
       match. The remaining differences were animation phase and texture filtering: PPSSPP
-      filtered the sprites bilinearly, ours were point-sampled (fixed in item 22).
+      filtered the sprites bilinearly, the port's were point-sampled (fixed in item 22).
     - PPSSPP has a Persona-specific hook, `persona1_download_frame` (EBOOT 0x0886665C, i.e.
       module base 0x08804000 + 0x6265C). The game reads finished frames back from VRAM
       0x000000/0x088000, which a hardware renderer must first copy down. The port and the
@@ -299,7 +299,7 @@ pass `/utf-8` to avoid misread comments.
     bit 0 picks linear minification, bit 8 linear magnification (mipmap levels are not modelled).
     - Each triangle or sprite picks the minify filter when one pixel steps 1.0625 texels or
       more along x (du/dx) or y (dv/dy). These are the axes and 1/16 steps of PPSSPP's
-      `CalculateSamplingParams`. PPSSPP chooses per pixel; ours is per primitive, and the
+      `CalculateSamplingParams`. PPSSPP chooses per pixel; the port chooses per primitive, and the
       TEXLEVEL bias (0xC8) is not decoded.
     - A bilinear sample blends the four texels around (u − 0.5, v − 0.5) in 1/16 steps, as
       PPSSPP's `SampleLinearLevel` does. At 1:1 it lands on texel centres and equals the
@@ -349,7 +349,7 @@ Open issues:
 ## Lessons from the Bakemonogatari Portable project (a sibling PSP reimplementation)
 
 - Their decrypted EBOOT came out **relocatable** (PRX, module base 0x08804000, runtime address =
-  base + static address). If ours is the same, the relocations make function discovery much easier.
+  base + static address). If Persona's is the same, the relocations make function discovery much easier.
 - Ghidra 12.2 + the ghidra-allegrex plugin, run headless, decompiled all 6,216 of their functions.
   Useful alongside the recomp for naming and understanding code. VFPU code decompiles poorly.
   Inside the MSIX Claude app, run Ghidra headless with APPDATA/LOCALAPPDATA pointed at a local folder.
@@ -370,20 +370,20 @@ Open issues:
    then boot the ISO once. Easiest route, and gives a known-good ELF. From PPSSPP's source
    (`Core/System.cpp`, `DumpFileIfEnabled`): the file goes to the sys `DUMP` directory, named
    `<discID>_<name>`, likely `ULUS10432_EBOOT.BIN`. It is **not rewritten if the file already
-   exists**. It is the decrypted image before relocation, which is what we want. Not verified:
+   exists**. It is the decrypted image before relocation, which is what the recompiler needs. Not verified:
    the exact folder (probably `PSP/SYSTEM/DUMP` under the memstick).
 2. **pspdecrypt** ([John-K/pspdecrypt](https://github.com/John-K/pspdecrypt)): build it from source
    and run it on `EBOOT.BIN`. Fully scriptable, but needs a working C++ toolchain first.
 
-Once we have the ELF, run [tools/analyze_elf.py](../tools/analyze_elf.py) on it
+Once the ELF is dumped, run [tools/analyze_elf.py](../tools/analyze_elf.py) on it
 (`python -I tools/analyze_elf.py <elf>`): ELF type, module info, imported NIDs per library,
-VFPU/FPU share, indirect jumps. That sizes the job before we commit to a framework.
+VFPU/FPU share, indirect jumps. That sizes the job before committing to a framework.
 
 ## Proposed approach
 
 1. Decrypt the EBOOT, then analyze the imports and opcode mix.
 2. Use psprecomp (MIT) as the recompiler; check its function coverage on this ELF.
 3. Runtime: start from psprecomp's HLE. The host pieces it lacks (GPU backend, ATRAC3, PSMF,
-   audio output) are where most of the work will go. psprism has them but is GPL-3.0: we can
-   reuse its code only if this project is GPL-3.0 too. Decide that before copying anything.
+   audio output) are where most of the work will go. psprism has them but is GPL-3.0: its code can
+   be reused only if this project is GPL-3.0 too. Decide that before copying anything.
 4. First milestone: boot to the title screen (`pack/title/title.bin`), with PPSSPP as the reference.

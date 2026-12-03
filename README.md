@@ -2,7 +2,7 @@
 
 A static recompilation of *Shin Megami Tensei: Persona* (PSP, ULUS-10432) to a native Windows
 executable, built on [psprecomp](https://github.com/sp00nznet/psprecomp). The submodule tracks
-our fork ([vVKamiVv/psprecomp](https://github.com/vVKamiVv/psprecomp), branch `persona`), which
+a fork ([vVKamiVv/psprecomp](https://github.com/vVKamiVv/psprecomp), branch `persona`), which
 carries psprecomp fixes found with this game.
 
 > **Work in progress.** This is not a playable port yet. A new game runs through the opening into
@@ -32,7 +32,7 @@ The bring-up log and open issues are in [docs/research.md](docs/research.md).
 
 ## License
 
-Our code is MIT-licensed; see [LICENSE](LICENSE). The license does not cover the game, its
+The code in this repository is MIT-licensed; see [LICENSE](LICENSE). The license does not cover the game, its
 data, or any code generated from it. Those remain the property of their owners.
 psprecomp (in `external/psprecomp`) is MIT-licensed under its own notice.
 
@@ -111,7 +111,7 @@ The same script can be played in PPSSPP, and the frames compared:
    PPSSPP's headless build can't serve its debugger on Windows. While its debugger runs,
    PPSSPP reports the PC's local address and port to report.ppsspp.org.
 2. `python -I tools/save_to_ppsspp.py extracted/ms/PSP/SAVEDATA build/ppsspp_gui/memstick/PSP/SAVEDATA`
-   copies our saves there. PPSSPP reads them as unencrypted saves.
+   copies the port's saves there. PPSSPP reads them as unencrypted saves.
 3. `python -I tools/ppsspp_capture.py build/ppsspp_gui/PPSSPPWindows64.exe <iso> --input "..." --frames a-b --out build/ref`
    plays `--input` (the `PERSONA_INPUT` syntax) and saves frames numbered like `PERSONA_FRAMES`.
    `--every N` saves every Nth frame. The window opens minimised.

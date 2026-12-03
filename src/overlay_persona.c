@@ -156,7 +156,7 @@ static void paint(uint32_t fb, uint32_t stride, uint32_t fmt) {
 
 /* sceDisplaySetFrameBuf(topaddr, width, format, sync): paint the panel into the
  * frame being shown, then hand over to psprecomp's own handler, which is static:
- * it is put back for this one call and ours on top again, as for the sub-
+ * it is put back for this one call and this one on top again, as for the sub-
  * interrupt handler in hle_persona.c. */
 static void hle_SetFrameBuf(void) {
     if (psp_arg(0)) {
@@ -187,7 +187,7 @@ void persona_overlay_show(const persona_panel *p) {
 
 void persona_overlay_hide(void) { g_visible = 0; }
 
-/* The controller, read as the game reads it, into a scratch buffer of our own. */
+/* The controller, read as the game reads it, into a scratch buffer of the port's own. */
 static uint32_t buttons_now(void) {
     static uint32_t scratch;
     if (!scratch) scratch = psp_sysmem_alloc(64, 1);
