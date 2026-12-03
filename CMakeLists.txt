@@ -28,7 +28,7 @@ if(MSVC)
     target_compile_options(persona_generated PRIVATE /W1)
 endif()
 
-add_executable(persona src/main.c src/hle_persona.c src/io_persona.c src/mpeg_persona.c src/atrac_persona.c src/savedata_persona.c src/audio_persona.c)
+add_executable(persona src/main.c src/hle_persona.c src/io_persona.c src/mpeg_persona.c src/atrac_persona.c src/savedata_persona.c src/audio_persona.c src/overlay_persona.c)
 target_link_libraries(persona PRIVATE persona_generated at3_standalone)
 if(WIN32)
     target_link_libraries(persona PRIVATE winmm)
@@ -50,6 +50,6 @@ endif()
 
 # Host-side tests: no game code, so they run without generated/ being linked in.
 enable_testing()
-add_executable(test_savedata tests/test_savedata.c src/savedata_persona.c src/hle_persona.c)
+add_executable(test_savedata tests/test_savedata.c src/savedata_persona.c src/hle_persona.c src/overlay_persona.c)
 target_link_libraries(test_savedata PRIVATE psprecomp)
 add_test(NAME savedata COMMAND test_savedata)

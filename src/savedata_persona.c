@@ -1,13 +1,15 @@
 /* sceUtilitySavedata: saves as plain files on the host memory stick.
  *
  * A save lives at <root>/ms/PSP/SAVEDATA/<gameName><saveName>/<fileName>, the
- * memory-stick layout, unencrypted. Persona uses four modes: AUTOLOAD/AUTOSAVE
- * of its system file (saveName "SYSI") and LISTLOAD/LISTSAVE of the slots
- * "0000".."00NN" it passes in saveNameList.
- *
- * shortcut: there is no slot picker. The firmware draws one; here LISTLOAD takes
- * the newest save and LISTSAVE writes to the slot last loaded or saved (else the
- * first empty one). Draw a picker when more than one playthrough matters. */
+ * memory-stick layout, unencrypted, with the save's list text (the 0x504-byte
+ * sfoParam: title, savedataTitle, detail) beside it in PARAM.BIN instead of a
+ * PARAM.SFO. Persona uses four modes: AUTOLOAD/AUTOSAVE of its system file
+ * (saveName "SYSI") and LISTLOAD/LISTSAVE of the slots "0000".."00NN" it passes
+ * in saveNameList. The list modes show a slot picker (src/overlay_persona.c),
+ * starting on the newest save for loading and on the slot last used, else the
+ * first empty one, for saving; overwriting asks first.
+ * shortcut: the param's focus field and the firmware's "saving..." and "done"
+ * screens are skipped. */
 #include <psprecomp/cpu.h>
 #include <psprecomp/hle.h>
 #include <psprecomp/mem.h>
@@ -16,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #ifdef _WIN32
 #include <direct.h>
 #define make_dir(p) _mkdir(p)
@@ -23,7 +26,11 @@
 #define make_dir(p) mkdir((p), 0777)
 #endif
 
-uint32_t persona_dialog_status(int *s);   /* src/hle_persona.c */
+#include "overlay_persona.h"
+
+/* src/hle_persona.c */
+uint32_t persona_dialog_status(int *s, int done);
+void persona_dialog_buttons(uint32_t params, uint32_t *ok, uint32_t *back, const char **ok_key, const char **back_key);
 
 /* SceUtilitySavedataParam offsets (pspsdk psputility_savedata.h) */
 #define P_RESULT      0x1C
@@ -35,6 +42,9 @@ uint32_t persona_dialog_status(int *s);   /* src/hle_persona.c */
 #define P_DATABUF     0x74
 #define P_DATABUFSIZE 0x78
 #define P_DATASIZE    0x7C
+#define P_SFOPARAM    0x80   /* title[0x80], savedataTitle[0x80], detail[0x400], ... */
+#define SFOPARAM_SIZE 0x504
+#define CANCELLED     1      /* result when the player backs out of the list */
 
 enum { AUTOLOAD = 0, AUTOSAVE = 1, LOAD = 2, SAVE = 3, LISTLOAD = 4, LISTSAVE = 5 };
 
@@ -123,33 +133,151 @@ static uint32_t do_save(uint32_t p, const char *save) {
     ok = (fclose(f) == 0) && ok;
     if (ok) { remove(path); ok = rename(tmp, path) == 0; }
     if (!ok) { remove(tmp); return ERR_SAVE_ACCESS; }
+
+    /* The list text; losing it only blanks the slot's row. */
+    uint8_t *sfo = psp_mem_ptr(p + P_SFOPARAM, SFOPARAM_SIZE);
+    snprintf(path, sizeof path, "%s/PARAM.BIN", dir);
+    if (sfo && (f = fopen(path, "wb"))) { fwrite(sfo, 1, SFOPARAM_SIZE, f); fclose(f); }
     return 0;
 }
 
+/* ---- the slot picker ---- */
+
+enum { PICK_LIST, PICK_OVERWRITE, PICK_NODATA };
+
+static struct {
+    int done, phase, mode, n, sel, yes;
+    uint32_t p, ok_btn, back_btn;
+    char names[MAX_LIST][21], labels[MAX_LIST][160], hint[48];
+    long long time[MAX_LIST];
+    int slot[MAX_LIST];            /* row -> index in names */
+} g_pick;
+
+/* A row: the save's own title and first detail line, then when it was saved. */
+static void slot_label(uint32_t p, int i, char *out, size_t n) {
+    char dir[600], path[640], sfo[SFOPARAM_SIZE + 1] = { 0 }, when[32];
+    time_t t = (time_t)g_pick.time[i];
+    struct tm lt;
+    save_dir(p, g_pick.names[i], dir, sizeof dir);
+    snprintf(path, sizeof path, "%s/PARAM.BIN", dir);
+    FILE *f = fopen(path, "rb");
+    if (f) { fread(sfo, 1, SFOPARAM_SIZE, f); fclose(f); }
+    char *title = sfo + 0x80, *detail = sfo + 0x100;
+    sfo[0xFF] = 0;
+    detail[strcspn(detail, "\r\n")] = 0;
+#ifdef _WIN32
+    localtime_s(&lt, &t);
+#else
+    localtime_r(&t, &lt);
+#endif
+    strftime(when, sizeof when, "%Y-%m-%d %H:%M", &lt);
+    snprintf(out, n, "%s%s%s%s%s", title, *title ? "   " : "", detail, *detail ? "   " : "", when);
+}
+
+static void pick_show(void) {
+    persona_panel panel = { 0 };
+    panel.hint = g_pick.hint;
+    if (g_pick.phase == PICK_NODATA) {
+        panel.message = "There is no save data.";
+        panel.rows[0] = "OK"; panel.count = 1;
+    } else if (g_pick.phase == PICK_OVERWRITE) {
+        panel.message = "Do you want to overwrite this data?";
+        panel.rows[0] = "Yes"; panel.rows[1] = "No"; panel.count = 2; panel.selected = !g_pick.yes;
+    } else {
+        panel.message = g_pick.mode == LISTLOAD ? "Select the data to load." : "Select where to save.";
+        for (int r = 0; r < g_pick.n; r++) {
+            int i = g_pick.slot[r];
+            panel.rows[r] = g_pick.time[i] ? g_pick.labels[i] : "New Save Data";
+        }
+        panel.count = g_pick.n; panel.selected = g_pick.sel;
+    }
+    persona_overlay_show(&panel);
+}
+
+static void pick_finish(uint32_t result) {
+    psp_write32(g_pick.p + P_RESULT, result);
+    persona_overlay_hide();
+    g_pick.done = 1;
+    if (getenv("PERSONA_TRACE_SAVE"))
+        fprintf(stderr, "savedata: list mode %d -> 0x%08X\n", g_pick.mode, result);
+}
+
+static void pick_slot(void) {
+    const char *save = g_pick.names[g_pick.slot[g_pick.sel]];
+    for (int i = 0; i < 20; i++) psp_write8(g_pick.p + P_SAVENAME + i, (uint8_t)save[i]);
+    uint32_t r = g_pick.mode == LISTLOAD ? do_load(g_pick.p, save) : do_save(g_pick.p, save);
+    if (!r) snprintf(g_slot, sizeof g_slot, "%s", save);
+    pick_finish(r);
+}
+
+static void pick_step(void) {
+    if (g_status != 2 || g_pick.done) return;
+    uint32_t b = persona_overlay_pressed();
+    int ok = (b & g_pick.ok_btn) != 0, back = (b & g_pick.back_btn) != 0;
+    int up = (b & BTN_UP) != 0, down = (b & BTN_DOWN) != 0;
+    if (!(ok || back || up || down)) return;
+
+    if (g_pick.phase == PICK_NODATA) {
+        if (ok || back) pick_finish(ERR_LOAD_NO_DATA);
+        return;
+    }
+    if (g_pick.phase == PICK_OVERWRITE) {
+        if (up || down) g_pick.yes = up;
+        if (ok && g_pick.yes) { pick_slot(); return; }
+        if (ok || back) g_pick.phase = PICK_LIST;
+        pick_show();
+        return;
+    }
+    if (back) { pick_finish(CANCELLED); return; }
+    if (up && g_pick.sel > 0) g_pick.sel--;
+    if (down && g_pick.sel < g_pick.n - 1) g_pick.sel++;
+    if (ok) {
+        if (g_pick.mode == LISTSAVE && g_pick.time[g_pick.slot[g_pick.sel]]) {
+            g_pick.phase = PICK_OVERWRITE; g_pick.yes = 0;
+        } else { pick_slot(); return; }
+    }
+    pick_show();
+}
+
+static void pick_start(uint32_t p, uint32_t mode) {
+    const char *ok_key, *back_key;
+    memset(&g_pick, 0, sizeof g_pick);
+    g_pick.p = p;
+    g_pick.mode = (int)mode;
+    persona_dialog_buttons(p, &g_pick.ok_btn, &g_pick.back_btn, &ok_key, &back_key);
+    snprintf(g_pick.hint, sizeof g_pick.hint, "%s OK    %s Back", ok_key, back_key);
+
+    int count = list_names(p, g_pick.names), newest = -1, last = -1, empty = -1;
+    for (int i = 0; i < count; i++) {
+        g_pick.time[i] = slot_time(p, g_pick.names[i]);
+        if (g_pick.time[i]) slot_label(p, i, g_pick.labels[i], sizeof g_pick.labels[i]);
+        if (mode == LISTLOAD && !g_pick.time[i]) continue;   /* loading lists only saves */
+        int row = g_pick.n++;
+        g_pick.slot[row] = i;
+        if (g_pick.time[i] && (newest < 0 || g_pick.time[i] > g_pick.time[g_pick.slot[newest]])) newest = row;
+        if (!strcmp(g_pick.names[i], g_slot)) last = row;
+        if (!g_pick.time[i] && empty < 0) empty = row;
+    }
+    if (mode == LISTLOAD) g_pick.sel = newest < 0 ? 0 : newest;
+    else g_pick.sel = last >= 0 ? last : empty >= 0 ? empty : 0;
+    g_pick.phase = g_pick.n ? PICK_LIST : PICK_NODATA;
+    persona_overlay_input_reset();
+    pick_show();
+}
+
 static void hle_SavedataInitStart(void) {
-    uint32_t p = psp_arg(0), mode = psp_read32(p + P_MODE), result;
-    char save[21], names[MAX_LIST][21];
+    uint32_t p = psp_arg(0), mode = psp_read32(p + P_MODE), result = 0;
+    char save[21];
     read_str(p + P_SAVENAME, save, 20);
+    psp_write32(p + P_RESULT, 0);
+    g_status = 2;   /* VISIBLE: the game calls Update until it sees QUIT */
 
     if (mode == LISTLOAD || mode == LISTSAVE) {
-        int n = list_names(p, names), pick = -1;
-        long long best = 0;
-        for (int i = 0; i < n; i++) {
-            long long t = slot_time(p, names[i]);
-            if (mode == LISTLOAD && t > best) { best = t; pick = i; }
-            if (mode == LISTSAVE && !strcmp(names[i], g_slot)) pick = i;
-        }
-        for (int i = 0; mode == LISTSAVE && pick < 0 && i < n; i++)
-            if (!slot_time(p, names[i])) pick = i;
-        if (mode == LISTSAVE && pick < 0 && n) pick = 0;   /* all full: overwrite the first */
-        if (pick >= 0) {
-            snprintf(save, sizeof save, "%s", names[pick]);
-            for (int i = 0; i < 20; i++) psp_write8(p + P_SAVENAME + i, (uint8_t)save[i]);
-        }
-        if (pick < 0) result = mode == LISTLOAD ? ERR_LOAD_NO_DATA : ERR_SAVE_ACCESS;
-        else result = mode == LISTLOAD ? do_load(p, save) : do_save(p, save);
-        if (!result) snprintf(g_slot, sizeof g_slot, "%s", save);
-    } else if (mode == AUTOLOAD || mode == LOAD) {
+        pick_start(p, mode);   /* the player answers, through Update */
+        psp_ret(0);
+        return;
+    }
+    if (mode == AUTOLOAD || mode == LOAD) {
         result = do_load(p, save);
     } else if (mode == AUTOSAVE || mode == SAVE) {
         result = do_save(p, save);
@@ -159,15 +287,14 @@ static void hle_SavedataInitStart(void) {
     }
     if (getenv("PERSONA_TRACE_SAVE"))
         fprintf(stderr, "savedata: mode %u save '%s' -> 0x%08X\n", mode, save, result);
-
     psp_write32(p + P_RESULT, result);
-    g_status = 2;   /* VISIBLE: the game calls Update, then sees QUIT */
+    g_pick.done = 1;
     psp_ret(0);
 }
 
-static void hle_SavedataGetStatus(void)     { psp_ret(persona_dialog_status(&g_status)); }
-static void hle_SavedataShutdownStart(void) { g_status = 4; psp_ret(0); }   /* FINISHED */
-static void hle_SavedataUpdate(void)        { psp_ret(0); }
+static void hle_SavedataGetStatus(void)     { pick_step(); psp_ret(persona_dialog_status(&g_status, g_pick.done)); }
+static void hle_SavedataShutdownStart(void) { persona_overlay_hide(); g_status = 4; psp_ret(0); }   /* FINISHED */
+static void hle_SavedataUpdate(void)        { pick_step(); psp_ret(0); }
 
 void persona_savedata_register(const char *root) {
     if (root) snprintf(g_root, sizeof g_root, "%s", root);
