@@ -308,7 +308,7 @@ pass `/utf-8` to avoid misread comments.
       0.9989–1.0000.
     - Headless runs are not exactly repeatable: one run reached the 2F Lobby about 370 frames
       earlier than the others, and its battle took different turns. The game reads the host's
-      clock somewhere (item 23).
+      clock somewhere (items 23–24).
 23. **A fixed clock for headless runs** (2026-12-03). In headless mode every clock the game
     reads follows virtual time (advanced by waits, see psprecomp's threadman.c), starting
     from a fixed date, 2008-01-01 00:00 UTC (`psp_clock_set_fixed`). Window mode keeps the
@@ -328,8 +328,29 @@ pass `/utf-8` to avoid misread comments.
       one with it on virtual time. Only 64 and 55 of about 450 seconds were identical. The
       mean score was 0.69 (host time) and 0.75 (virtual time); in the battle, 0.31–0.57 and
       about 0.97. The gate stays on virtual time. A first pair that matched from the 2F Lobby
-      through the battle was luck. The remaining cause is thread order (see Open issues).
+      through the battle was luck. The remaining cause was thread order, fixed in item 24.
     - Headless runs got faster: about 26,000–30,000 frames in 300 s, from about 25,000.
+24. **A fixed thread order for headless runs** (2026-12-03). With the fixed clock, psprecomp no
+    longer leaves the next thread to the host's scheduler (`sched_next` in psprecomp's
+    `src/hle/threadman.c`, documented in its `docs/THREADING.md`).
+    - The thread that parks picks the next one: of the threads that can run (started and never
+      run, woken, or past the end of their park), the best PSP priority, then the one run least
+      recently. The boot thread goes last. The CPU is handed over directly, with no waits in
+      host time.
+    - When no thread can run, virtual time jumps to the earliest end of a park. Time passes
+      once for all threads, as on one PSP core, instead of once per park.
+    - psprecomp's own `sceAudioOutputBlocking` pacing follows virtual time under the fixed
+      clock too.
+    - It is still cooperative, not preemptive: a woken thread of higher priority waits for the
+      running thread's next park. Window mode keeps the host's order and clock.
+    - Results: two 300 s hospital-to-battle runs from the room-302 suspend save (CONTINUE, then
+      ✕ every 3 s) matched in all 479 one-per-second screenshots, through the first battle. Two
+      150 s new-game openings matched in all 157. Before (item 23) such pairs matched in only
+      55–64 of about 450 seconds.
+    - Headless runs got faster again: 28,700–30,900 frames in 300 s, from 25,700 for the same
+      script.
+    - Tests: psprecomp's `test_scheduler` runs its lifecycle stress in both orders and checks
+      the turns and virtual times of three threads of two priorities.
 
 Open issues:
 - `libc:_getmodreent: no reent structure` and a write to 0x00000004 at start of `user_main`
@@ -343,10 +364,6 @@ Open issues:
 - PPSSPP saves are not readable yet. Persona uses secure savedata, so PPSSPP stores each file
   encrypted (16 bytes longer than the game's buffer: 540 vs 524 for `SYSI`, 19,352 vs 19,336
   for a slot). Importing them needs the PSP savedata decryption.
-- Headless runs are not repeatable: two runs of the same script match only in short
-  stretches, though the clocks are fixed (item 23). Guest threads run on host
-  threads, and which one runs after a wait depends on the host's scheduler.
-  Repeating runs exactly needs a deterministic scheduler in psprecomp. Not yet tried.
 
 ## Lessons from the Bakemonogatari Portable project (a sibling PSP reimplementation)
 

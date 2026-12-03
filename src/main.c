@@ -143,7 +143,8 @@ int main(int argc, char **argv) {
     /* seconds = 0 opens a window and runs until it is closed. */
     const double seconds = argc > 3 ? atof(argv[3]) : 30.0;
     /* Headless runs repeat: every clock the game reads follows virtual time,
-     * from a fixed date, so host speed cannot change what the game does. */
+     * from a fixed date, and psprecomp fixes the thread order, so host speed
+     * cannot change what the game does. */
     if (seconds > 0) psp_clock_set_fixed(1);
     persona_audio_register(seconds <= 0);              /* speakers in window mode only */
 
