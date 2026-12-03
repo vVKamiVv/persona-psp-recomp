@@ -48,8 +48,16 @@ build/game/Release/persona.exe extracted/EBOOT.reloc.prx extracted 30
 
 `persona.exe [image] [root] [seconds] [iso]` runs the game headless for `seconds`, reading disc
 sectors straight from the ISO, then prints a report and saves the screen to `build/last_frame.ppm`.
-Status: it boots, loads data and draws its first screen (the autosave notice). There is no window
-or input yet, so it stops there.
+With `seconds` = 0 it opens a window instead and runs until you close it:
+
+```
+build/game/Release/persona.exe extracted/EBOOT.reloc.prx extracted 0
+```
+
+Controls: arrows = d-pad, Z = ✕, X = ○, A = □, S = △, Q/W = L/R, Enter = Start,
+Backspace = Select, or an XInput controller.
+
+Status: it reaches the title screen and the menus. Movies are skipped and music is silent for now.
 
 ## Requirements
 

@@ -9,15 +9,19 @@
 #include <psprecomp/hle.h>
 #include <psprecomp/mem.h>
 #include <psprecomp/module.h>
+#include <psprecomp/window.h>
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 
 void psp_recomp_register(void);   /* generated/persona_register.c */
 void persona_hle_register(void);  /* src/hle_persona.c */
 void persona_io_register(const char *root, const char *iso); /* src/io_persona.c */
 uint64_t persona_io_bytes_read(void);
+void persona_mpeg_register(void); /* src/mpeg_persona.c */
+void persona_atrac_register(void); /* src/atrac_persona.c */
 
 /* Facts about ULUS-10432's EBOOT (see docs/research.md). */
 #define BASE        0x08804000u  /* where the PSP loader puts the module */
@@ -26,6 +30,56 @@ uint64_t persona_io_bytes_read(void);
 #define MODINFO     (BASE + 0x17D638u)
 #define GP          (BASE + 0x2634C0u + 0x962D0u)  /* module info's gp is relative to the data segment */
 #define HEAP_LO     0x08C00000u  /* psprecomp's default heap start (sysmem.c) */
+
+/* Scripted input for headless runs: PERSONA_INPUT="4:cross,8.5:start" presses
+ * each button at that many seconds for PRESS_S, saving the screen just before
+ * as build/shot_<n>.ppm so a run can be walked through afterwards. */
+#define MAX_PRESSES 64
+#define PRESS_S     0.15
+static struct { double at; uint32_t buttons; } g_script[MAX_PRESSES];
+static int g_npress, g_next, g_held = -1;
+
+static uint32_t button_bits(const char *name) {
+    static const struct { const char *name; uint32_t bit; } map[] = {
+        { "select", 0x0001 }, { "start", 0x0008 }, { "up", 0x0010 }, { "right", 0x0020 },
+        { "down", 0x0040 }, { "left", 0x0080 }, { "l", 0x0100 }, { "r", 0x0200 },
+        { "triangle", 0x1000 }, { "circle", 0x2000 }, { "cross", 0x4000 }, { "square", 0x8000 },
+    };
+    for (size_t i = 0; i < sizeof map / sizeof map[0]; i++)
+        if (!strcmp(name, map[i].name)) return map[i].bit;
+    return 0;
+}
+
+static void script_load(const char *s) {
+    while (s && *s && g_npress < MAX_PRESSES) {
+        char name[16] = { 0 };
+        double at;
+        if (sscanf(s, "%lf:%15[a-z]", &at, name) != 2 || !button_bits(name)) {
+            fprintf(stderr, "persona: bad PERSONA_INPUT entry near \"%s\"\n", s);
+            exit(1);
+        }
+        g_script[g_npress].at = at;
+        g_script[g_npress++].buttons = button_bits(name);
+        s = strchr(s, ',');
+        if (s) s++;
+    }
+}
+
+static void script_tick(double t) {
+    static double last_sample;
+    if (g_next < g_npress && t >= g_script[g_next].at) {
+        char path[64];
+        snprintf(path, sizeof path, "build/shot_%02d.ppm", g_next);
+        psp_display_capture(path);
+        fprintf(stderr, "persona: %.1f s: press 0x%04X (screen before: %s)\n", t, g_script[g_next].buttons, path);
+        g_held = g_next++;
+    }
+    if (g_held >= 0 && t >= g_script[g_held].at + PRESS_S) g_held = -1;
+    if (t - last_sample >= 1.0 / 60) { /* one controller sample per frame, like the window */
+        psp_ctrl_set(g_held >= 0 ? g_script[g_held].buttons : 0, 128, 128);
+        last_sample = t;
+    }
+}
 
 static void on_budget(void) {
     fprintf(stderr, "persona: dispatch budget exhausted, stopping\n");
@@ -55,6 +109,8 @@ int main(int argc, char **argv) {
     persona_hle_register();
     psp_io_set_root(root);               /* still used by psprecomp's sceIoGetstat/sceIoRename */
     persona_io_register(root, argc > 4 ? argv[4] : NULL);
+    persona_mpeg_register();
+    persona_atrac_register();
 
     if (psp_mem_write_block(BASE, buf, IMAGE_SIZE) != 0) {
         fprintf(stderr, "persona: cannot place the image at 0x%08X\n", BASE);
@@ -84,11 +140,22 @@ int main(int argc, char **argv) {
             rc, (unsigned long long)psp_dispatch_calls());
 
     /* With PSPRECOMP_REAL_THREADS, module_start only starts the game's threads;
-     * they run while the boot thread keeps yielding (docs/THREADING.md). */
+     * they run while the boot thread keeps yielding (docs/THREADING.md).
+     * seconds = 0 opens a window and runs until it is closed. */
     const double seconds = argc > 3 ? atof(argv[3]) : 30.0;
-    const clock_t until = clock() + (clock_t)(seconds * CLOCKS_PER_SEC);
-    while (!psp_exit_requested() && clock() < until)
+    if (seconds <= 0) {
+        if (psp_window_start("Persona", 0) != 0) { fprintf(stderr, "persona: cannot open a window\n"); return 1; }
+        while (!psp_exit_requested() && !psp_window_closed())
+            psp_threadman_yield();
+        fflush(stderr);
+        _exit(0);
+    }
+    script_load(getenv("PERSONA_INPUT"));
+    const clock_t start = clock(), until = start + (clock_t)(seconds * CLOCKS_PER_SEC);
+    while (!psp_exit_requested() && clock() < until) {
+        script_tick((double)(clock() - start) / CLOCKS_PER_SEC);
         psp_threadman_yield();
+    }
 
     fprintf(stderr, "\npersona: stopped after %.0f s%s\n", seconds, psp_exit_requested() ? " (game asked to exit)" : "");
     fprintf(stderr, "  dispatched calls  %llu\n", (unsigned long long)psp_dispatch_calls());
