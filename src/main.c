@@ -140,7 +140,12 @@ int main(int argc, char **argv) {
     persona_atrac_register();
     persona_overlay_register();
     persona_savedata_register(root);
-    persona_audio_register(argc > 3 && atof(argv[3]) <= 0);   /* speakers in window mode only */
+    /* seconds = 0 opens a window and runs until it is closed. */
+    const double seconds = argc > 3 ? atof(argv[3]) : 30.0;
+    /* Headless runs repeat: every clock the game reads follows virtual time,
+     * from a fixed date, so host speed cannot change what the game does. */
+    if (seconds > 0) psp_clock_set_fixed(1);
+    persona_audio_register(seconds <= 0);              /* speakers in window mode only */
 
     if (psp_mem_write_block(BASE, buf, IMAGE_SIZE) != 0) {
         fprintf(stderr, "persona: cannot place the image at 0x%08X\n", BASE);
@@ -170,9 +175,7 @@ int main(int argc, char **argv) {
             rc, (unsigned long long)psp_dispatch_calls());
 
     /* With PSPRECOMP_REAL_THREADS, module_start only starts the game's threads;
-     * they run while the boot thread keeps yielding (docs/THREADING.md).
-     * seconds = 0 opens a window and runs until it is closed. */
-    const double seconds = argc > 3 ? atof(argv[3]) : 30.0;
+     * they run while the boot thread keeps yielding (docs/THREADING.md). */
     if (seconds <= 0) {
         if (psp_window_start("Persona", 0) != 0) { fprintf(stderr, "persona: cannot open a window\n"); return 1; }
         while (!psp_exit_requested() && !psp_window_closed())

@@ -140,7 +140,7 @@ static uint64_t host_us(void) {
 static void vblank_gate(void) {           /* handler(subintr, arg), called by psprecomp */
     uint32_t sub = R(PSP_REG_A0);
     if (sub >= MAX_VBLANK_SUB || !g_vblank_fn[sub]) return;
-    uint64_t now = host_us();
+    uint64_t now = psp_clock_fixed() ? psp_threadman_vtime_us() : host_us();   /* headless: virtual time */
     if (now < g_vblank_due[sub]) { psp_ret(0); return; }
     /* A late tick fires once, not once per missed vblank, like a latched interrupt. */
     g_vblank_due[sub] = (now - g_vblank_due[sub] > VBLANK_US ? now : g_vblank_due[sub]) + VBLANK_US;
@@ -187,10 +187,17 @@ static void hle_RtcGetTick(void) {
 }
 static void hle_RtcGetCurrentClockLocalTime(void) {
     struct timespec ts;
-    timespec_get(&ts, TIME_UTC);
-    time_t now = ts.tv_sec;
     struct tm lt;
-    localtime_s(&lt, &now);
+    if (psp_clock_fixed()) {            /* headless: the fixed clock, as UTC */
+        const uint64_t us = psp_clock_now_us();
+        ts.tv_sec = (time_t)(us / 1000000u);
+        ts.tv_nsec = (long)(us % 1000000u) * 1000;
+        gmtime_s(&lt, &ts.tv_sec);
+    } else {
+        timespec_get(&ts, TIME_UTC);
+        time_t now = ts.tv_sec;
+        localtime_s(&lt, &now);
+    }
     uint32_t p = psp_arg(0); /* ScePspDateTime */
     psp_write16(p + 0, (uint16_t)(lt.tm_year + 1900));
     psp_write16(p + 2, (uint16_t)(lt.tm_mon + 1));
