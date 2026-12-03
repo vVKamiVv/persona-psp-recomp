@@ -258,6 +258,20 @@ pass `/utf-8` to avoid misread comments.
       have no outliers.
     - Persona renders at 30 fps: each picture is flipped twice, alternating between the two
       framebuffers at VRAM 0x000000 and 0x088000.
+20. **Hospital to the first battle, headless** (2026-12-03). From a suspend save on Mikage
+    Hospital 3F, CONTINUE works headless: the title is "press any button", then NEW GAME /
+    LOAD GAME / CONTINUE, and CONTINUE asks "Continue from a suspend save?".
+    - Room 302 opens only after talking to the NPCs on that floor.
+    - The room scene, the anime cutscene (movie), the 2F Lobby and the first, scripted battle
+      all run headless. The battle renders the grid floor, background, Persona summons and
+      effects, and the Result and level-up screens.
+    - Captured frame by frame: 4,901 frames, about game seconds 333–413. `tools/odd_frames.py`
+      finds no one-picture glitches.
+    - **Scripting first person**: holding a direction turns twice for a press of about 0.15 s,
+      and holding forward at a dead end turns the party around. Scripts tap turns for about
+      0.1 s (`left/0.1`).
+    - In the action phase the party members other than the actor draw as black silhouettes
+      (see Open issues).
 
 Open issues:
 - `libc:_getmodreent: no reent structure` and a write to 0x00000004 at start of `user_main`
@@ -271,6 +285,10 @@ Open issues:
 - PPSSPP saves are not readable yet. Persona uses secure savedata, so PPSSPP stores each file
   encrypted (16 bytes longer than the game's buffer: 540 vs 524 for `SYSI`, 19,352 vs 19,336
   for a slot). Importing them needs the PSP savedata decryption.
+- Battle: during the action phase the party members other than the actor draw as black
+  silhouettes. Their draws are ordinary (white material, modulate, alpha blend); the black
+  comes from the sprite's CLUT, which the game rewrites.
+  Not yet compared with a real PSP or PPSSPP.
 
 ## Lessons from the Bakemonogatari Portable project (a sibling PSP reimplementation)
 

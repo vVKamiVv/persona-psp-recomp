@@ -5,7 +5,7 @@ executable, built on [psprecomp](https://github.com/sp00nznet/psprecomp). The su
 our fork ([vVKamiVv/psprecomp](https://github.com/vVKamiVv/psprecomp), branch `persona`), which
 carries psprecomp fixes found with this game.
 
-Status: early bring-up; a new game reaches the first field. See [docs/research.md](docs/research.md).
+Status: early bring-up; the game plays into its first battle. See [docs/research.md](docs/research.md).
 
 ## No game data here
 
@@ -66,18 +66,22 @@ Controls: arrows = d-pad, Z = ✕, X = ○, A = □, S = △, Q/W = L/R, Enter =
 Backspace = Select, or an XInput controller.
 
 Status: a new game plays through the opening into the school (free roam and the first-person
-corridor), and saving at the Agastya Tree, loading, and Suspend/CONTINUE work. Music and sound
-effects play in window mode, and movies play when built with FFmpeg (see Build).
+corridor), and saving at the Agastya Tree, loading, and Suspend/CONTINUE work. From a suspend
+save at Mikage Hospital, the hospital, a movie and the first, scripted battle run headless. Music
+and sound effects play in window mode, and movies play when built with FFmpeg (see Build).
 
 Headless runs can be scripted and captured frame by frame. Times and frame numbers count frames
-the game has presented (59.94 per second), so a run lands on the same frames every time:
+the game has presented (59.94 per second), so a run lands on the same frames every time (the
+`seconds` argument is still wall time):
 
-- `PERSONA_INPUT="35:start,44:cross,50:left/2"` presses buttons at those seconds (`/2` holds
-  for 2 seconds, e.g. to walk), saving the screen before each press as `build/shot_NN.ppm`.
+- `PERSONA_INPUT="35:start,44:cross,50:left/2"` presses buttons at those seconds for 0.15 s
+  (`/2` holds for 2 seconds, e.g. to walk), saving the screen before each press as
+  `build/shot_NN.ppm`. In first person, tap turns with `/0.1`: a 0.15 s press can turn twice.
 - `PERSONA_FRAMES=3560-3700` saves each of those frames as `fNNNNNN.ppm` in `PERSONA_FRAMES_DIR`
-  (default `build/frames`, which must exist). `PERSONA_SHOT_EVERY=2` saves one every 2 seconds.
-- `PERSONA_TRACE_FRAMES=3595-3596` logs every GPU command and primitive drawn for those frames
-  to stderr.
+  (default `build/frames`, which must exist). `PERSONA_SHOT_EVERY=2` saves one every 2 seconds
+  as `build/auto_NNN.ppm`.
+- `PERSONA_TRACE_FRAMES=3595-3596` logs to stderr every GPU command and primitive drawn after
+  each of those frames, which make the next frame (here 3596-3597).
 
 `tools/ppm2png.py` converts captures to PNG, `tools/contact_sheet.py` tiles many into one, and
 `tools/odd_frames.py` lists pictures that differ from both neighbours (one-frame glitches).
