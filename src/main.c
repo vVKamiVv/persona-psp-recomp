@@ -156,8 +156,19 @@ int main(int argc, char **argv) {
     }
     script_load(getenv("PERSONA_INPUT"));
     const clock_t start = clock(), until = start + (clock_t)(seconds * CLOCKS_PER_SEC);
+    /* PERSONA_SHOT_EVERY=s also saves the screen every s seconds as build/auto_NNN.ppm. */
+    const double every = getenv("PERSONA_SHOT_EVERY") ? atof(getenv("PERSONA_SHOT_EVERY")) : 0;
+    double next_shot = every;
+    int shot = 0;
     while (!psp_exit_requested() && clock() < until) {
-        script_tick((double)(clock() - start) / CLOCKS_PER_SEC);
+        double t = (double)(clock() - start) / CLOCKS_PER_SEC;
+        script_tick(t);
+        if (every > 0 && t >= next_shot) {
+            char path[64];
+            snprintf(path, sizeof path, "build/auto_%03d.ppm", shot++);
+            psp_display_capture(path);
+            next_shot += every;
+        }
         psp_threadman_yield();
     }
 
@@ -173,7 +184,7 @@ int main(int argc, char **argv) {
     if (psp_display_capture("build/last_frame.ppm") == 0)
         fprintf(stderr, "  screen saved to build/last_frame.ppm\n");
     psp_threadman_dump(stderr);
-    psp_hle_dump_counts(stderr, 30);
+    psp_hle_dump_counts(stderr, getenv("PERSONA_COUNTS") ? atoi(getenv("PERSONA_COUNTS")) : 30);
     fflush(stderr);
     _exit(0); /* guest host threads are still live; skip teardown (THREADING.md) */
 }
