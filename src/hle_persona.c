@@ -190,34 +190,25 @@ static void hle_RtcGetCurrentClockLocalTime(void) {
 }
 
 /* ---- utility dialogs: finish at once ----
- * shortcut: savedata always reports "no data" and message dialogs close with
- * result 0; replace with real savedata on disk and a drawn dialog later. */
+ * Savedata is in src/savedata_persona.c.
+ * shortcut: message dialogs close at once answering "Yes"; draw them later. */
 
 #define DIALOG_RESULT              0x1C        /* pspUtilityDialogCommon.result */
 #define MSGDIALOG_BUTTON_PRESSED   0x240       /* SceUtilityMsgDialogParams.buttonPressed */
 #define MSGDIALOG_BUTTON_YES       1
-#define SAVEDATA_ERROR_NO_DATA     0x80110307u
 
 /* The dialog life cycle a game drives: InitStart -> VISIBLE (game calls Update
  * each frame) -> QUIT (game calls ShutdownStart) -> FINISHED -> NONE. */
 enum { STATUS_NONE, STATUS_INIT, STATUS_VISIBLE, STATUS_QUIT, STATUS_FINISHED };
 
-static uint32_t dialog_status(int *s) {
+uint32_t persona_dialog_status(int *s) {
     int now = *s;
     if (now == STATUS_VISIBLE)  *s = STATUS_QUIT;   /* closes right after it is seen */
     if (now == STATUS_FINISHED) *s = STATUS_NONE;   /* FINISHED is reported once */
     return (uint32_t)now;
 }
 
-static int g_savedata_status, g_msgdialog_status;
-
-static void hle_SavedataInitStart(void) {
-    psp_write32(psp_arg(0) + DIALOG_RESULT, SAVEDATA_ERROR_NO_DATA);
-    g_savedata_status = STATUS_VISIBLE;
-    psp_ret(0);
-}
-static void hle_SavedataGetStatus(void)     { psp_ret(dialog_status(&g_savedata_status)); }
-static void hle_SavedataShutdownStart(void) { g_savedata_status = STATUS_FINISHED; psp_ret(0); }
+static int g_msgdialog_status;
 
 static void hle_MsgDialogInitStart(void) {
     uint32_t p = psp_arg(0);
@@ -226,7 +217,7 @@ static void hle_MsgDialogInitStart(void) {
     g_msgdialog_status = STATUS_VISIBLE;
     psp_ret(0);
 }
-static void hle_MsgDialogGetStatus(void)     { psp_ret(dialog_status(&g_msgdialog_status)); }
+static void hle_MsgDialogGetStatus(void)     { psp_ret(persona_dialog_status(&g_msgdialog_status)); }
 static void hle_MsgDialogShutdownStart(void) { g_msgdialog_status = STATUS_FINISHED; psp_ret(0); }
 
 /* ---- sceSas extras: remembered, not yet acted on ---- */
@@ -284,10 +275,6 @@ void persona_hle_register(void) {
     psp_hle_register(0x6FF40ACC, "sceRtc", "sceRtcGetTick",                  hle_RtcGetTick);
     psp_hle_register(0xE7C27D1B, "sceRtc", "sceRtcGetCurrentClockLocalTime", hle_RtcGetCurrentClockLocalTime);
 
-    psp_hle_register(0x50C4CD57, "sceUtility", "sceUtilitySavedataInitStart",     hle_SavedataInitStart);
-    psp_hle_register(0x8874DBE0, "sceUtility", "sceUtilitySavedataGetStatus",     hle_SavedataGetStatus);
-    psp_hle_register(0xD4B95FFB, "sceUtility", "sceUtilitySavedataUpdate",        hle_ok);
-    psp_hle_register(0x9790B33C, "sceUtility", "sceUtilitySavedataShutdownStart", hle_SavedataShutdownStart);
     psp_hle_register(0x2AD8E239, "sceUtility", "sceUtilityMsgDialogInitStart",     hle_MsgDialogInitStart);
     psp_hle_register(0x9A1C91D7, "sceUtility", "sceUtilityMsgDialogGetStatus",     hle_MsgDialogGetStatus);
     psp_hle_register(0x95FC253B, "sceUtility", "sceUtilityMsgDialogUpdate",        hle_ok);

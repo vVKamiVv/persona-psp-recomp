@@ -168,12 +168,21 @@ pass `/utf-8` to avoid misread comments.
     wait on that flag while nothing is drawn. `src/hle_persona.c` now registers the handler
     behind a gate at a host-only address that passes once per 1/59.94 s of host time:
     1,142 calls and 56 k switches in the same run, and the opening dialogue plays.
+14. **Savedata** (`src/savedata_persona.c`): Persona uses AUTOLOAD/AUTOSAVE (mode 0/1) for its
+    system file (`ULUS10432` + `SYSI`, 524 bytes) and LISTLOAD/LISTSAVE (4/5) for slots
+    `0000`.. (19,336 bytes), all in `PERSONA.SAV`. Saves are plain files at
+    `<root>/ms/PSP/SAVEDATA/<game><save>/PERSONA.SAV`, written to a temporary file and renamed
+    over the old one. A missing file answers "no data".
 
 Open issues:
 - `libc:_getmodreent: no reent structure` and a write to 0x00000004 at start of `user_main`
   (new threads get `$k0` = 0). Not fatal so far.
 - Movies have no picture and music is silent (skip/silent modes above).
-- Savedata always reports "no data", so saving and loading do nothing yet.
+- Savedata has no slot picker: LISTLOAD takes the newest slot, LISTSAVE the slot last used
+  (else the first empty one).
+- PPSSPP saves are not readable yet. Persona uses secure savedata, so PPSSPP stores each file
+  encrypted (16 bytes longer than the game's buffer: 540 vs 524 for `SYSI`, 19,352 vs 19,336
+  for a slot). Importing them needs the PSP savedata decryption.
 
 ## Lessons from the Bakemonogatari Portable project (a sibling PSP reimplementation)
 
