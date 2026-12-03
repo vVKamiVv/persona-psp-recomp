@@ -63,7 +63,8 @@ Tests (host code only): `ctest --test-dir build/game -C Release`
 Controls: arrows = d-pad, Z = ✕, X = ○, A = □, S = △, Q/W = L/R, Enter = Start,
 Backspace = Select, or an XInput controller.
 
-Status: a new game starts and reaches the first field (the school classroom). Music and sound
+Status: a new game plays through the opening into the school (free roam and the first-person
+corridor), and saving at the Agastya Tree, loading, and Suspend/CONTINUE work. Music and sound
 effects play in window mode, and movies play when built with FFmpeg (see Build).
 
 `PERSONA_AUDIO_WAV=build/audio.wav` writes the game's sound to a WAV file instead of the

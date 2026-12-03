@@ -220,6 +220,17 @@ pass `/utf-8` to avoid misread comments.
     - **Result**: Main menu → LOAD GAME with no saves shows "There is no save data.", then the
       game's own "Cancel load?" (Yes/No, on No); No reopens the list. `ctest` drives the picker
       and the message dialog with button presses. `PERSONA_TRACE_DIALOG` logs each message.
+18. **First play session** (window mode, driven by keyboard): new game on Beginner → opening
+    in the classroom → anime cutscenes (movies end and hand back cleanly) → name entry →
+    Infirmary (free roam) → St. Hermelin 1F (first-person corridor).
+    - **Saving**: the Agastya Tree in the Infirmary saves with LISTSAVE through our picker
+      (slot `0000`); System → Load Data lists it and loads it back. Persona's sfoParam detail
+      is "name Lv / place / play time difficulty"; rows now show those lines and the date.
+    - **Suspend**: System → Suspend Game writes `CNTI` (mode 3 SAVE) and `SYSI`; CONTINUE
+      loads it (mode 2) and deletes it with mode 9, AUTODELETE, now implemented (also 10).
+    - **Play time stayed 0:00.** Our `sceRtcGetTick` treated its first argument as the output
+      and wrote the current time over the game's date struct; it takes (date, &tick) and
+      converts the date. Fixed; the clock advances (0:01 after a minute).
 
 Open issues:
 - `libc:_getmodreent: no reent structure` and a write to 0x00000004 at start of `user_main`
@@ -228,6 +239,8 @@ Open issues:
   end of a movie, and only one movie at a time is modelled.
 - `sceAudioChangeChannelVolume` is ignored, and ATRAC streaming (`AddStreamData` into a
   partial buffer) is not modelled. Persona loads each track whole.
+- One frame in the opening showed the font atlas over the text box: the window presents a
+  frame the game was still drawing. Not seen again.
 - System dialogs skip the firmware's "Saving…"/"Completed" screens and the savedata focus
   field; the panel's hints name the keyboard keys, not the pad buttons.
 - PPSSPP saves are not readable yet. Persona uses secure savedata, so PPSSPP stores each file
