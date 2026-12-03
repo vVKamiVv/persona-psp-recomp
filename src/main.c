@@ -23,6 +23,7 @@ uint64_t persona_io_bytes_read(void);
 void persona_mpeg_register(void); /* src/mpeg_persona.c */
 void persona_atrac_register(void); /* src/atrac_persona.c */
 void persona_savedata_register(const char *root); /* src/savedata_persona.c */
+void persona_audio_register(int speakers);        /* src/audio_persona.c */
 
 /* Facts about ULUS-10432's EBOOT (see docs/research.md). */
 #define BASE        0x08804000u  /* where the PSP loader puts the module */
@@ -113,6 +114,7 @@ int main(int argc, char **argv) {
     persona_mpeg_register();
     persona_atrac_register();
     persona_savedata_register(root);
+    persona_audio_register(argc > 3 && atof(argv[3]) <= 0);   /* speakers in window mode only */
 
     if (psp_mem_write_block(BASE, buf, IMAGE_SIZE) != 0) {
         fprintf(stderr, "persona: cannot place the image at 0x%08X\n", BASE);

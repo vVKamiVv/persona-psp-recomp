@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(persona_recomp C)
+project(persona_recomp C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -12,6 +12,7 @@ endif()
 # Persona's threads wait on each other; psprecomp's inline mode stops at the first such wait.
 set(PSPRECOMP_REAL_THREADS ON CACHE BOOL "Cooperative host threads (required by Persona)")
 add_subdirectory(external/psprecomp)
+add_subdirectory(third_party/at3_standalone)   # LGPL-2.1+: the music decoder
 
 # C generated from the player's own EBOOT by `allegrexrecomp emit` (see README).
 file(GLOB PERSONA_GENERATED CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/generated/*.c)
@@ -27,8 +28,11 @@ if(MSVC)
     target_compile_options(persona_generated PRIVATE /W1)
 endif()
 
-add_executable(persona src/main.c src/hle_persona.c src/io_persona.c src/mpeg_persona.c src/atrac_persona.c src/savedata_persona.c)
-target_link_libraries(persona PRIVATE persona_generated)
+add_executable(persona src/main.c src/hle_persona.c src/io_persona.c src/mpeg_persona.c src/atrac_persona.c src/savedata_persona.c src/audio_persona.c)
+target_link_libraries(persona PRIVATE persona_generated at3_standalone)
+if(WIN32)
+    target_link_libraries(persona PRIVATE winmm)
+endif()
 
 # Host-side tests: no game code, so they run without generated/ being linked in.
 enable_testing()
