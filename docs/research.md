@@ -1,0 +1,139 @@
+# Persona (PSP) recomp — research notes
+
+Date: 2026-12-02. Source: the user's own disc dump, `Shin Megami Tensei - Persona.iso`.
+
+## The disc
+
+| Field | Value |
+|---|---|
+| Disc ID | ULUS-10432 (North America), disc version 1.00 |
+| Title / publisher | Persona / ATLUS |
+| Required firmware | 5.55 |
+| Size | 820,740,096 bytes, 257 files |
+| Build date | 2009-07-20 (executable) |
+
+### Code
+
+- `PSP_GAME/SYSDIR/EBOOT.BIN` (3,836,464 bytes) is the only game code. It is a `~PSP`
+  encrypted module named `pspsys`, version 1.1, 2 segments, user mode, not compressed.
+  The decrypted ELF is 0x3A88E0 = 3,836,128 bytes.
+- `BOOT.BIN` is the same size as the decrypted ELF, but every byte is zero. The game
+  ships no plain copy, so we must decrypt `EBOOT.BIN` ourselves.
+- There are no `.prx` modules in `USRDIR`. All game logic is in one executable, which
+  is the simplest case for a recomp.
+- `SYSDIR/UPDATE/` is a firmware updater. Ignore it.
+
+### Data (read at run time by the game's own code, so the recomp does not need to parse it)
+
+- `USRDIR/pack/**` — Atlus pack archives. Two header styles seen:
+  - `E0.BIN`, `MES_ALL.BIN`: a table of (start, end) u32 offset pairs, data aligned to 0x800.
+  - `sys.bin`, `talk/*.BIN`: a u32 entry count, then an offset/size table.
+- `USRDIR/datapack.bin` — holds GIM textures (`MIG.00.1PSP` magic).
+- `USRDIR/sdata/bgm*.at3`, `end_*.at3` — ATRAC3 music (45 tracks). `SE_*.BIN` — sound
+  effect banks, which probably go through sceSas.
+- `USRDIR/MOVIE/MV*.pmf` — 62 PSMF movies (H.264 + ATRAC3plus), ~560 MB, most of the disc.
+- `ICON1.PMF` — the XMB preview video. The recomp does not need it.
+
+So the runtime must provide: GE graphics, sceAtrac (ATRAC3), sceSas, sceMpeg/PSMF,
+sceIo over the ISO, savedata, and kernel threads.
+
+## Existing PSP static recompilers (survey, 2026-12-02; claims come from READMEs, not run here)
+
+| Project | License | Language | State |
+|---|---|---|---|
+| [sp00nznet/psprecomp](https://github.com/sp00nznet/psprecomp) | MIT | C11 | Most active (last commit Nov 2026). Recompiler documented in most detail: function discovery, jump tables, delay slots, VFPU with prefixes, NID checks. Runtime is alpha: GE is a software rasterizer only (no clipping/fog/culling), no audio output, ATRAC3/PMF not covered, threading experimental. Reference game: WTF reaches gameplay. |
+| [anthonyhfm/psprism](https://github.com/anthonyhfm/psprism) | **GPL-3.0** | C++20 | Strongest host side: D3D11 on Windows, ATRAC3/3+ decoder, 32-voice SAS, sceMpeg via FFmpeg, ISO streaming, savedata UI (Qt). Daxter fully playable on macOS. Recompiler internals not documented. 9 stars. |
+| [jessicanataliagta/PSPRecomp](https://github.com/jessicanataliagta/PSPRecomp) | MIT | C++20 | GTA: Vice City Stories profile on DX12. Decryption is left to the user. Little public detail. |
+| [zmbkilla/PSP2I_Recomp](https://raw.githubusercontent.com/zmbkilla/PSP2I_Recomp/HEAD/README.md) | — | — | A game port (Phantasy Star Portable 2 Infinity) built on a psprecomp fork. D3D11/OpenGL, SDL3. It shows the psprecomp route can reach a PC build; PMF is not handled. |
+
+Risk to check early: retail EBOOTs are usually ET_EXEC with no relocations, so function
+discovery falls back to heuristics (psprecomp reports 70–88% of `.text` reached on such modules).
+**Not our case:** our EBOOT is a PRX with full relocations (see below).
+
+## Community resources for this game
+
+- Fan translation tool chains that already extract/reinsert Persona PSP text:
+  [Jose-Chavez96/Traduccion_persona_es](https://github.com/Jose-Chavez96/Traduccion_persona_es),
+  [jayss1e/persona1-es](https://github.com/jayss1e/persona1-es),
+  [Trypezz/Revelations-Persona-DE](https://github.com/Trypezz/Revelations-Persona-DE).
+  Useful later for naming code that touches the message packs.
+- A forum post warns the game checks file LBAs, so a repacked ISO can break. That matters
+  for mods, not for the recomp, which reads the original ISO.
+
+## The decrypted executable (`ULUS10432_EBOOT.BIN`, dumped with PPSSPP 2026-12-02)
+
+- **PRX (type 0xFFA0), with full section headers and relocations.** This is the best case for a
+  recomp: no guessing where code pointers are.
+  - `.rel.text`: 79,148 relocations (26,399 R_MIPS_26 jal/j targets, plus HI16/LO16 pairs).
+  - `.rel.rodata` + `.rel.data`: 14,135 R_MIPS_32 pointers (jump tables, function pointer tables).
+- Module `pspsys` v1.1, gp = 0x000962D0, entry 0x114 (module-relative). Built with GCC 4.0.4
+  (allegrex, PSP SDK 2.7.3); some libraries with GCC 3.3.6.
+- `.text` is 0x17CE08 bytes = 390,420 instructions. 1,871 distinct `jal` targets and 4,238
+  `jr $ra`, so roughly 2,000–4,500 functions. Only 252 non-return `jr` (switch tables/tail calls)
+  and 162 `jalr`.
+- **No VFPU instructions at all.** FPU is ~9% of code. VFPU is the least finished part of every
+  recompiler, so this removes a big risk.
+- Memory: `.data` + `.bss` run to 0x3A88E0 + 0x16E94C → ~5.4 MB image. Loaded by PPSSPP at 0x08804000.
+- The file has 336 extra bytes after the ELF end (0x3A88E0): leftover non-zero bytes from the
+  encrypted buffer. Nothing references them, so ignore them.
+- 22 imported libraries, 193 functions:
+
+| Library | Funcs | Needed for |
+|---|---|---|
+| ThreadManForUser | 30 | threads, semaphores, event flags, delays |
+| sceMpeg | 28 | PSMF movies |
+| sceSasCore | 27 | sound effects |
+| sceAtrac3plus | 14 | `.at3` music |
+| IoFileMgrForUser | 14 | file reads from UMD |
+| sceGe_user | 10 | graphics display lists |
+| sceAudio | 9 | audio output |
+| sceUtility | 9 | savedata / dialogs |
+| sceDisplay, sceUmdUser, ModuleMgrForUser | 7 each | display, UMD, module loading (sceMpeg/sceAtrac PRXs) |
+| SysMemUserForUser | 6 | memory blocks |
+| UtilsForUser | 5 | timers, cache, RNG |
+| Kernel_Library | 4 | interrupts/critical sections |
+| sceCtrl, StdioForUser, InterruptManager | 3 each | input, stdout, vblank handler |
+| sceRtc, LoadExecForUser | 2 each | clock, exit |
+| scePower, sceImpose, sceSuspendForUser | 1 each | misc |
+
+## Lessons from the Bakemonogatari Portable project (a sibling PSP reimplementation)
+
+- Their decrypted EBOOT came out **relocatable** (PRX, module base 0x08804000, runtime address =
+  base + static address). If ours is the same, the relocations make function discovery much easier.
+- Ghidra 12.2 + the ghidra-allegrex plugin, run headless, decompiled all 6,216 of their functions.
+  Useful alongside the recomp for naming and understanding code. VFPU code decompiles poorly.
+  Inside the MSIX Claude app, run Ghidra headless with APPDATA/LOCALAPPDATA pointed at a local folder.
+- A portable PPSSPP with the WebSocket debugger (port 51171) works as a live reference: D3D11 +
+  software renderer, so screenshots are a VRAM read. Add breakpoints before game.reset, use only one
+  debugger connection, and don't kill PPSSPP during graphics startup. See their `docs/testing.md`.
+
+## Host tools on this machine
+
+- Python 3.14, CMake, Git, 7-Zip (NanaZip), clang (`C:\Program Files\LLVM\bin`).
+- No Visual Studio/MSVC, so clang has no Windows SDK or linker libs. Needed for a Windows build:
+  install VS 2022 Build Tools (C++ workload) or use an LLVM-MinGW toolchain.
+- No PPSSPP install found. PPSSPP is the reference emulator, useful for checking behaviour.
+
+## Decrypting EBOOT.BIN (the first blocker)
+
+1. **PPSSPP**: Settings → System → Developer tools → "Dump decrypted EBOOT.BIN on game boot",
+   then boot the ISO once. Easiest route, and gives a known-good ELF. From PPSSPP's source
+   (`Core/System.cpp`, `DumpFileIfEnabled`): the file goes to the sys `DUMP` directory, named
+   `<discID>_<name>`, likely `ULUS10432_EBOOT.BIN`. It is **not rewritten if the file already
+   exists**. It is the decrypted image before relocation, which is what we want. Not verified:
+   the exact folder (probably `PSP/SYSTEM/DUMP` under the memstick).
+2. **pspdecrypt** ([John-K/pspdecrypt](https://github.com/John-K/pspdecrypt)): build it from source
+   and run it on `EBOOT.BIN`. Fully scriptable, but needs a working C++ toolchain first.
+
+Once we have the ELF, run [tools/analyze_elf.py](../tools/analyze_elf.py) on it
+(`python -I tools/analyze_elf.py <elf>`): ELF type, module info, imported NIDs per library,
+VFPU/FPU share, indirect jumps. That sizes the job before we commit to a framework.
+
+## Proposed approach
+
+1. Decrypt the EBOOT, then analyze the imports and opcode mix.
+2. Use psprecomp (MIT) as the recompiler; check its function coverage on this ELF.
+3. Runtime: start from psprecomp's HLE. The host pieces it lacks (GPU backend, ATRAC3, PSMF,
+   audio output) are where most of the work will go. psprism has them but is GPL-3.0: we can
+   reuse its code only if this project is GPL-3.0 too. Decide that before copying anything.
+4. First milestone: boot to the title screen (`pack/title/title.bin`), with PPSSPP as the reference.
