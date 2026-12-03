@@ -1,0 +1,28 @@
+# Game data: never commit. Bring your own dump.
+*.iso
+*.cso
+*.pbp
+*.prx
+*EBOOT*.BIN
+*BOOT.BIN
+ULUS10432_*
+extracted/
+*.at3
+*.pmf
+*.gim
+
+# Decryption keys
+*keys*.txt
+!**/psp_keys.example.txt
+
+# C generated from the game's code (derived from the game, not ours to publish)
+generated/
+
+# Build output
+build/
+out/
+.vs/
+*.exe
+*.pdb
+*.obj
+*.ilk
