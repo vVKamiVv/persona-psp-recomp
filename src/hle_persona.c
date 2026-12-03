@@ -154,7 +154,7 @@ static void hle_RegisterSubIntrHandler(void) {
         R(PSP_REG_A2) = VBLANK_GATE;
         psp_register(VBLANK_GATE, vblank_gate);
     }
-    /* psprecomp's handler is static: put it back for this one call, then ours on top. */
+    /* psprecomp's handler is static: put it back for this one call, then this one on top. */
     psp_intrman_register();
     psp_hle_call(0xCA04A2B9);
     psp_hle_register(0xCA04A2B9, "InterruptManager", "sceKernelRegisterSubIntrHandler", hle_RegisterSubIntrHandler);

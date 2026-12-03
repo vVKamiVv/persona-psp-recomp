@@ -151,7 +151,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "persona: cannot place the image at 0x%08X\n", BASE);
         return 1;
     }
-    /* Our image runs past the heap's start; reserve the overlap so the
+    /* The image runs past the heap's start; reserve the overlap so the
      * allocator never hands out memory the module occupies.
      * shortcut: relies on first-fit from the heap bottom; replace with a heap-range API if psprecomp grows one. */
     uint32_t reserved = psp_sysmem_alloc(BASE + IMAGE_SIZE - HEAP_LO, 0);
