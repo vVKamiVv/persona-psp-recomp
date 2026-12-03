@@ -54,11 +54,17 @@ With `seconds` = 0 it opens a window instead and runs until you close it:
 build/game/Release/persona.exe extracted/EBOOT.reloc.prx extracted 0
 ```
 
+Tests (host code only): `ctest --test-dir build/game -C Release`
+
 Controls: arrows = d-pad, Z = ✕, X = ○, A = □, S = △, Q/W = L/R, Enter = Start,
 Backspace = Select, or an XInput controller.
 
-Status: a new game starts and reaches the first field (the school classroom). Movies are skipped,
-music is silent, and saving does not work yet.
+Status: a new game starts and reaches the first field (the school classroom). Movies are skipped
+and music is silent.
+
+Saves go to `extracted/ms/PSP/SAVEDATA/` (one folder per slot, plain files). There is no slot
+picker yet: loading takes the newest save, and saving reuses the slot you loaded or last saved.
+PPSSPP saves can't be imported yet, because they are stored encrypted.
 
 ## Requirements
 

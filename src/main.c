@@ -22,6 +22,7 @@ void persona_io_register(const char *root, const char *iso); /* src/io_persona.c
 uint64_t persona_io_bytes_read(void);
 void persona_mpeg_register(void); /* src/mpeg_persona.c */
 void persona_atrac_register(void); /* src/atrac_persona.c */
+void persona_savedata_register(const char *root); /* src/savedata_persona.c */
 
 /* Facts about ULUS-10432's EBOOT (see docs/research.md). */
 #define BASE        0x08804000u  /* where the PSP loader puts the module */
@@ -34,7 +35,7 @@ void persona_atrac_register(void); /* src/atrac_persona.c */
 /* Scripted input for headless runs: PERSONA_INPUT="4:cross,8.5:start" presses
  * each button at that many seconds for PRESS_S, saving the screen just before
  * as build/shot_<n>.ppm so a run can be walked through afterwards. */
-#define MAX_PRESSES 64
+#define MAX_PRESSES 512
 #define PRESS_S     0.15
 static struct { double at; uint32_t buttons; } g_script[MAX_PRESSES];
 static int g_npress, g_next, g_held = -1;
@@ -111,6 +112,7 @@ int main(int argc, char **argv) {
     persona_io_register(root, argc > 4 ? argv[4] : NULL);
     persona_mpeg_register();
     persona_atrac_register();
+    persona_savedata_register(root);
 
     if (psp_mem_write_block(BASE, buf, IMAGE_SIZE) != 0) {
         fprintf(stderr, "persona: cannot place the image at 0x%08X\n", BASE);
