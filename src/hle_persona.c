@@ -5,6 +5,7 @@
  * that handler with psp_hle_call() so there is one code path per operation.
  * The full import list and status is in docs/imports.md. */
 #include <psprecomp/cpu.h>
+#include <psprecomp/dispatch.h>
 #include <psprecomp/hle.h>
 #include <psprecomp/mem.h>
 
@@ -109,6 +110,50 @@ static void hle_ReferEventFlagStatus(void) {
 }
 
 /* ---- display ---- */
+
+/* psprecomp's intrman runs every enabled sub-interrupt handler at every wait
+ * point, whatever the interrupt. Persona's vblank handler (intr 30, sets an event
+ * flag) ran ~1.75 M times in 95 s and the threads it wakes spun. Tying it to the
+ * game's vblank waits instead stalled loading: threads wait on that flag while
+ * the main thread is not drawing. So the handler is registered behind a gate at
+ * a host-only address, and the gate passes at most one call per 1/59.94 s of host
+ * time, the vblank rate on hardware. psprecomp still does the delivery and the
+ * enable/release bookkeeping. */
+#define VBLANK_INTR   30
+#define VBLANK_GATE   0x0FFF0000u            /* outside RAM; only the dispatch table knows it */
+#define VBLANK_US     16683u
+#define MAX_VBLANK_SUB 32
+static uint32_t g_vblank_fn[MAX_VBLANK_SUB];
+static uint64_t g_vblank_due[MAX_VBLANK_SUB];
+
+static uint64_t host_us(void) {
+    struct timespec ts;
+    timespec_get(&ts, TIME_UTC);
+    return (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u;
+}
+
+static void vblank_gate(void) {           /* handler(subintr, arg), called by psprecomp */
+    uint32_t sub = R(PSP_REG_A0);
+    if (sub >= MAX_VBLANK_SUB || !g_vblank_fn[sub]) return;
+    uint64_t now = host_us();
+    if (now < g_vblank_due[sub]) { psp_ret(0); return; }
+    /* A late tick fires once, not once per missed vblank, like a latched interrupt. */
+    g_vblank_due[sub] = (now - g_vblank_due[sub] > VBLANK_US ? now : g_vblank_due[sub]) + VBLANK_US;
+    psp_call_from_host(g_vblank_fn[sub]);
+}
+
+static void hle_RegisterSubIntrHandler(void) {
+    uint32_t sub = psp_arg(1);
+    if (psp_arg(0) == VBLANK_INTR && sub < MAX_VBLANK_SUB && psp_arg(2)) {
+        g_vblank_fn[sub] = psp_arg(2);
+        R(PSP_REG_A2) = VBLANK_GATE;
+        psp_register(VBLANK_GATE, vblank_gate);
+    }
+    /* psprecomp's handler is static: put it back for this one call, then ours on top. */
+    psp_intrman_register();
+    psp_hle_call(0xCA04A2B9);
+    psp_hle_register(0xCA04A2B9, "InterruptManager", "sceKernelRegisterSubIntrHandler", hle_RegisterSubIntrHandler);
+}
 
 static void hle_WaitVblankCB(void)    { psp_hle_call(0x46F186C3); } /* sceDisplayWaitVblankStartCB */
 static void hle_GetVcount(void)       { psp_ret((uint32_t)psp_display_vblanks()); }
@@ -231,6 +276,7 @@ void persona_hle_register(void) {
     psp_hle_register(0xA66B0120, "ThreadManForUser", "sceKernelReferEventFlagStatus",  hle_ReferEventFlagStatus);
 
     psp_hle_register(0x8EB9EC49, "sceDisplay", "sceDisplayWaitVblankCB",   hle_WaitVblankCB);
+    psp_hle_register(0xCA04A2B9, "InterruptManager", "sceKernelRegisterSubIntrHandler", hle_RegisterSubIntrHandler);
     psp_hle_register(0x9C6EAAD7, "sceDisplay", "sceDisplayGetVcount",      hle_GetVcount);
     psp_hle_register(0x4D4E10EC, "sceDisplay", "sceDisplayIsVblank",       hle_ok);
     psp_hle_register(0xDBA6C4C4, "sceDisplay", "sceDisplayGetFramePerSec", hle_GetFramePerSec);

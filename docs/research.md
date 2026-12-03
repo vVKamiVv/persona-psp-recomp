@@ -162,12 +162,17 @@ pass `/utf-8` to avoid misread comments.
 12. **Result** (90 s headless, Up/✕ pairs): main menu → NEW GAME → difficulty select → disclaimer
     → opening scenes → **in-game field, "1F Empty Classroom"**, with characters and the moon-phase
     HUD. 44 MB read from the disc, 0 unimplemented calls.
+13. **Vblank interrupt**: psprecomp's intrman runs every enabled sub-interrupt handler at every
+    wait point. Persona's intr-30 handler (sets an event flag) ran 1.75 M times in 95 s, with
+    1.8 M thread switches. Tying it to the game's vblank waits stalled loading, because threads
+    wait on that flag while nothing is drawn. `src/hle_persona.c` now registers the handler
+    behind a gate at a host-only address that passes once per 1/59.94 s of host time:
+    1,142 calls and 56 k switches in the same run, and the opening dialogue plays.
 
 Open issues:
 - `libc:_getmodreent: no reent structure` and a write to 0x00000004 at start of `user_main`
   (new threads get `$k0` = 0). Not fatal so far.
 - Movies have no picture and music is silent (skip/silent modes above).
-- `sceKernelSetEventFlag` is called ~1.6 M times in 30 s: some thread still busy-polls.
 - Savedata always reports "no data", so saving and loading do nothing yet.
 
 ## Lessons from the Bakemonogatari Portable project (a sibling PSP reimplementation)
