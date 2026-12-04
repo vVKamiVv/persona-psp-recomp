@@ -446,6 +446,16 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       southward), facing at +0x30 (0-3 = N, E, S, W).
     - `tools/live.py noencounters` sets both holds and `encounters` removes them; `state` reads
       the party records, and in a dungeon the area, cell and facing; `heal` fills HP and SP.
+    - The dungeon floor, from the movement code at 0x08856724: the word at 0x08CD46CC points to
+      24×24 u16 tile ids, row by row (index y × 24 + x); the word at 0x08CD560C points to 12-byte
+      tile records. A move into tile id 0, or into a tile whose flags (u16 at +10) are negative,
+      is refused, so 0x8000 marks a wall. Other flags seen on B1F of the Underground Passage:
+      0x4000 on the two switch cells, 0x800 on the stairs room, 0x400 on doors.
+    - Explored cells (0x0884C3DC sets them): one bit per cell at 0x08CC689C, 72 bytes per floor,
+      3 bytes per row, high bit first. The floor's index is the byte at 0x08A92AD4 + the struct's
+      halfword at +0x46, plus its halfword at +0x48 (17 on that floor).
+    - `tools/live.py map` prints the floor: walls, explored and unexplored floor, switches, stairs,
+      doors and the party with its facing. On that floor it matched every cell walked by hand.
 
 Open issues:
 - Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the
@@ -462,6 +472,10 @@ Open issues:
   again in four more tries. It may have been the lost-shot limit (item 28), which looks the same
   from outside; that run's log was overwritten, so this is not confirmed. If it comes back, the
   stall report (item 27) in a `-DPERSONA_TRACE=ON` build shows where the code loops.
+- A headless freeze while loading (2026-12-04): with nine save slots, two of three runs of the
+  same boot-and-load script stopped presenting frames on the title or load screens, at
+  different frames (2091 and 2495), with `user_main` on the CPU. The third loaded normally.
+  Not yet traced.
 
 ## Tool notes
 

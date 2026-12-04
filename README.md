@@ -108,7 +108,8 @@ gets depends on the host's speed:
 - `python -I tools/live.py` wraps both: `start --save <folder of saves> [--replay FILE]` runs the
   game in the background with a copy of those saves, `send ENTRY...` waits for the shots and
   peeks, `walk FACING MOVES` steps through first-person dungeons, `state` reads the party's HP
-  and SP, the money and, in a dungeon, the party's cell and facing, `heal` fills HP and SP, `noencounters` stops random battles (`encounters` allows them again), and
+  and SP, the money and, in a dungeon, the party's cell and facing, `map` draws the dungeon
+  floor (walls, explored cells, switches, stairs and doors), `heal` fills HP and SP, `noencounters` stops random battles (`encounters` allows them again), and
   `replay LOG OUT` turns a run's log into a `--replay` file (which also suits scripts too long
   for `PERSONA_INPUT`). The addresses it uses are in docs/research.md.
 - `PERSONA_FRAMES=3560-3700` saves each of those frames as `fNNNNNN.ppm` in `PERSONA_FRAMES_DIR`
