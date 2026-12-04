@@ -27,6 +27,11 @@ if(MSVC)
     # Generated code is machine-translated: signed/unsigned and unused-label noise is expected.
     target_compile_options(persona_generated PRIVATE /W1)
 endif()
+# Records function entries and the last loop branch, so a hang or crash says where it was. Slower.
+option(PERSONA_TRACE "Build the generated code with psprecomp's function trace" OFF)
+if(PERSONA_TRACE)
+    target_compile_definitions(persona_generated PRIVATE PSPRECOMP_TRACE)
+endif()
 
 add_executable(persona src/main.c src/hle_persona.c src/io_persona.c src/mpeg_persona.c src/atrac_persona.c src/savedata_persona.c src/audio_persona.c src/overlay_persona.c)
 target_link_libraries(persona PRIVATE persona_generated at3_standalone)

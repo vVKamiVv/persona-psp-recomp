@@ -105,6 +105,11 @@ gets depends on the host's speed:
 - `PERSONA_TRACE_FRAMES=3595-3596` logs to stderr every GPU command and primitive drawn after
   each of those frames, which make the next frame (here 3596-3597).
 
+On Windows, a headless run that presents no frame for 30 s (wall time) prints the last loop
+branch, the recent function trace and the threads, then exits with code 4. The loop branch and
+trace are only recorded in a build with `-DPERSONA_TRACE=ON`, which is slower; give it its own
+build folder, e.g. `cmake -S . -B build/game-trace ... -DPERSONA_TRACE=ON`.
+
 `tools/ppm2png.py` converts captures to PNG, `tools/contact_sheet.py` tiles many into one, and
 `tools/odd_frames.py` lists pictures that differ from both neighbours (one-frame glitches).
 
