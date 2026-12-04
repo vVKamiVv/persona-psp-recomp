@@ -1,0 +1,163 @@
+"""Steer a headless game through PERSONA_LIVE (see README, "Testing").
+
+usage: python -I tools/live.py start [--save DIR] [--exe EXE] [--seconds N] [--replay FILE]
+       python -I tools/live.py send ENTRY [ENTRY ...]     e.g. send "cross" "wait 1.5" "shot"
+       python -I tools/live.py walk FACING MOVES          e.g. walk E NNWWS  (first-person dungeons)
+       python -I tools/live.py state                      party HP/SP and money
+       python -I tools/live.py heal                       fill the party's HP and SP (field only)
+       python -I tools/live.py noencounters               no random battles (city map and dungeons)
+       python -I tools/live.py encounters                 random battles again
+       python -I tools/live.py replay LOG OUT             turn a run's log into a file `start --replay` runs
+
+start runs the game until it quits (run it in the background). Its saves live in build/live_saves,
+copied from DIR (a folder of save folders, e.g. build/save_backup/police_out), so a run never touches
+extracted/ms. The previous run's log is kept as build/live_prev.log.
+send appends entries to build/live.txt, waits for each "shot" (printing the PNG path) and "peek"
+(printing the bytes), and prints anything the game ignored.
+"""
+import os, pathlib, shutil, subprocess, sys, time
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+BUILD = ROOT / "build"
+LIVE, LOG, PREV = BUILD / "live.txt", BUILD / "live.log", BUILD / "live_prev.log"
+ISO = "Shin Megami Tensei - Persona.iso"
+
+
+def start(args):
+    opt = dict(zip(args[::2], args[1::2]))
+    exe = opt.get("--exe", "build/game/Release/persona.exe")
+    saves = BUILD / "live_saves" / "ms" / "PSP" / "SAVEDATA"
+    shutil.rmtree(BUILD / "live_saves", ignore_errors=True)
+    saves.mkdir(parents=True)
+    if "--save" in opt:
+        shutil.copytree(ROOT / opt["--save"], saves, dirs_exist_ok=True)
+    if LOG.exists():
+        LOG.replace(PREV)
+    for f in BUILD.glob("live_[0-9]*.p[pn][mg]"):
+        f.unlink()
+    LIVE.write_bytes(pathlib.Path(opt["--replay"]).read_bytes() if "--replay" in opt else b"")
+    env = dict(os.environ, PERSONA_LIVE=str(LIVE), PERSONA_SAVE_ROOT=str(BUILD / "live_saves"))
+    with open(LOG, "wb") as log:
+        r = subprocess.run([str(ROOT / exe), "extracted/EBOOT.reloc.prx", "extracted",
+                            opt.get("--seconds", "14400"), ISO], cwd=ROOT, env=env, stdout=log, stderr=log)
+    print(LOG.read_text(errors="replace").splitlines()[-1] if LOG.stat().st_size else "", "exit", r.returncode)
+
+
+def send(entries, quiet=False):
+    deadline = time.time() + 30
+    while not LOG.exists():                         # the game opens build/live.txt after start empties it
+        if time.time() > deadline:
+            sys.exit("no game running (build/live.log missing)")
+        time.sleep(0.2)
+    seen = LOG.stat().st_size
+    with open(LIVE, "a", newline="\n") as f:
+        f.write("".join(e + "\n" for e in entries))
+    bare = [e.split(" ", 1)[1] if e.startswith("@") and " " in e else e for e in entries]   # without "@<at> "
+    want_shots = bare.count("shot")
+    want_peeks = sum(e.startswith("peek ") for e in bare)
+    shots, peeks, other = [], [], []
+    deadline = time.time() + 600
+    while (len(shots) < want_shots or len(peeks) < want_peeks) and time.time() < deadline:
+        time.sleep(0.3)
+        with open(LOG, "rb") as f:
+            f.seek(seen)
+            new = f.read()
+        cut = new.rfind(b"\n") + 1                  # whole lines only
+        seen += cut
+        for line in new[:cut].decode(errors="replace").splitlines():
+            if line.startswith("persona: live shot "):
+                shots.append(line.split()[3])
+            elif line.startswith("persona: peek "):
+                peeks.append(line[len("persona: peek "):])
+            elif "ignored" in line or "not mapped" in line or "cannot write" in line:
+                other.append(line)
+                want_peeks -= '"peek ' in line      # an ignored peek never prints its bytes
+    time.sleep(0.2)                                 # let the last capture finish writing
+    for s in shots:
+        subprocess.run([sys.executable, "-I", str(ROOT / "tools/ppm2png.py"), str(ROOT / s)], stdout=subprocess.DEVNULL)
+        print(s[:-4] + ".png")
+    for p in other if quiet else peeks + other:
+        print(p)
+    if len(shots) < want_shots or len(peeks) < want_peeks:
+        print("timed out; last log lines:\n" + "\n".join(LOG.read_text(errors="replace").splitlines()[-5:]))
+    return peeks
+
+
+def walk(facing, moves):
+    """One cell per letter (N, E, S, W): turn as needed, step, wait; a shot at the end."""
+    d = "NESW"
+    face, out = d.index(facing), []
+    for m in moves:
+        turn = (d.index(m) - face) % 4
+        out += {0: [], 1: ["right/0.09", "wait 1.5"], 2: ["right/0.09", "wait 1.5"] * 2, 3: ["left/0.09", "wait 1.5"]}[turn]
+        face = d.index(m)
+        out += ["up/0.3", "wait 1.3"]
+    send(out + ["shot"])
+    print("facing", d[face])
+
+
+# Party records in the field, one 0x80 bytes each from PARTY: HP, max HP, SP, max SP as u32
+# (found from public CWCheat codes, checked against the screen). MONEY is a u32.
+PARTY, MONEY, BATTLE = 0x08CC51F8, 0x08CC6200, 0x08D03DC8  # BATTLE: the same four, 0x118 bytes per slot
+u32 = lambda b, o: int.from_bytes(b[o:o + 4], "little")
+
+
+def party():
+    peeks = send([f"peek {PARTY:#x} 256", f"peek {PARTY + 256:#x} 256", f"peek {PARTY + 512:#x} 128",
+                  f"peek {MONEY:#x} 4"], quiet=True)
+    raw = b"".join(bytes.fromhex(p.split(":", 1)[1]) for p in peeks[:3])
+    return [[u32(raw, i * 0x80 + o) for o in (0, 4, 8, 12)] for i in range(5)], u32(bytes.fromhex(peeks[3].split(":", 1)[1]), 0)
+
+
+def state():
+    members, money = party()
+    for i, (hp, mhp, sp, msp) in enumerate(members):
+        print(f"member {i}: HP {hp}/{mhp}  SP {sp}/{msp}")
+    print("money", money)
+    # Battle records: party slots 0-4, then enemies; zero until the first battle after a load.
+    raw = b"".join(bytes.fromhex(p.split(":", 1)[1]) for p in
+                   send([f"peek {BATTLE + i * 0x118:#x} 16" for i in range(10)] + [f"peek {DUNGEON:#x} 4"], quiet=True))
+    rec = [[u32(raw, i * 16 + o) for o in (0, 4, 8, 12)] for i in range(10)]
+    if any(r[1] for r in rec):
+        print("battle (last loaded):", "  ".join(f"{'P' if i < 5 else 'E'}{i} {r[0]}/{r[1]}" for i, r in enumerate(rec) if r[1]))
+    print("dungeon loaded" if u32(raw, 160) else "no dungeon loaded (city map, a town or a menu)")
+
+
+def heal():
+    """Set every party member's HP and SP to their maximum (a test shortcut, not a game feature)."""
+    members, _ = party()
+    send([f"poke {PARTY + i * 0x80 + o:#x} {m[k + 1]}" for i, m in enumerate(members) if m[1] for k, o in ((0, 0), (2, 8))], quiet=True)
+    state()
+
+
+# Random battles. On the city map, distance walked adds up in a float, and every STEP_LEN
+# (a constant 30.0 that only that code reads) rolls for a battle; held at 1e30 it never does.
+# In first-person dungeons, the byte at +0x38 of the struct DUNGEON points to counts steps
+# down to a roll at 0; held at 9 it never gets there. DUNGEON is null elsewhere.
+STEP_LEN, DUNGEON = 0x08A5DBF8, 0x08CCBD5C
+NO_ENCOUNTERS = [f"hold {STEP_LEN:#x} 0x7149f2ca", f"hold *{DUNGEON:#x}+0x38 9 1"]
+
+
+def replay(log, out):
+    """'persona: live <at>:<entry>' lines -> '@<at> <entry>', in time order."""
+    rows = []
+    for line in pathlib.Path(log).read_text(errors="replace").splitlines():
+        if line.startswith("persona: live ") and line[14:15].isdigit():
+            at, entry = line[14:].split(":", 1)
+            rows.append((float(at), entry))
+    rows.sort(key=lambda r: r[0])                   # stable: same-time entries keep their order
+    pathlib.Path(out).write_text("".join(f"@{a!r} {e}\n" for a, e in rows) + "shot\n", newline="\n")
+    print(len(rows), "entries ->", out)
+
+
+if __name__ == "__main__":
+    cmd, rest = sys.argv[1] if len(sys.argv) > 1 else "", sys.argv[2:]
+    if cmd == "start": start(rest)
+    elif cmd == "send": send(rest)
+    elif cmd == "walk": walk(*rest)
+    elif cmd == "state": state()
+    elif cmd == "heal": heal()
+    elif cmd == "noencounters": send(NO_ENCOUNTERS)
+    elif cmd == "encounters": send([f"unhold {STEP_LEN:#x}", f"unhold *{DUNGEON:#x}+0x38"])
+    elif cmd == "replay": replay(*rest)
+    else: sys.exit(__doc__)
