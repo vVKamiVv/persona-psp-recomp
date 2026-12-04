@@ -379,6 +379,17 @@ pass `/utf-8` to avoid misread comments.
       now draws the wall and floor there. Of the whole frame, only 1,720 pixels changed, all
       inside the old black area (x 0–91, y 224–271). The replay's presses landed on the same
       frames as before.
+27. **A stall report for headless runs** (2026-12-04). One headless run froze: one host core
+    busy, no new frames. A guest thread that loops without a syscall never hands the CPU back,
+    so the main loop could not report anything.
+    - `stall_watch` in `src/main.c` (Windows only) is a host thread that counts presented
+      frames once a second. After 30 s with none it prints the last loop branch
+      (`psp_trace_loop_addr`), the recent function trace (`psp_trace_dump`) and the threads
+      (`psp_threadman_dump`), then exits with code 4.
+    - The loop branch and trace are only recorded when the generated code is built with
+      psprecomp's `PSPRECOMP_TRACE`: the CMake option `-DPERSONA_TRACE=ON` sets it. That build
+      is slower, so it goes in its own build folder (e.g. `build/game-trace`).
+    - The freeze itself is an open issue below.
 
 Open issues:
 - Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the
@@ -390,6 +401,10 @@ Open issues:
 - PPSSPP saves are not readable yet. Persona uses secure savedata, so PPSSPP stores each file
   encrypted (16 bytes longer than the game's buffer: 540 vs 524 for `SYSI`, 19,352 vs 19,336
   for a slot). Importing them needs the PSP savedata decryption.
+- A headless freeze (2026-12-04): opening Command > Skills right after escaping a battle with
+  two party members knocked out hung one run (one host core busy, no frames). It did not happen
+  again in four more tries. The cause is not known; a run with the stall report (item 27) in a
+  `-DPERSONA_TRACE=ON` build would show where the code loops.
 
 ## Lessons from the Bakemonogatari Portable project (a sibling PSP reimplementation)
 

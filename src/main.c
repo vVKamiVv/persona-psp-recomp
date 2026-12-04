@@ -15,6 +15,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>                               /* stall_watch's thread */
+#endif
 
 void psp_recomp_register(void);   /* generated/persona_register.c */
 void persona_hle_register(void);  /* src/hle_persona.c */
@@ -170,6 +174,30 @@ static void on_flip(void) {
     psp_ctrl_set(g_held >= 0 ? g_script[g_held].buttons : 0, 128, 128);   /* one sample per frame */
 }
 
+#ifdef _WIN32
+/* A guest thread that spins without a syscall never lets the main loop run, so a
+ * host thread notices that frames stopped and reports where the code was. The
+ * loop branch and function trace need a build with -DPERSONA_TRACE=ON. */
+#define STALL_S 30
+static DWORD WINAPI stall_watch(void *unused) {
+    (void)unused;
+    uint32_t last = 0;
+    for (int still = 0;; ) {
+        Sleep(1000);
+        const uint32_t now = *(volatile uint32_t *)&g_flips;
+        still = now == last ? still + 1 : 0;
+        last = now;
+        if (still < STALL_S) continue;
+        fprintf(stderr, "\npersona: no frame for %d s (frame %u); last loop branch 0x%08X, %llu taken\n",
+                STALL_S, now, psp_trace_loop_addr(), (unsigned long long)psp_trace_loop_hits());
+        psp_trace_dump();
+        psp_threadman_dump(stderr);
+        fflush(stderr);
+        _exit(4);
+    }
+}
+#endif
+
 static void on_budget(void) {
     fprintf(stderr, "persona: dispatch budget exhausted, stopping\n");
     psp_trace_dump();
@@ -271,6 +299,9 @@ int main(int argc, char **argv) {
         return 1;
     }
     persona_flip_hook = on_flip;
+#ifdef _WIN32
+    CloseHandle(CreateThread(NULL, 0, stall_watch, NULL, 0, NULL));
+#endif
     const clock_t until = clock() + (clock_t)(seconds * CLOCKS_PER_SEC);
     while (!psp_exit_requested() && clock() < until && !g_live_quit)
         psp_threadman_yield();
