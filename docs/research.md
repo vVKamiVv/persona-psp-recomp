@@ -390,6 +390,18 @@ pass `/utf-8` to avoid misread comments.
       psprecomp's `PSPRECOMP_TRACE`: the CMake option `-DPERSONA_TRACE=ON` sets it. That build
       is slower, so it goes in its own build folder (e.g. `build/game-trace`).
     - The freeze itself is an open issue below.
+28. **Live runs lost their shots after 256** (2026-12-04). A second "frozen" live run kept one
+    host core busy and stopped answering after its 256th `shot`, but the stall report never
+    fired. Reading the running process showed why: the frame counter was still rising (about
+    110 frames a second); only the captures had stopped. The live runner kept every `shot` ever
+    asked for in a 256-entry array and dropped the rest without a word, so the steering script
+    waited for a picture that never came. Live presses had the same kind of limit (4,096).
+    - Shots now wait in a ring: only shots not yet taken use a slot, so a session can take any
+      number. A `shot` that finds 256 already waiting is logged as ignored.
+    - The press table holds 65,536 entries, so a long session's press log still replays whole,
+      and a press that does not fit is logged as ignored too.
+    - Checked with a headless run that asked for 200 shots, then 200 more once those were
+      taken: 400 captures (`live_000` to `live_399`), none ignored.
 
 Open issues:
 - Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the
@@ -403,8 +415,9 @@ Open issues:
   for a slot). Importing them needs the PSP savedata decryption.
 - A headless freeze (2026-12-04): opening Command > Skills right after escaping a battle with
   two party members knocked out hung one run (one host core busy, no frames). It did not happen
-  again in four more tries. The cause is not known; a run with the stall report (item 27) in a
-  `-DPERSONA_TRACE=ON` build would show where the code loops.
+  again in four more tries. It may have been the lost-shot limit (item 28), which looks the same
+  from outside; that run's log was overwritten, so this is not confirmed. If it comes back, the
+  stall report (item 27) in a `-DPERSONA_TRACE=ON` build shows where the code loops.
 
 ## Lessons from the Bakemonogatari Portable project (a sibling PSP reimplementation)
 

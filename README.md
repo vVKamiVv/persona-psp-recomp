@@ -95,7 +95,7 @@ gets depends on the host's speed:
 - `PERSONA_LIVE=build/live.txt` steers a running game from a file, which must exist at start and
   is read again every frame, so lines can be appended while it runs. Each line ends in a newline
   and is a press (`cross`, `left/2`, `up+left/0.2`), `wait 1.5`, `shot` (saves
-  `build/live_NNN.ppm`) or `quit`. Entries run one after another, after the last
+  `build/live_NNN.ppm`; up to 256 may wait at once) or `quit`. Entries run one after another, after the last
   `PERSONA_INPUT` press. Each press is logged as
   `persona: live <seconds>:<buttons>/<hold>`, in `PERSONA_INPUT` syntax, so a session replays
   exactly.
