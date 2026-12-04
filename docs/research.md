@@ -402,6 +402,47 @@ pass `/utf-8` to avoid misread comments.
       and a press that does not fit is logged as ignored too.
     - Checked with a headless run that asked for 200 shots, then 200 more once those were
       taken: 400 captures (`live_000` to `live_399`), none ignored.
+29. **Reading game state from memory** (2026-12-04). A live play-test spent about 21 s on each
+    round trip of reading a screenshot and choosing the next press, and random battles took many
+    of those. Reading state from memory instead, and turning random battles off, cuts both. The
+    addresses below are absolute guest addresses with Persona's module at 0x08804000.
+    - New live entries (`src/main.c`): `peek ADDR [LEN]` logs up to 256 bytes; `poke ADDR VALUE
+      [SIZE]` writes 1, 2 or 4 bytes once; `hold` writes them again every frame until `unhold`;
+      `hold *PTR+OFF` writes at OFF past the address stored at PTR and skips frames where that is
+      null. `watch ADDR` (psprecomp's `psp_mem_watch_write`) logs the next 8 writes with the
+      return sites of the guest calls in flight; `watchread ADDR` logs each function that reads it,
+      up to 16 (the function is only named in a `-DPERSONA_TRACE=ON` build). `dump PATH` saves
+      the 32 MB of RAM from 0x08000000. These entries queue with presses and shots and share the
+      shots' 256-entry ring; while it is full the file is not read further, so a long replay
+      drops no entry (a shot that found it full used to be ignored). Each is logged with its time, and a line starting `@<at> ` runs at
+      that game time, so a log rewritten that way (`tools/live.py replay`) replays the session.
+    - `PERSONA_SAVE_ROOT=<dir>` gives a run its own saves. `tools/live.py` starts a run on a copy
+      of saves and wraps the entries (README, "Testing"). `tools/host_threads.py <pid>` samples
+      the instruction pointer of each host thread of a running game (Windows), to see where a hang
+      spins.
+    - Public CWCheat codes for the game are only partly usable in a static recompilation. Codes
+      that write to instruction addresses do nothing, since the code runs as compiled C; only data
+      addresses work. The public labels for the party record also swap HP and max HP.
+    - Party record: 0x08CC51F8, 0x80 bytes per character, with u32 HP, max HP, SP and max SP at
+      +0, +4, +8 and +0xC (checked against the screen). The word at 0x08A5DDD0 holds the pointer
+      0x08CC51F8. Money is a u32 at 0x08CC6200.
+    - Battle records: 0x08D03DC8, 0x118 bytes per slot, with the same four u32s. Slots 0–4 are the
+      party and enemies follow (slot 5 = 0x08D04340). They are zero after a load until a battle
+      starts. A `poke` of an enemy's HP took effect.
+    - The chosen enemy group is a halfword at 0x08CC95A0 (0x08CC51F8 + 0x43A8), stored by both
+      paths below. A `watch` on it led to them.
+    - City-map random battles (function 0x08849974): the struct whose address is stored at
+      0x08B93D28 (0x08B93D2C) adds the distance walked to a float at +0xD0 (total at +0xD4). When
+      it reaches the float at 0x08A5DBF8 (30.0, read only by the instruction at 0x08849B8C), 30 is
+      subtracted and the game rolls for a battle. Holding that float at 1e30 (0x7149F2CA) stops
+      city battles; tested.
+    - Dungeon random battles (function 0x0885CA28): the byte at +0x38 of the struct whose address
+      is stored at 0x08CCBD5C counts steps down (decrement at 0x0885CED0). At 0 the game rolls
+      `rand()` against a rate table at 0x08A96300; on a battle it resets the count from a table at
+      0x08A92AFC, indexed by the struct's halfword at +0x24. The pointer is null outside dungeons.
+      `hold *0x08CCBD5C+0x38 9 1` keeps the count from reaching 0; not yet tested in a dungeon.
+    - `tools/live.py noencounters` sets both holds and `encounters` removes them; `state` and
+      `heal` read and fill the party records.
 
 Open issues:
 - Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the

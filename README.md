@@ -95,10 +95,22 @@ gets depends on the host's speed:
 - `PERSONA_LIVE=build/live.txt` steers a running game from a file, which must exist at start and
   is read again every frame, so lines can be appended while it runs. Each line ends in a newline
   and is a press (`cross`, `left/2`, `up+left/0.2`), `wait 1.5`, `shot` (saves
-  `build/live_NNN.ppm`; up to 256 may wait at once) or `quit`. Entries run one after another, after the last
-  `PERSONA_INPUT` press. Each press is logged as
-  `persona: live <seconds>:<buttons>/<hold>`, in `PERSONA_INPUT` syntax, so a session replays
-  exactly.
+  `build/live_NNN.ppm`) or `quit`. Entries run one after another, after the last
+  `PERSONA_INPUT` press. Memory entries run in turn too: `peek ADDR [LEN]`, `poke ADDR VALUE [SIZE]`,
+  `hold ADDR VALUE [SIZE]` (written again every frame until `unhold ADDR`; `*PTR+OFF` holds at an
+  offset from the address stored at PTR), `watch ADDR` (logs the next 8 writes and the calls in
+  flight), `watchread ADDR` (names each reading function, in a `-DPERSONA_TRACE=ON` build only)
+  and `dump PATH` (the 32 MB of RAM). Each entry but `shot` and `quit`
+  is logged as `persona: live <seconds>:<entry>`; a line starting `@<seconds> ` runs at that
+  game time, so the logged lines replay a session exactly. While 256 shots and memory entries
+  wait, the file is not read further until one has run.
+- `PERSONA_SAVE_ROOT=<dir>` keeps a run's saves in `<dir>/ms/PSP/SAVEDATA` instead of `extracted/ms`.
+- `python -I tools/live.py` wraps both: `start --save <folder of saves> [--replay FILE]` runs the
+  game in the background with a copy of those saves, `send ENTRY...` waits for the shots and
+  peeks, `walk FACING MOVES` steps through first-person dungeons, `state` reads the party's HP
+  and SP and the money, `heal` fills HP and SP, `noencounters` stops random battles (`encounters` allows them again), and
+  `replay LOG OUT` turns a run's log into a `--replay` file (which also suits scripts too long
+  for `PERSONA_INPUT`). The addresses it uses are in docs/research.md.
 - `PERSONA_FRAMES=3560-3700` saves each of those frames as `fNNNNNN.ppm` in `PERSONA_FRAMES_DIR`
   (default `build/frames`, which must exist). `PERSONA_SHOT_EVERY=2` saves one every 2 seconds
   as `build/auto_NNN.ppm`.
@@ -112,6 +124,7 @@ build folder, e.g. `cmake -S . -B build/game-trace ... -DPERSONA_TRACE=ON`.
 
 `tools/ppm2png.py` converts captures to PNG, `tools/contact_sheet.py` tiles many into one, and
 `tools/odd_frames.py` lists pictures that differ from both neighbours (one-frame glitches).
+`tools/host_threads.py <pid>` samples where each thread of a running game is, for a hang.
 
 ### Comparing with PPSSPP
 

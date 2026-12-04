@@ -53,14 +53,27 @@ static int g_npress, g_next, g_held = -1;
 /* PERSONA_LIVE=<file>: a running headless game reads lines appended to the file,
  * so a run can be steered step by step. "down/2" or "cross" queues a press after
  * the ones already queued, "wait 1.5" leaves a gap, "shot" saves the screen as
- * build/live_NNN.ppm when its turn comes, "quit" ends the run. Each press is
- * logged as "persona: live <at>:<button>/<hold>", PERSONA_INPUT syntax, so the
- * session replays exactly. */
-#define MAX_LIVE_SHOTS 256
+ * build/live_NNN.ppm when its turn comes, "quit" ends the run. In turn as well:
+ * "peek ADDR [LEN]" logs LEN bytes of guest memory (default 16, up to 256),
+ * "poke ADDR VALUE [SIZE]" writes once, "hold ADDR VALUE [SIZE]" writes again
+ * every frame until "unhold ADDR" (SIZE 1, 2 or 4 bytes, default 4; ADDR may be
+ * "*PTR+OFF" for hold and unhold: OFF past the address stored at PTR, skipped
+ * while that is null), "watch ADDR"
+ * logs the next 8 writes to ADDR with the guest calls in flight, "watchread ADDR"
+ * each function that reads it, "dump PATH" saves the 32 MB of RAM from
+ * 0x08000000. Every entry but shot and quit is logged
+ * as "persona: live <at>:<entry>" (a press in PERSONA_INPUT syntax). A line that
+ * starts "@<at> " runs at that game time instead, so those log lines, rewritten
+ * as "@<at> <entry>" in time order, replay a session exactly. */
+#define MAX_LIVE_ACTS 256
+#define MAX_HOLDS     64
 static FILE *g_live;
 static double g_live_at;                          /* when the next queued entry may start */
-static double g_live_shot[MAX_LIVE_SHOTS], g_live_quit_at = -1;
-static int g_live_nshot, g_live_shots_done;
+static double g_live_quit_at = -1;
+static struct { double at; char line[192]; } g_live_act[MAX_LIVE_ACTS];  /* shots and memory entries */
+static int g_live_nact, g_live_acts_done, g_live_nshot;
+static struct { uint32_t ptr, addr, val; int size; } g_hold[MAX_HOLDS];  /* ptr != 0: write at *ptr + addr */
+static int g_nhold;
 static volatile int g_live_quit;                  /* set on the flip thread, read by main */
 static uint32_t g_flips;
 static double g_shot_every, g_next_shot;          /* PERSONA_SHOT_EVERY */
@@ -107,18 +120,105 @@ static void script_load(const char *s) {
     }
 }
 
+/* Sets a held write, or replaces the one already held at the same place. */
+static void add_hold(uint32_t ptr, uint32_t addr, uint32_t val, int size, const char *line) {
+    int i = 0;
+    while (i < g_nhold && !(g_hold[i].ptr == ptr && g_hold[i].addr == addr)) i++;
+    if (i == MAX_HOLDS) { fprintf(stderr, "persona: live: %d holds set, \"%s\" ignored\n", MAX_HOLDS, line); return; }
+    if (i == g_nhold) g_nhold++;
+    g_hold[i].ptr = ptr; g_hold[i].addr = addr; g_hold[i].val = val; g_hold[i].size = size;
+}
+
+/* "peek", "poke", "hold", "unhold", "watch", "watchread" or "dump" with its arguments; 0 if the
+ * line is none of them. run = 0 only checks the line, run = 1 carries it out. */
+static int mem_entry(const char *line, int run) {
+    long long a = 0, v = 0, n = 0, p = 0;
+    char path[160];
+    int size = 4;
+    if (sscanf(line, "peek %lli %lli", &a, &n) >= 1) {
+        if (!run) return 1;
+        n = n > 0 && n <= 256 ? n : 16;
+        /* Read directly: psp_read8 would count a mistyped address as a bad access by the game. */
+        const uint8_t *m = psp_mem_ptr((uint32_t)a, (uint32_t)n);
+        if (!m) {
+            fprintf(stderr, "persona: live: 0x%08X is not mapped, \"%s\" ignored\n", (uint32_t)a, line);
+            return 1;
+        }
+        char hex[256 * 3 + 1] = "";
+        for (int i = 0; i < n; i++) snprintf(hex + 3 * i, 4, " %02x", m[i]);
+        fprintf(stderr, "persona: peek 0x%08X:%s\n", (uint32_t)a, hex);
+    } else if (sscanf(line, "poke %lli %lli %d", &a, &v, &size) >= 2 ||
+               sscanf(line, "hold %lli %lli %d", &a, &v, &size) >= 2) {
+        if (size != 1 && size != 2 && size != 4) return 0;
+        if (!run) return 1;
+        if (!psp_mem_ptr((uint32_t)a, (uint32_t)size)) {
+            fprintf(stderr, "persona: live: 0x%08X is not mapped, \"%s\" ignored\n", (uint32_t)a, line);
+            return 1;
+        }
+        if (line[0] == 'h') add_hold(0, (uint32_t)a, (uint32_t)v, size, line);
+        else if (size == 1) psp_write8((uint32_t)a, (uint8_t)v);
+        else if (size == 2) psp_write16((uint32_t)a, (uint16_t)v);
+        else psp_write32((uint32_t)a, (uint32_t)v);
+    } else if (sscanf(line, "hold *%lli+%lli %lli %d", &p, &a, &v, &size) >= 3) {   /* through a pointer */
+        if (!p || (size != 1 && size != 2 && size != 4)) return 0;   /* ptr 0 would be an unchecked direct hold */
+        if (run) add_hold((uint32_t)p, (uint32_t)a, (uint32_t)v, size, line);
+    } else if (sscanf(line, "unhold *%lli+%lli", &p, &a) == 2 || sscanf(line, "unhold %lli", &a) == 1) {
+        if (!run) return 1;
+        for (int i = 0; i < g_nhold; i++)
+            if (g_hold[i].ptr == (uint32_t)p && g_hold[i].addr == (uint32_t)a) g_hold[i--] = g_hold[--g_nhold];
+    } else if (sscanf(line, "watch %lli", &a) == 1) {           /* psprecomp logs the next 8 writes and their callers */
+        if (run) psp_mem_watch_write((uint32_t)a);
+    } else if (sscanf(line, "watchread %lli", &a) == 1) {       /* and each function that reads it, once */
+        if (run) psp_mem_watch_read((uint32_t)a);
+    } else if (sscanf(line, "dump %159s", path) == 1) {
+        if (!run) return 1;
+        FILE *f = fopen(path, "wb");
+        int ok = f && fwrite(psp_mem_ptr(PSP_RAM_BASE, PSP_RAM_SIZE), 1, PSP_RAM_SIZE, f) == PSP_RAM_SIZE;
+        if (f && fclose(f)) ok = 0;
+        if (ok) fprintf(stderr, "persona: live dump %s at frame %u\n", path, g_flips);
+        else fprintf(stderr, "persona: live: cannot write %s\n", path);
+    } else {
+        return 0;
+    }
+    return 1;
+}
+
+/* The held writes, again each frame so the game cannot change them for long. */
+static void apply_holds(void) {
+    for (int i = 0; i < g_nhold; i++) {
+        uint32_t a = g_hold[i].addr;
+        if (g_hold[i].ptr) {                        /* skipped while the pointer is null or points nowhere */
+            const uint32_t base = psp_mem_ptr(g_hold[i].ptr, 4) ? psp_read32(g_hold[i].ptr) : 0;
+            if (!base || !psp_mem_ptr(base + a, (uint32_t)g_hold[i].size)) continue;
+            a += base;
+        }
+        if (g_hold[i].size == 1) psp_write8(a, (uint8_t)g_hold[i].val);
+        else if (g_hold[i].size == 2) psp_write16(a, (uint16_t)g_hold[i].val);
+        else psp_write32(a, g_hold[i].val);
+    }
+}
+
 static void live_poll(double t) {
-    char line[64], name[64];
-    while (fgets(line, sizeof line, g_live)) {
-        if (!strchr(line, '\n') && feof(g_live)) {  /* still being written: read it whole next frame */
-            fseek(g_live, -(long)strlen(line), SEEK_CUR);
+    char buf[256], name[64];
+    while (fgets(buf, sizeof buf, g_live)) {
+        if (!strchr(buf, '\n') && feof(g_live)) {    /* still being written: read it whole next frame */
+            fseek(g_live, -(long)strlen(buf), SEEK_CUR);
             break;
         }
-        line[strcspn(line, "\r\n")] = 0;
+        const long len = (long)strlen(buf);
+        buf[strcspn(buf, "\r\n")] = 0;
         double at = g_live_at > t ? g_live_at : t + 1 / FPS, v = PRESS_S;
-        if (!strcmp(line, "shot")) {
-            if (g_live_nshot - g_live_shots_done < MAX_LIVE_SHOTS) g_live_shot[g_live_nshot++ % MAX_LIVE_SHOTS] = at;
-            else fprintf(stderr, "persona: live: %d shots already waiting, \"shot\" ignored\n", MAX_LIVE_SHOTS);
+        char *line = buf;
+        int used = 0;
+        if (sscanf(buf, "@%lf %n", &at, &used) == 1 && used) line = buf + used;   /* a replayed entry */
+        if (!strcmp(line, "shot") || mem_entry(line, 0)) {
+            if (g_live_nact - g_live_acts_done == MAX_LIVE_ACTS) {   /* full: read it again once one has run, */
+                fseek(g_live, -len, SEEK_CUR);                        /* so a long replay drops no poke or hold */
+                break;
+            }
+            g_live_act[g_live_nact % MAX_LIVE_ACTS].at = at;
+            snprintf(g_live_act[g_live_nact++ % MAX_LIVE_ACTS].line, sizeof g_live_act[0].line, "%s", line);
+            if (strcmp(line, "shot")) fprintf(stderr, "persona: live %.17g:%s\n", at, line);
         } else if (!strcmp(line, "quit")) {
             g_live_quit_at = at;
         } else if (sscanf(line, "wait %lf", &v) == 1 && v > 0) {
@@ -131,7 +231,7 @@ static void live_poll(double t) {
             g_script[g_npress].at = at;
             g_script[g_npress].hold = v;
             g_script[g_npress++].buttons = button_bits(name);
-            g_live_at = at + v + 0.1;               /* released for a moment between presses */
+            if (g_live_at < at + v + 0.1) g_live_at = at + v + 0.1;   /* released for a moment between presses */
             /* at can sit on a frame boundary: any rounding would move the replayed press a frame */
             fprintf(stderr, "persona: live %.17g:%s/%g\n", at, name, v);
         } else if (line[0]) {
@@ -140,8 +240,10 @@ static void live_poll(double t) {
     }
     clearerr(g_live);                               /* at the end for now; more may be appended */
     char path[64];
-    while (g_live_shots_done < g_live_nshot && t >= g_live_shot[g_live_shots_done % MAX_LIVE_SHOTS]) {
-        snprintf(path, sizeof path, "build/live_%03d.ppm", g_live_shots_done++);
+    while (g_live_acts_done < g_live_nact && t >= g_live_act[g_live_acts_done % MAX_LIVE_ACTS].at) {
+        const char *line = g_live_act[g_live_acts_done++ % MAX_LIVE_ACTS].line;
+        if (mem_entry(line, 1)) continue;
+        snprintf(path, sizeof path, "build/live_%03d.ppm", g_live_nshot++);
         psp_display_capture(path);
         fprintf(stderr, "persona: live shot %s at frame %u (%.1f s)\n", path, g_flips, t);
     }
@@ -154,6 +256,7 @@ static void live_poll(double t) {
 static void on_flip(void) {
     const double t = ++g_flips / FPS;
     if (g_live) live_poll(t);
+    apply_holds();
     psp_ge_trace_now = g_trace_to && g_flips >= g_trace_from && g_flips <= g_trace_to;
     if (psp_ge_trace_now) fprintf(stderr, "== frame %u shows %08X\n", g_flips, psp_display_framebuffer());
     char path[600];
@@ -233,7 +336,8 @@ int main(int argc, char **argv) {
     persona_mpeg_register();
     persona_atrac_register();
     persona_overlay_register();
-    persona_savedata_register(root);
+    /* PERSONA_SAVE_ROOT=<dir> keeps a run's saves in <dir>/ms instead, so runs side by side don't share them. */
+    persona_savedata_register(getenv("PERSONA_SAVE_ROOT") ? getenv("PERSONA_SAVE_ROOT") : root);
     /* seconds = 0 opens a window and runs until it is closed. */
     const double seconds = argc > 3 ? atof(argv[3]) : 30.0;
     /* Headless runs repeat: every clock the game reads follows virtual time,
