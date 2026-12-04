@@ -120,7 +120,14 @@ def state():
     rec = [[u32(raw, i * 16 + o) for o in (0, 4, 8, 12)] for i in range(10)]
     if any(r[1] for r in rec):
         print("battle (last loaded):", "  ".join(f"{'P' if i < 5 else 'E'}{i} {r[0]}/{r[1]}" for i, r in enumerate(rec) if r[1]))
-    print("dungeon loaded" if u32(raw, 160) else "no dungeon loaded (city map, a town or a menu)")
+    d = u32(raw, 160)
+    if not d:
+        print("no dungeon loaded (city map, a town or a menu)")
+        return
+    # The dungeon struct: +0x24 area (u16), +0x2A x and +0x2C y (cells), +0x30 facing.
+    s = bytes.fromhex(send([f"peek {d:#x} 64"], quiet=True)[0].split(":", 1)[1])
+    print(f"dungeon area {s[0x24] | s[0x25] << 8}: x {s[0x2a]} y {s[0x2c]} facing {'NESW'[s[0x30] & 3]}"
+          f"  steps to next battle roll {s[0x38]}")
 
 
 def heal():

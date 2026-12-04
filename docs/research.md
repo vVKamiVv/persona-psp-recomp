@@ -440,9 +440,12 @@ pass `/utf-8` to avoid misread comments.
       is stored at 0x08CCBD5C counts steps down (decrement at 0x0885CED0). At 0 the game rolls
       `rand()` against a rate table at 0x08A96300; on a battle it resets the count from a table at
       0x08A92AFC, indexed by the struct's halfword at +0x24. The pointer is null outside dungeons.
-      `hold *0x08CCBD5C+0x38 9 1` keeps the count from reaching 0; not yet tested in a dungeon.
-    - `tools/live.py noencounters` sets both holds and `encounters` removes them; `state` and
-      `heal` read and fill the party records.
+      `hold *0x08CCBD5C+0x38 9 1` keeps the count from reaching 0; tested on B1F of the
+      Underground Passage, where the count stayed at 9 and no battle came over 40-odd steps.
+      The same struct holds the party's cell and facing: x at +0x2A, y at +0x2C (bytes, y grows
+      southward), facing at +0x30 (0-3 = N, E, S, W).
+    - `tools/live.py noencounters` sets both holds and `encounters` removes them; `state` reads
+      the party records, and in a dungeon the area, cell and facing; `heal` fills HP and SP.
 
 Open issues:
 - Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the
