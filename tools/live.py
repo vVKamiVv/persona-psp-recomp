@@ -27,13 +27,16 @@ ISO = "Shin Megami Tensei - Persona.iso"
 def start(args):
     opt = dict(zip(args[::2], args[1::2]))
     exe = opt.get("--exe", "build/game/Release/persona.exe")
+    try:                                            # first: a running game holds the log open
+        if LOG.exists():
+            LOG.replace(PREV)
+    except PermissionError:
+        sys.exit("a game is still running (build/live.log is open); quit it first")
     saves = BUILD / "live_saves" / "ms" / "PSP" / "SAVEDATA"
     shutil.rmtree(BUILD / "live_saves", ignore_errors=True)
     saves.mkdir(parents=True)
     if "--save" in opt:
         shutil.copytree(ROOT / opt["--save"], saves, dirs_exist_ok=True)
-    if LOG.exists():
-        LOG.replace(PREV)
     for f in BUILD.glob("live_[0-9]*.p[pn][mg]"):
         f.unlink()
     LIVE.write_bytes(pathlib.Path(opt["--replay"]).read_bytes() if "--replay" in opt else b"")

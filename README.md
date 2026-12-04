@@ -22,7 +22,7 @@ locally from your own copy.
 | Mikage Hospital to the first battle | Runs headless from a suspend save: the hospital, a movie and the first, scripted battle |
 | The rest of the game | Not yet tested |
 | Saves | Saving at the Agastya Tree, loading and Suspend/CONTINUE work; saves are plain files in `extracted/ms/PSP/SAVEDATA/` |
-| System dialogs | The save/load slot list and Yes/No messages are drawn as a panel over the game; the firmware's "Saving…" screens are skipped |
+| System dialogs | The save/load slot list and Yes/No messages are drawn as a panel over the game, in a built-in pixel font (ASCII only; other characters show as `?`); the firmware's "Saving…" screens are skipped |
 | Graphics | psprecomp's software renderer at 480×272, with bilinear filtering; first-battle frames score 0.999–1.000 against the same frames in PPSSPP's software renderer ([research](docs/research.md), items 21–22) |
 | Music and sound effects | Play in window mode; headless runs can write them to a WAV file |
 | Movies | Play when built with FFmpeg; skipped without it |
@@ -106,7 +106,8 @@ gets depends on the host's speed:
   wait, the file is not read further until one has run.
 - `PERSONA_SAVE_ROOT=<dir>` keeps a run's saves in `<dir>/ms/PSP/SAVEDATA` instead of `extracted/ms`.
 - `python -I tools/live.py` wraps both: `start --save <folder of saves> [--replay FILE]` runs the
-  game in the background with a copy of those saves, `send ENTRY...` waits for the shots and
+  game in the background with a copy of those saves (it refuses while another run still holds
+  `build/live.log`), `send ENTRY...` waits for the shots and
   peeks, `walk FACING MOVES` steps through first-person dungeons, `state` reads the party's HP
   and SP, the money and, in a dungeon, the party's cell and facing, `map` draws the dungeon
   floor (walls, explored cells, switches, stairs and doors), `heal` fills HP and SP, `noencounters` stops random battles (`encounters` allows them again), and
