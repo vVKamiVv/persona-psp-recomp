@@ -44,7 +44,7 @@ void persona_audio_register(int speakers);        /* src/audio_persona.c */
  * as build/shot_<n>.ppm so a run can be walked through afterwards.
  * Seconds are game time: frames the game has presented / 59.94. A script and
  * its captures land on the same frames however fast the host runs. */
-#define MAX_PRESSES 4096
+#define MAX_PRESSES 65536                          /* room for a long live session and its replay */
 #define PRESS_S     0.15
 #define FPS         59.94
 static struct { double at, hold; uint32_t buttons; } g_script[MAX_PRESSES];
@@ -117,13 +117,17 @@ static void live_poll(double t) {
         line[strcspn(line, "\r\n")] = 0;
         double at = g_live_at > t ? g_live_at : t + 1 / FPS, v = PRESS_S;
         if (!strcmp(line, "shot")) {
-            if (g_live_nshot < MAX_LIVE_SHOTS) g_live_shot[g_live_nshot++] = at;
+            if (g_live_nshot - g_live_shots_done < MAX_LIVE_SHOTS) g_live_shot[g_live_nshot++ % MAX_LIVE_SHOTS] = at;
+            else fprintf(stderr, "persona: live: %d shots already waiting, \"shot\" ignored\n", MAX_LIVE_SHOTS);
         } else if (!strcmp(line, "quit")) {
             g_live_quit_at = at;
         } else if (sscanf(line, "wait %lf", &v) == 1 && v > 0) {
             g_live_at = at + v;
-        } else if (sscanf(line, "%63[a-z+]/%lf", name, &v) >= 1 && button_bits(name) && v > 0 &&
-                   g_npress < MAX_PRESSES) {
+        } else if (sscanf(line, "%63[a-z+]/%lf", name, &v) >= 1 && button_bits(name) && v > 0) {
+            if (g_npress == MAX_PRESSES) {
+                fprintf(stderr, "persona: live: %d presses used, \"%s\" ignored\n", MAX_PRESSES, line);
+                continue;
+            }
             g_script[g_npress].at = at;
             g_script[g_npress].hold = v;
             g_script[g_npress++].buttons = button_bits(name);
@@ -136,7 +140,7 @@ static void live_poll(double t) {
     }
     clearerr(g_live);                               /* at the end for now; more may be appended */
     char path[64];
-    while (g_live_shots_done < g_live_nshot && t >= g_live_shot[g_live_shots_done]) {
+    while (g_live_shots_done < g_live_nshot && t >= g_live_shot[g_live_shots_done % MAX_LIVE_SHOTS]) {
         snprintf(path, sizeof path, "build/live_%03d.ppm", g_live_shots_done++);
         psp_display_capture(path);
         fprintf(stderr, "persona: live shot %s at frame %u (%.1f s)\n", path, g_flips, t);
