@@ -1,6 +1,6 @@
 # Persona (PSP) recomp — research notes
 
-Date: 2026-12-02. Source: the user's own disc dump, `Shin Megami Tensei - Persona.iso`.
+Source: a dump of the retail disc, `Shin Megami Tensei - Persona.iso`.
 
 ## The disc
 
@@ -99,8 +99,8 @@ discovery falls back to heuristics (psprecomp reports 70–88% of `.text` reache
 ## First psprecomp run (v0.6.0, 2026-12-02)
 
 Built with VS 2022 Build Tools (x64, Release); all 27 of its tests pass. MSVC warns C4819 on
-psprecomp's UTF-8 sources on a system whose code page is 932 (Japanese): the project's CMake should
-pass `/utf-8` to avoid misread comments.
+psprecomp's UTF-8 sources when the system code page is not UTF-8 (e.g. 932, Japanese): the
+project's CMake should pass `/utf-8` to avoid misread comments.
 
 - `cover`: 390,018 words in `.text`, **100% decoded**, 0 VFPU, 0 unknown. The opcode histogram is
   normal compiled MIPS (addiu 18%, addu 10%, lw 10%, sw 7%), which also confirms the decryption.
@@ -402,9 +402,9 @@ pass `/utf-8` to avoid misread comments.
       and a press that does not fit is logged as ignored too.
     - Checked with a headless run that asked for 200 shots, then 200 more once those were
       taken: 400 captures (`live_000` to `live_399`), none ignored.
-29. **Reading game state from memory** (2026-12-04). A live play-test spent about 21 s on each
-    round trip of reading a screenshot and choosing the next press, and random battles took many
-    of those. Reading state from memory instead, and turning random battles off, cuts both. The
+29. **Reading game state from memory** (2026-12-04). Steering a live run from screenshots took
+    about 21 s per round trip (read a screenshot, choose the next press), and random battles took
+    many of those. Reading state from memory instead, and turning random battles off, cuts both. The
     addresses below are absolute guest addresses with Persona's module at 0x08804000.
     - New live entries (`src/main.c`): `peek ADDR [LEN]` logs up to 256 bytes; `poke ADDR VALUE
       [SIZE]` writes 1, 2 or 4 bytes once; `hold` writes them again every frame until `unhold`;
@@ -463,23 +463,21 @@ Open issues:
   from outside; that run's log was overwritten, so this is not confirmed. If it comes back, the
   stall report (item 27) in a `-DPERSONA_TRACE=ON` build shows where the code loops.
 
-## Lessons from the Bakemonogatari Portable project (a sibling PSP reimplementation)
+## Tool notes
 
-- Their decrypted EBOOT came out **relocatable** (PRX, module base 0x08804000, runtime address =
-  base + static address). If Persona's is the same, the relocations make function discovery much easier.
-- Ghidra 12.2 + the ghidra-allegrex plugin, run headless, decompiled all 6,216 of their functions.
-  Useful alongside the recomp for naming and understanding code. VFPU code decompiles poorly.
-  Inside the MSIX Claude app, run Ghidra headless with APPDATA/LOCALAPPDATA pointed at a local folder.
-- A portable PPSSPP with the WebSocket debugger (port 51171) works as a live reference: D3D11 +
-  software renderer, so screenshots are a VRAM read. Add breakpoints before game.reset, use only one
-  debugger connection, and don't kill PPSSPP during graphics startup. See their `docs/testing.md`.
+- Ghidra 12.2 with the ghidra-allegrex plugin, run headless, decompiles Allegrex code. Useful
+  alongside the recomp for naming and understanding code. VFPU code decompiles poorly.
+- A portable PPSSPP with its WebSocket debugger works as a live reference (setup in README:
+  Comparing with PPSSPP). With D3D11 and the software renderer, a screenshot is a VRAM read. Add
+  breakpoints before `game.reset`, use only one debugger connection, and don't kill PPSSPP
+  during graphics startup.
 
-## Host tools on this machine
+## Host tools
 
-- Python 3.14, CMake, Git, 7-Zip (NanaZip), clang (`C:\Program Files\LLVM\bin`).
-- No Visual Studio/MSVC, so clang has no Windows SDK or linker libs. Needed for a Windows build:
-  install VS 2022 Build Tools (C++ workload) or use an LLVM-MinGW toolchain.
-- No PPSSPP install found. PPSSPP is the reference emulator, useful for checking behaviour.
+- Python 3, CMake, Git, 7-Zip.
+- clang alone has no Windows SDK or linker libs. A Windows build needs VS 2022 Build Tools
+  (C++ workload) or an LLVM-MinGW toolchain.
+- PPSSPP is the reference emulator, useful for checking behaviour.
 
 ## Decrypting EBOOT.BIN (the first blocker)
 

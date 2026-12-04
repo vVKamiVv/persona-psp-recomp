@@ -4,7 +4,7 @@ project(persona_recomp C CXX)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
-# This PC's code page is 932 (Japanese); without /utf-8 MSVC misreads UTF-8 sources.
+# On a non-UTF-8 code page (e.g. 932, Japanese), MSVC misreads UTF-8 sources without /utf-8.
 if(MSVC)
     add_compile_options(/utf-8)
 endif()
