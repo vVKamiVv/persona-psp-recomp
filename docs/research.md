@@ -205,8 +205,8 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - The FFmpeg used is PPSSPP's prebuilt LGPL one (3.0, avcodec 57.24), hence
       `avcodec_decode_video2`. Without it, the skip mode is kept.
 17. **System dialogs** (`src/overlay_persona.c`): on a PSP the firmware draws the save list
-    and message boxes over a game that stops rendering. The port's is a panel rendered with GDI
-    (Segoe UI) into a host bitmap and painted into each frame the game flips to
+    and message boxes over a game that stops rendering. The port's is a panel rendered with a
+    built-in 5×7 pixel font (item 30) and painted into each frame the game flips to
     (`sceDisplaySetFrameBuf`) and into the current one at every dialog update. Input is read
     through `sceCtrlReadBufferPositive`, edge-triggered from when the dialog opened.
     - **Message dialog**: Yes/No/OK/Back with PPSSPP's semantics (buttonPressed Yes 1, No 2,
@@ -456,6 +456,24 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       halfword at +0x46, plus its halfword at +0x48 (17 on that floor).
     - `tools/live.py map` prints the floor: walls, explored and unexplored floor, switches, stairs,
       doors and the party with its facing. On that floor it matched every cell walked by hand.
+30. **A freeze while drawing the save list** (2026-12-04). Two headless runs of the same
+    boot-and-load script stopped presenting frames, at frames 2091 and 2495, with `user_main`
+    holding the CPU. Their logs match a good run's line for line up to the freeze, so the game
+    itself was not the difference: the thread order and clock are fixed (item 24), disc reads
+    are synchronous and FFmpeg decodes on one thread. Frame 2091 is the last before the save
+    list's panel first appears, and frame 2495 the one after a down press, which redraws it:
+    both freezes came while the panel's text was being drawn with Windows GDI (Segoe UI,
+    `DrawTextW`) on the game's thread. After the stall report ended the process, it stayed alive
+    for minutes, as a process does with a thread stuck in a system call. Both runs came while the
+    host was busy with other disk work; 45 later runs, quiet or sampled, never froze, so no host
+    stack was captured, and the blocking call inside GDI (likely the font cache) is inferred.
+    - Fix: the panel no longer uses GDI. `src/overlay_persona.c` carries a 5×7 pixel font for
+      ASCII, written out as `#` and `.` in the source, drawn cropped to each glyph's width;
+      anything else draws as `?`. Messages wrap at spaces, rows end in "..." when too wide. The
+      panel now has text on every platform. `tests/test_savedata.c` checks that a long message
+      wraps inside the panel.
+    - `tools/live.py start` now refuses to start while another run still holds `build/live.log`,
+      before it touches that run's saves.
 
 Open issues:
 - Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the
@@ -472,10 +490,6 @@ Open issues:
   again in four more tries. It may have been the lost-shot limit (item 28), which looks the same
   from outside; that run's log was overwritten, so this is not confirmed. If it comes back, the
   stall report (item 27) in a `-DPERSONA_TRACE=ON` build shows where the code loops.
-- A headless freeze while loading (2026-12-04): with nine save slots, two of three runs of the
-  same boot-and-load script stopped presenting frames on the title or load screens, at
-  different frames (2091 and 2495), with `user_main` on the CPU. The third loaded normally.
-  Not yet traced.
 
 ## Tool notes
 

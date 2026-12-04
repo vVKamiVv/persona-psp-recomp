@@ -3,12 +3,11 @@
  * On a PSP the firmware draws utility dialogs (messages, the save list) over
  * whatever the game keeps rendering. Here a dialog describes its panel -- a
  * message, a list with one row highlighted, a hint line -- and the panel is
- * rendered once with Windows GDI into a host bitmap, then painted into every
- * frame the game flips to (sceDisplaySetFrameBuf) and into the current one at
- * each dialog update, so it shows whether or not the game redraws.
- * Input is read the way the game reads it, from sceCtrlReadBufferPositive.
- * shortcut: no text off Windows (the panel is an empty box there); draw with a
- * bundled font if this ever builds elsewhere. */
+ * rendered once with a built-in pixel font, then painted into every frame the
+ * game flips to (sceDisplaySetFrameBuf) and into the current one at each dialog
+ * update, so it shows whether or not the game redraws. No system font is used:
+ * two headless runs froze while Windows GDI drew this panel's text (research.md).
+ * Input is read the way the game reads it, from sceCtrlReadBufferPositive. */
 #include <psprecomp/cpu.h>
 #include <psprecomp/hle.h>
 #include <psprecomp/mem.h>
@@ -27,106 +26,254 @@ static int      g_x0, g_y0, g_x1, g_y1;      /* the panel, in screen pixels */
 static uint32_t g_px[SCR_W * SCR_H];                 /* the rendered panel, 0xAABBGGRR */
 static uint32_t g_fb, g_stride = 512, g_fmt = 3;
 
-/* ---- rendering ---- */
+/* ---- the font ---- */
 
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
+/* A 5x7 pixel font for ASCII 32-126, written out pixel by pixel: rows top to
+ * bottom, '#' set. Rows 8 and 9, where given, hang below the baseline. Each
+ * glyph is cropped to its set columns and drawn one pixel from the next. */
+static const char *const FONT[95] = {
+    /*   */ ".....",
+    /* ! */ "..#.. ..#.. ..#.. ..#.. ..#.. ..... ..#..",
+    /* " */ ".#.#. .#.#.",
+    /* # */ ".#.#. .#.#. ##### .#.#. ##### .#.#. .#.#.",
+    /* $ */ "..#.. .#### #.#.. .###. ..#.# ####. ..#..",
+    /* % */ "##..# ##..# ...#. ..#.. .#... #..## #..##",
+    /* & */ ".##.. #..#. #.#.. .#... #.#.# #..#. .##.#",
+    /* ' */ "..#.. ..#..",
+    /* ( */ "...#. ..#.. .#... .#... .#... ..#.. ...#.",
+    /* ) */ ".#... ..#.. ...#. ...#. ...#. ..#.. .#...",
+    /* * */ "..... ..#.. #.#.# .###. #.#.# ..#.. .....",
+    /* + */ "..... ..#.. ..#.. ##### ..#.. ..#.. .....",
+    /* , */ "..... ..... ..... ..... ..... ..#.. ..#.. .#...",
+    /* - */ "..... ..... ..... ##### ..... ..... .....",
+    /* . */ "..... ..... ..... ..... ..... ..... ..#..",
+    /* / */ "....# ....# ...#. ..#.. .#... #.... #....",
+    /* 0 */ ".###. #...# #..## #.#.# ##..# #...# .###.",
+    /* 1 */ "..#.. .##.. ..#.. ..#.. ..#.. ..#.. .###.",
+    /* 2 */ ".###. #...# ....# ...#. ..#.. .#... #####",
+    /* 3 */ "##### ...#. ..#.. ...#. ....# #...# .###.",
+    /* 4 */ "...#. ..##. .#.#. #..#. ##### ...#. ...#.",
+    /* 5 */ "##### #.... ####. ....# ....# #...# .###.",
+    /* 6 */ "..##. .#... #.... ####. #...# #...# .###.",
+    /* 7 */ "##### ....# ...#. ..#.. .#... .#... .#...",
+    /* 8 */ ".###. #...# #...# .###. #...# #...# .###.",
+    /* 9 */ ".###. #...# #...# .#### ....# ...#. .##..",
+    /* : */ "..... ..... ..#.. ..... ..... ..#.. .....",
+    /* ; */ "..... ..... ..#.. ..... ..... ..#.. ..#.. .#...",
+    /* < */ "...#. ..#.. .#... #.... .#... ..#.. ...#.",
+    /* = */ "..... ..... ##### ..... ##### ..... .....",
+    /* > */ ".#... ..#.. ...#. ....# ...#. ..#.. .#...",
+    /* ? */ ".###. #...# ....# ...#. ..#.. ..... ..#..",
+    /* @ */ ".###. #...# ....# .##.# #.#.# #.#.# .###.",
+    /* A */ ".###. #...# #...# ##### #...# #...# #...#",
+    /* B */ "####. #...# #...# ####. #...# #...# ####.",
+    /* C */ ".###. #...# #.... #.... #.... #...# .###.",
+    /* D */ "###.. #..#. #...# #...# #...# #..#. ###..",
+    /* E */ "##### #.... #.... ####. #.... #.... #####",
+    /* F */ "##### #.... #.... ####. #.... #.... #....",
+    /* G */ ".###. #...# #.... #.### #...# #...# .####",
+    /* H */ "#...# #...# #...# ##### #...# #...# #...#",
+    /* I */ ".###. ..#.. ..#.. ..#.. ..#.. ..#.. .###.",
+    /* J */ "..### ...#. ...#. ...#. ...#. #..#. .##..",
+    /* K */ "#...# #..#. #.#.. ##... #.#.. #..#. #...#",
+    /* L */ "#.... #.... #.... #.... #.... #.... #####",
+    /* M */ "#...# ##.## #.#.# #.#.# #...# #...# #...#",
+    /* N */ "#...# #...# ##..# #.#.# #..## #...# #...#",
+    /* O */ ".###. #...# #...# #...# #...# #...# .###.",
+    /* P */ "####. #...# #...# ####. #.... #.... #....",
+    /* Q */ ".###. #...# #...# #...# #.#.# #..#. .##.#",
+    /* R */ "####. #...# #...# ####. #.#.. #..#. #...#",
+    /* S */ ".#### #.... #.... .###. ....# ....# ####.",
+    /* T */ "##### ..#.. ..#.. ..#.. ..#.. ..#.. ..#..",
+    /* U */ "#...# #...# #...# #...# #...# #...# .###.",
+    /* V */ "#...# #...# #...# #...# #...# .#.#. ..#..",
+    /* W */ "#...# #...# #...# #.#.# #.#.# #.#.# .#.#.",
+    /* X */ "#...# #...# .#.#. ..#.. .#.#. #...# #...#",
+    /* Y */ "#...# #...# .#.#. ..#.. ..#.. ..#.. ..#..",
+    /* Z */ "##### ....# ...#. ..#.. .#... #.... #####",
+    /* [ */ ".###. .#... .#... .#... .#... .#... .###.",
+    /* \ */ "#.... #.... .#... ..#.. ...#. ....# ....#",
+    /* ] */ ".###. ...#. ...#. ...#. ...#. ...#. .###.",
+    /* ^ */ "..#.. .#.#. #...#",
+    /* _ */ "..... ..... ..... ..... ..... ..... #####",
+    /* ` */ ".#... ..#..",
+    /* a */ "..... ..... .###. ....# .#### #...# .####",
+    /* b */ "#.... #.... #.##. ##..# #...# #...# ####.",
+    /* c */ "..... ..... .###. #.... #.... #...# .###.",
+    /* d */ "....# ....# .##.# #..## #...# #...# .####",
+    /* e */ "..... ..... .###. #...# ##### #.... .###.",
+    /* f */ "..##. .#..# .#... ###.. .#... .#... .#...",
+    /* g */ "..... ..... .#### #...# #...# #...# .#### ....# .###.",
+    /* h */ "#.... #.... #.##. ##..# #...# #...# #...#",
+    /* i */ "..#.. ..... .##.. ..#.. ..#.. ..#.. .###.",
+    /* j */ "...#. ..... ..##. ...#. ...#. ...#. ...#. #..#. .##..",
+    /* k */ "#.... #.... #..#. #.#.. ##... #.#.. #..#.",
+    /* l */ ".##.. ..#.. ..#.. ..#.. ..#.. ..#.. .###.",
+    /* m */ "..... ..... ##.#. #.#.# #.#.# #.#.# #.#.#",
+    /* n */ "..... ..... #.##. ##..# #...# #...# #...#",
+    /* o */ "..... ..... .###. #...# #...# #...# .###.",
+    /* p */ "..... ..... ####. #...# #...# #...# ####. #.... #....",
+    /* q */ "..... ..... .#### #...# #...# #...# .#### ....# ....#",
+    /* r */ "..... ..... #.##. ##..# #.... #.... #....",
+    /* s */ "..... ..... .###. #.... .###. ....# ####.",
+    /* t */ ".#... .#... ###.. .#... .#... .#..# ..##.",
+    /* u */ "..... ..... #...# #...# #...# #..## .##.#",
+    /* v */ "..... ..... #...# #...# #...# .#.#. ..#..",
+    /* w */ "..... ..... #...# #...# #.#.# #.#.# .#.#.",
+    /* x */ "..... ..... #...# .#.#. ..#.. .#.#. #...#",
+    /* y */ "..... ..... #...# #...# #...# #...# .#### ....# .###.",
+    /* z */ "..... ..... ##### ...#. ..#.. .#... #####",
+    /* { */ "...## ..#.. ..#.. .#... ..#.. ..#.. ...##",
+    /* | */ "..#.. ..#.. ..#.. ..#.. ..#.. ..#.. ..#..",
+    /* } */ "##... ..#.. ..#.. ...#. ..#.. ..#.. ##...",
+    /* ~ */ "..... ..... .#... #.#.# ...#.",
+};
+#define GLYPH_H 9
+static uint8_t g_glyph[95][GLYPH_H];          /* rows, bit 4 = the leftmost column */
+static uint8_t g_left[95], g_width[95];
 
-static HDC      g_dc;
-static uint32_t *g_dib;                      /* BGRA, top-down */
-static HFONT    g_font, g_small;
-
-static void gdi_init(void) {
-    if (g_dc) return;
-    BITMAPINFO bi;
-    ZeroMemory(&bi, sizeof bi);
-    bi.bmiHeader.biSize = sizeof bi.bmiHeader;
-    bi.bmiHeader.biWidth = SCR_W;
-    bi.bmiHeader.biHeight = -SCR_H;
-    bi.bmiHeader.biPlanes = 1;
-    bi.bmiHeader.biBitCount = 32;
-    bi.bmiHeader.biCompression = BI_RGB;
-    g_dc = CreateCompatibleDC(NULL);
-    HBITMAP bmp = CreateDIBSection(g_dc, &bi, DIB_RGB_COLORS, (void **)&g_dib, NULL, 0);
-    SelectObject(g_dc, bmp);
-    g_font  = CreateFontW(-15, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, L"Segoe UI");
-    g_small = CreateFontW(-13, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, L"Segoe UI");
-    SetBkMode(g_dc, TRANSPARENT);
+static void font_init(void) {
+    static int done;
+    if (done) return;
+    done = 1;
+    for (int c = 0; c < 95; c++) {
+        const char *s = FONT[c];
+        uint8_t used = 0;
+        for (int r = 0; r < GLYPH_H && *s; r++, s += *s == ' ') {
+            for (int x = 0; x < 5; x++, s++) {
+                if (*s != '.' && *s != '#') {
+                    fprintf(stderr, "overlay: glyph '%c' is malformed\n", c + 32);
+                    abort();
+                }
+                if (*s == '#') g_glyph[c][r] |= (uint8_t)(0x10 >> x);
+            }
+            used |= g_glyph[c][r];
+        }
+        int l = 0, w = 2;                         /* a space: 2 pixels and the gap */
+        if (used) {
+            while (!(used & (0x10 >> l))) l++;
+            int rgt = 4;
+            while (!(used & (0x10 >> rgt))) rgt--;
+            w = rgt - l + 1;
+        }
+        g_left[c] = (uint8_t)l;
+        g_width[c] = (uint8_t)w;
+    }
 }
 
-static int text(const char *utf8, RECT *r, UINT flags, HFONT font, COLORREF color) {
-    wchar_t w[1024];
-    int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8, -1, w, 1024);
-    if (n <= 0) n = MultiByteToWideChar(CP_ACP, 0, utf8, -1, w, 1024);
-    if (n <= 0) return 0;
-    SelectObject(g_dc, font);
-    SetTextColor(g_dc, color);
-    return DrawTextW(g_dc, w, -1, r, flags);
+/* The glyph of the character at *s (UTF-8), stepping past it; '?' outside ASCII. */
+static int glyph_at(const char **s) {
+    unsigned char ch = (unsigned char)*(*s)++;
+    if (ch >= 0x80)
+        while ((**s & 0xC0) == 0x80) (*s)++;
+    return ch < 32 || ch > 126 ? '?' - 32 : ch - 32;
 }
 
-static void fill(int x0, int y0, int x1, int y1, COLORREF c) {
-    HBRUSH b = CreateSolidBrush(c);
-    RECT r = { x0, y0, x1, y1 };
-    FillRect(g_dc, &r, b);
-    DeleteObject(b);
+static int advance(int g) { return g_width[g] + 1; }
+
+static int text_width(const char *s, const char *end) {
+    int w = 0;
+    while (s < end) w += advance(glyph_at(&s));
+    return w;
 }
 
-#define PANEL_W  420
-#define PAD      12
-#define ROW_H    20
-#define MAX_ROWS 8
+/* ---- rendering into g_px ---- */
+
+#define RGBA(r, g, b) (0xFF000000u | (uint32_t)(b) << 16 | (uint32_t)(g) << 8 | (uint32_t)(r))
+
+static void fill(int x0, int y0, int x1, int y1, uint32_t c) {
+    for (int y = y0 < 0 ? 0 : y0; y < y1 && y < SCR_H; y++)
+        for (int x = x0 < 0 ? 0 : x0; x < x1 && x < SCR_W; x++) g_px[y * SCR_W + x] = c;
+}
+
+static int glyph(int x, int y, int g, uint32_t c) {
+    for (int r = 0; r < GLYPH_H; r++)
+        for (int col = 0; col < g_width[g]; col++)
+            if (g_glyph[g][r] & (0x10 >> (g_left[g] + col))) fill(x + col, y + r, x + col + 1, y + r + 1, c);
+    return x + advance(g);
+}
+
+/* s..end from (x, y), in at most maxw pixels: what does not fit becomes "...". */
+static void draw(int x, int y, const char *s, const char *end, int maxw, uint32_t c) {
+    const int dot = '.' - 32, x1 = x + maxw;
+    const int fits = text_width(s, end) <= maxw;
+    while (s < end) {
+        int g = glyph_at(&s);
+        if (!fits && x + advance(g) > x1 - 3 * advance(dot)) break;
+        x = glyph(x, y, g, c);
+    }
+    if (!fits)
+        for (int i = 0; i < 3; i++) x = glyph(x, y, dot, c);
+}
+
+/* Breaks s into lines of at most maxw pixels, at spaces and newlines (inside a
+ * word only when the word alone is too wide). Line i is st[i]..en[i]. */
+static int wrap(const char *s, int maxw, const char **st, const char **en, int max) {
+    int n = 0;
+    while (*s && n < max) {
+        const char *e = s, *cut = NULL;
+        int w = 0;
+        while (*e && *e != '\n') {
+            const char *next = e;
+            int a = advance(glyph_at(&next));
+            if (*e == ' ') cut = e;
+            if (w + a > maxw && e > s) {
+                if (cut) e = cut;
+                break;
+            }
+            w += a;
+            e = next;
+        }
+        st[n] = s;
+        en[n++] = e;
+        s = e + (*e == '\n');
+        while (*e == ' ' && *s == ' ') s++;       /* a line broken at spaces goes on at the next word */
+    }
+    return n;
+}
+
+#define PANEL_W   420
+#define PAD       10
+#define LINE_H    11
+#define ROW_H     13
+#define MAX_ROWS  12
+#define MAX_LINES 12
 
 static void render(const persona_panel *p) {
-    gdi_init();
+    font_init();
     const int inner = PANEL_W - 2 * PAD;
-    /* Measure: the message wraps to the panel width. */
-    RECT m = { 0, 0, inner, 0 };
-    int msg_h = p->message && *p->message ? text(p->message, &m, DT_WORDBREAK | DT_CALCRECT, g_font, 0) : 0;
+    const char *ls[MAX_LINES], *le[MAX_LINES];
+    int lines = p->message ? wrap(p->message, inner, ls, le, MAX_LINES) : 0;
+    int msg_h = lines * LINE_H;
     int rows = p->count < MAX_ROWS ? p->count : MAX_ROWS;
-    int h = PAD + msg_h + (msg_h && rows ? PAD : 0) + rows * ROW_H + PAD + (p->hint ? 18 : 0);
+    int h = PAD + msg_h + (msg_h && rows ? PAD : 0) + rows * ROW_H + PAD + (p->hint ? LINE_H + 2 : 0);
     if (h > SCR_H - 8) h = SCR_H - 8;
     g_x0 = (SCR_W - PANEL_W) / 2; g_x1 = g_x0 + PANEL_W;
     g_y0 = (SCR_H - h) / 2;       g_y1 = g_y0 + h;
 
-    fill(g_x0, g_y0, g_x1, g_y1, RGB(200, 200, 210));                 /* border */
-    fill(g_x0 + 1, g_y0 + 1, g_x1 - 1, g_y1 - 1, RGB(22, 24, 38));
+    fill(g_x0, g_y0, g_x1, g_y1, RGBA(200, 200, 210));                 /* border */
+    fill(g_x0 + 1, g_y0 + 1, g_x1 - 1, g_y1 - 1, RGBA(22, 24, 38));
     int y = g_y0 + PAD;
-    if (msg_h) {
-        RECT r = { g_x0 + PAD, y, g_x1 - PAD, y + msg_h };
-        text(p->message, &r, DT_WORDBREAK, g_font, RGB(240, 240, 240));
-        y += msg_h + (rows ? PAD : 0);
-    }
+    for (int i = 0; i < lines; i++, y += LINE_H)
+        draw(g_x0 + PAD, y, ls[i], le[i], inner, RGBA(240, 240, 240));
+    if (lines && rows) y += PAD;
     /* A window of rows that keeps the selection in view. */
     int first = p->selected - rows / 2;
     if (first > p->count - rows) first = p->count - rows;
     if (first < 0) first = 0;
     for (int i = first; i < first + rows; i++, y += ROW_H) {
         int sel = i == p->selected;
-        if (sel) fill(g_x0 + PAD - 4, y, g_x1 - PAD + 4, y + ROW_H, RGB(52, 84, 168));
-        RECT r = { g_x0 + PAD, y, g_x1 - PAD, y + ROW_H };
-        text(p->rows[i], &r, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS, g_font,
-             sel ? RGB(255, 255, 255) : RGB(190, 192, 205));
+        if (sel) fill(g_x0 + PAD - 4, y, g_x1 - PAD + 4, y + ROW_H, RGBA(52, 84, 168));
+        const char *r = p->rows[i] ? p->rows[i] : "";
+        draw(g_x0 + PAD, y + (ROW_H - 7) / 2, r, r + strlen(r), inner,
+             sel ? RGBA(255, 255, 255) : RGBA(190, 192, 205));
     }
     if (p->hint) {
-        RECT r = { g_x0 + PAD, g_y1 - PAD - 16, g_x1 - PAD, g_y1 - PAD + 2 };
-        text(p->hint, &r, DT_SINGLELINE | DT_RIGHT | DT_VCENTER, g_small, RGB(160, 165, 185));
+        const char *e = p->hint + strlen(p->hint);
+        int w = text_width(p->hint, e);
+        draw(g_x1 - PAD - (w < inner ? w : inner), g_y1 - PAD - 7, p->hint, e, inner, RGBA(160, 165, 185));
     }
-    GdiFlush();
-    for (int yy = g_y0; yy < g_y1; yy++)
-        for (int x = g_x0; x < g_x1; x++) {
-            uint32_t c = g_dib[yy * SCR_W + x];                         /* BGRA to 0xAABBGGRR */
-            g_px[yy * SCR_W + x] = 0xFF000000u | ((c & 0xFF) << 16) | (c & 0xFF00) | ((c >> 16) & 0xFF);
-        }
 }
-#else
-static void render(const persona_panel *p) {
-    (void)p;
-    g_x0 = 60; g_x1 = 420; g_y0 = 96; g_y1 = 176;
-    for (int y = g_y0; y < g_y1; y++)
-        for (int x = g_x0; x < g_x1; x++) g_px[y * SCR_W + x] = 0xFF261816u;
-}
-#endif
 
 /* ---- painting into the game's framebuffer ---- */
 

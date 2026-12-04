@@ -11,6 +11,7 @@
 
 void persona_hle_register(void);
 void persona_savedata_register(const char *root);
+void persona_overlay_register(void);
 
 #define PARAM 0x09000000u
 #define LIST  0x09001000u
@@ -39,14 +40,14 @@ static void press_on(uint32_t update_nid, uint32_t buttons) {
 }
 static void press(uint32_t buttons) { press_on(0xD4B95FFB, buttons); }   /* sceUtilitySavedataUpdate */
 
-/* The message dialog Persona shows after an empty load list (V3, Yes/No,
- * starting on No), answered with `keys`; returns buttonPressed. */
-static uint32_t cancel_load(const uint32_t *keys, int n) {
+/* A V3 Yes/No message dialog starting on No, as Persona shows "Cancel load?"
+ * after an empty load list, answered with `keys`; returns buttonPressed. */
+static uint32_t message(const char *text, const uint32_t *keys, int n) {
     for (uint32_t i = 0; i < 708; i += 4) psp_write32(PARAM + i, 0);
     psp_write32(PARAM, 708);
     psp_write32(PARAM + 8, 1);                     /* buttonSwap: cross confirms */
     psp_write32(PARAM + 0x34, 1);                  /* text */
-    put_str(PARAM + 0x3C, "Cancel load?", 512);
+    put_str(PARAM + 0x3C, text, 512);
     psp_write32(PARAM + 0x23C, 0x111);             /* YESNO | DEFAULT_NO, as the game passes */
     psp_cpu.r[PSP_REG_A0] = PARAM;
     psp_hle_call(0x2AD8E239);                      /* sceUtilityMsgDialogInitStart */
@@ -57,6 +58,35 @@ static uint32_t cancel_load(const uint32_t *keys, int n) {
     psp_hle_call(0x67AF3428);                      /* ShutdownStart */
     psp_hle_call(0x9A1C91D7);                      /* FINISHED, then NONE */
     return quit ? psp_read32(PARAM + 0x240) : 0xFFFFFFFFu;
+}
+
+static uint32_t cancel_load(const uint32_t *keys, int n) { return message("Cancel load?", keys, n); }
+
+/* The panel painted into a framebuffer: the bands of rows holding message text
+ * (240,240,240), and whether any of it lies outside the panel's margins. */
+#define FB 0x09100000u
+static int message_lines(const char *text, int *outside) {
+    for (uint32_t i = 0; i < 512 * 272 * 4; i += 4) psp_write32(FB + i, 0);
+    psp_cpu.r[PSP_REG_A0] = FB;
+    psp_cpu.r[PSP_REG_A0 + 1] = 512;
+    psp_cpu.r[PSP_REG_A0 + 2] = 3;                 /* 8888 */
+    psp_cpu.r[PSP_REG_A0 + 3] = 0;
+    psp_hle_call(0x289D82FE);                      /* sceDisplaySetFrameBuf */
+    const uint32_t back[] = { CIRCLE };
+    message(text, back, 1);
+    int bands = 0, prev = 0;
+    *outside = 0;
+    for (int y = 0; y < 272; y++) {
+        int any = 0;
+        for (int x = 0; x < 480; x++)
+            if (psp_read32(FB + (uint32_t)(y * 512 + x) * 4) == 0xFFF0F0F0u) {
+                any = 1;
+                if (x < 40 || x >= 440) *outside = 1;   /* the panel is x 30..449, text 10 in */
+            }
+        bands += any && !prev;
+        prev = any;
+    }
+    return bands;
 }
 
 static uint32_t status(void) {
@@ -94,6 +124,7 @@ int main(void) {
     psp_hle_init();
     persona_hle_register();
     persona_savedata_register(ROOT);
+    persona_overlay_register();
     put_str(LIST, "0000", 20); put_str(LIST + 20, "0001", 20); put_str(LIST + 40, "", 20);
 
     CHECK(run(0, "SYSI", NULL) == 0x80110307u);    /* AUTOLOAD, nothing saved */
@@ -137,6 +168,13 @@ int main(void) {
     CHECK(cancel_load(no, 1) == 2);
     CHECK(cancel_load(yes, 2) == 1);
     CHECK(cancel_load(back, 1) == 3);              /* V3: Back answers 3 */
+
+    /* The panel's font: a short message is one line, a long one wraps inside the panel. */
+    int outside;
+    CHECK(message_lines("Cancel load?", &outside) == 1 && !outside);
+    CHECK(message_lines("The quick brown fox jumps over the lazy dog, and then the lazy dog jumps "
+                        "back over the quick brown fox, again and again until both are tired.", &outside) >= 2
+          && !outside);
 
     /* AUTODELETE, as the game drops its suspend save once loaded. */
     CHECK(run(9, "SYSI", NULL) == 0);
