@@ -4,6 +4,7 @@ usage: python -I tools/live.py start [--save DIR] [--exe EXE] [--seconds N] [--r
        python -I tools/live.py send ENTRY [ENTRY ...]     e.g. send "cross" "wait 1.5" "shot"
        python -I tools/live.py walk FACING MOVES          e.g. walk E NNWWS  (first-person dungeons)
        python -I tools/live.py state                      party HP/SP and money
+       python -I tools/live.py map                        the dungeon floor, the party and explored cells
        python -I tools/live.py heal                       fill the party's HP and SP (field only)
        python -I tools/live.py noencounters               no random battles (city map and dungeons)
        python -I tools/live.py encounters                 random battles again
@@ -130,6 +131,52 @@ def state():
           f"  steps to next battle roll {s[0x38]}")
 
 
+def mem(addr, n):
+    """n bytes of guest memory, in 256-byte peeks."""
+    peeks = send([f"peek {a:#x} {min(256, addr + n - a)}" for a in range(addr, addr + n, 256)], quiet=True)
+    return b"".join(bytes.fromhex(p.split(":", 1)[1]) for p in peeks)
+
+
+# The dungeon floor (read by the movement code at 0x08856724): GRID points to 24x24 u16 tile ids,
+# row by row; TILES points to 12-byte tile records, whose u16 at +10 holds flags (0x8000 = wall,
+# 0x4000 = switch, 0x800 = stairs, 0x400 = door). Explored cells (0x0884C3DC marks them) are bits
+# in VISITED, 72 bytes per floor, 3 per row, high bit first; the floor's index is the byte at
+# FLOOR_BASE + struct u16 +0x46, plus struct u16 +0x48.
+GRID, TILES, VISITED, FLOOR_BASE = 0x08CD46CC, 0x08CD560C, 0x08CC689C, 0x08A92AD4
+
+
+def dungeon_map():
+    ptr = mem(DUNGEON, 4)
+    if not u32(ptr, 0):
+        sys.exit("no dungeon loaded (city map, a town or a menu)")
+    s = mem(u32(ptr, 0), 0x4A)
+    grid, tiles = u32(mem(GRID, 4), 0), u32(mem(TILES, 4), 0)
+    raw = mem(grid, 24 * 24 * 2)
+    ids = [raw[i] | raw[i + 1] << 8 for i in range(0, len(raw), 2)]
+    rec = mem(tiles, (max(ids) + 1) * 12)
+    floor = mem(FLOOR_BASE + (s[0x46] | s[0x47] << 8), 1)[0] + (s[0x48] | s[0x49] << 8)
+    seen = mem(VISITED + floor * 72, 72)
+    px, py, face = s[0x2A], s[0x2C], s[0x30] & 3
+    rows = [r for r in range(24) if any(ids[r * 24:(r + 1) * 24])]
+    cols = [c for c in range(24) if any(ids[r * 24 + c] for r in range(24))]
+    print("    " + "".join(str(c % 10) for c in range(max(cols) + 1)))
+    for y in range(max(rows) + 1):
+        line = ""
+        for x in range(max(cols) + 1):
+            v = ids[y * 24 + x]
+            f = rec[v * 12 + 10] | rec[v * 12 + 11] << 8
+            if (x, y) == (px, py): ch = "^>v<"[face]
+            elif not v: ch = " "
+            elif f & 0x8000: ch = "#"
+            elif f & 0x4000: ch = "s"
+            elif f & 0x800: ch = "S"
+            elif f & 0x400: ch = "+"
+            else: ch = "." if seen[y * 3 + x // 8] & 0x80 >> (x & 7) else ","
+            line += ch
+        print(f"{y:3} {line}")
+    print(f"floor {floor}, party at x {px} y {py}; # wall, . explored, , not yet, s switch, S stairs, + door")
+
+
 def heal():
     """Set every party member's HP and SP to their maximum (a test shortcut, not a game feature)."""
     members, _ = party()
@@ -163,6 +210,7 @@ if __name__ == "__main__":
     elif cmd == "send": send(rest)
     elif cmd == "walk": walk(*rest)
     elif cmd == "state": state()
+    elif cmd == "map": dungeon_map()
     elif cmd == "heal": heal()
     elif cmd == "noencounters": send(NO_ENCOUNTERS)
     elif cmd == "encounters": send([f"unhold {STEP_LEN:#x}", f"unhold *{DUNGEON:#x}+0x38"])
