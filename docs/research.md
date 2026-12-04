@@ -360,6 +360,25 @@ pass `/utf-8` to avoid misread comments.
       0xFFFFFFFF at +0xF8 and +0xFC. `$k0` points at it, and `$sp` starts below it.
     - The message and the bad write are gone. The hospital-to-battle run is otherwise
       unchanged: all 214 screenshots up to the level-up screen match the earlier build.
+26. **Near-plane clipping** (2026-12-03). First-person corridor views in Mikage Hospital had
+    black blocks at the bottom left of the screen.
+    - Cause: the walls and floor beside the camera are triangle strips with some vertices behind
+      the eye. psprecomp had no near-plane clipping and dropped every triangle with such a
+      vertex, so the parts in front of the eye were lost too. The GE trace
+      (`PERSONA_TRACE_FRAMES`) hid this: it printed stale screen coordinates for vertices behind
+      the eye. It now prints "behind the eye" for them.
+    - Fix (`draw_clipped` in psprecomp's `src/hle/ge.c`): a triangle, strip or fan with a vertex
+      behind the eye is cut at the near plane, z >= -w in clip space (the rule PPSSPP's software
+      renderer uses), and the part in front is drawn as one or two triangles. Colours and
+      texture coordinates are interpolated in clip space. Primitives with no vertex behind the
+      eye draw exactly as before.
+    - Test: psprecomp's `test_near_clip` (`tests/test_raster.c`) draws a floor triangle that
+      runs from in front of the eye to behind it, and checks that the part in front draws out to
+      the cut edges and no further.
+    - A replay of a live session to a 2F corridor frame that showed the blocks (frame 58449)
+      now draws the wall and floor there. Of the whole frame, only 1,720 pixels changed, all
+      inside the old black area (x 0–91, y 224–271). The replay's presses landed on the same
+      frames as before.
 
 Open issues:
 - Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the

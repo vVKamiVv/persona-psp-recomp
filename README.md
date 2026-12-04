@@ -91,6 +91,14 @@ gets depends on the host's speed:
 - `PERSONA_INPUT="35:start,44:cross,50:left/2"` presses buttons at those seconds for 0.15 s
   (`/2` holds for 2 seconds, e.g. to walk), saving the screen before each press as
   `build/shot_NN.ppm`. In first person, tap turns with `/0.1`: a 0.15 s press can turn twice.
+  Buttons joined with `+` are held together, e.g. `up+left/0.2` for a diagonal.
+- `PERSONA_LIVE=build/live.txt` steers a running game from a file, which must exist at start and
+  is read again every frame, so lines can be appended while it runs. Each line ends in a newline
+  and is a press (`cross`, `left/2`, `up+left/0.2`), `wait 1.5`, `shot` (saves
+  `build/live_NNN.ppm`) or `quit`. Entries run one after another, after the last
+  `PERSONA_INPUT` press. Each press is logged as
+  `persona: live <seconds>:<buttons>/<hold>`, in `PERSONA_INPUT` syntax, so a session replays
+  exactly.
 - `PERSONA_FRAMES=3560-3700` saves each of those frames as `fNNNNNN.ppm` in `PERSONA_FRAMES_DIR`
   (default `build/frames`, which must exist). `PERSONA_SHOT_EVERY=2` saves one every 2 seconds
   as `build/auto_NNN.ppm`.
