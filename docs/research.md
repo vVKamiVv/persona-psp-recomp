@@ -735,8 +735,36 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       about 0.01, a worst frame of 0.081, and under 0.05% of pixels off by more than 8. Before the
       rules above, the means were 0.5 to 0.9 and the worst frame 4.6. The title screen on Vulkan
       (the Linux build, in WSL): 0.001.
-    - Not built yet: drawing above 480x272. Performance is not yet measured, and the GPU path has
+    - Drawing above 480x272 came in item 40. Performance is not yet measured, and the GPU path has
       been run headless only, not yet in the window.
+40. **The GPU renderer beyond the PSP's picture** (2026-12-05). With `PERSONA_RENDERER=baiser`,
+    `run()` in `src/main.c` reads three variables and passes them to BaiserPortableRenderer's
+    `bpr_backend_options(scale, msaa, full_colour)` before `bpr_backend.init`. Without the GPU
+    renderer they do nothing.
+    - `PERSONA_SCALE`: the GPU draws at 1 to 8 times 480x272 (default 1). `0` picks the smallest
+      whole multiple that covers the primary display's height: 8x on a 2160-pixel-high display.
+    - `PERSONA_MSAA`: 2, 4 or 8 samples of multisample anti-aliasing, reduced to what the GPU
+      supports for both the colour and the depth format. Default off.
+    - `PERSONA_FULL_COLOUR=1`: dithering is left out, and so is the rounding to 16-bit
+      framebuffers (Persona's framebuffers are 8888, so it does not need it), so gradients are
+      smooth.
+    - The startup log says what was chosen: `bpr: GPU backend on <driver>, <N>x, MSAA <N>x`, with
+      `, full colour` when set.
+    - The software rasterizer still draws into VRAM at 1x, for the game's own reads. VRAM the CPU
+      wrote (the dialog overlay) is drawn into the scaled picture nearest-neighbour,
+      so it keeps the PSP's detail. Lines (the minimap) are one PSP pixel thick at every scale, and
+      the dither matrix steps by PSP pixels. Textures are the PSP's own (no replacement yet);
+      bilinear-filtered textures look smoother when scaled, as in an emulator.
+    - `BPR_CHECK` still works when scaled: each scale x scale block's mean is compared with the
+      software's pixel, so scaled runs differ on edges. Hospital 2F: a mean absolute difference of
+      about 0.7 at 2x and at 4x, 0.77 at 4x with 4x MSAA, against 0.010 at 1x (unchanged by this
+      item). With `BPR_CHECK_DIR` a scaled run also saves the full-size GPU picture as
+      `fNNNNNN_gpu_Nx.ppm`, beside the 480x272 pair.
+    - The SDL3 window presents the scaled picture; its sharp-bilinear filter (item 38) now takes
+      the whole multiple from the scaled picture.
+    - Checked headless only: Direct3D 12 at 2x, 4x, 4x with 4x MSAA, 8x (through scale 0), and
+      full colour at 2x; Vulkan (the Linux build, in WSL) at 3x with 4x MSAA. Not yet tested in
+      the window. Performance is not yet measured.
 
 Open issues:
 - Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the
@@ -755,7 +783,9 @@ Open issues:
   stall report (item 27) in a `-DPERSONA_TRACE=ON` build shows where the code loops.
 - Renderer differences from PPSSPP (item 31): one filter choice per primitive and no mip levels
   (dithering added in item 36).
-- GPU renderer (item 39): only draws at 480x272, and its performance is not yet measured.
+- GPU renderer (items 39, 40): run headless only, not yet in the window; its performance is not
+  yet measured. Textures are the PSP's own (no replacement), and VRAM the CPU wrote stays at
+  480x272 detail when scaled.
 
 ## Tool notes
 

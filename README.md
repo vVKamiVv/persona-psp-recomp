@@ -78,12 +78,23 @@ the SDL3 window or audio does not open, the Win32 window and waveOut are used. W
 `PERSONA_BAISER_DIR` nothing changes, and a window needs Windows. Give this build its own folder,
 e.g. `build/game-sdl`.
 
-In that build, `PERSONA_RENDERER=baiser` draws the game on the GPU (Direct3D 12 or Vulkan, at
+In that build, `PERSONA_RENDERER=baiser` draws the game on the GPU (Direct3D 12 or Vulkan, by default at
 480×272); so far it has been run headless only, not yet in the window. The software renderer still draws into VRAM beside it, for the
 game's own reads. Without the variable, or when no GPU is found (`persona: no GPU backend, drawing
 in software`), the software renderer draws as before. `BPR_CHECK=1` compares the two pictures every
 frame and logs the difference; `BPR_CHECK_DIR=<dir>` saves frames that differ as PPM pairs
 (docs/research.md, item 39). The headless report then ends with a `bpr:` line.
+
+With the GPU renderer, three more variables draw beyond the PSP's picture (docs/research.md, item 40; headless
+only so far, not yet tried in the window, performance not yet measured):
+- `PERSONA_SCALE=<1-8>` draws at that many times 480×272 (default 1). `0` picks the smallest
+  whole multiple that covers the display's height (8 on a 2160-pixel-high display).
+- `PERSONA_MSAA=<2|4|8>` turns on multisample anti-aliasing, reduced to what the GPU supports.
+  Default off.
+- `PERSONA_FULL_COLOUR=1` leaves out the PSP's dithering, so gradients are smooth.
+
+Textures stay the PSP's own, and the save/load dialog panel, which the port draws into VRAM itself, stays at
+the PSP's detail.
 
 Linux (tested on Ubuntu 24.04 with gcc 13 and Ninja, headless runs only; the window and sound
 are not yet tested there): build `allegrexrecomp` and the game as above with `-G Ninja` and without

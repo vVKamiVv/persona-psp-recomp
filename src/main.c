@@ -446,6 +446,11 @@ static int run(int argc, char **argv) {
     /* PERSONA_RENDERER=baiser draws with the GPU; the software rasterizer still
      * draws into VRAM beside it, for the game's CPU and for BPR_CHECK. */
     if (getenv("PERSONA_RENDERER") && strcmp(getenv("PERSONA_RENDERER"), "baiser") == 0) {
+        /* PERSONA_SCALE (1-8, 0 = the display's), PERSONA_MSAA (2, 4, 8), PERSONA_FULL_COLOUR=1: beyond the PSP's picture. */
+        const char *sc = getenv("PERSONA_SCALE");
+        bpr_backend_options(sc && (atoi(sc) > 0 || strcmp(sc, "0") == 0) ? atoi(sc) : 1,   /* junk: 1, not 0 */
+                            getenv("PERSONA_MSAA") ? atoi(getenv("PERSONA_MSAA")) : 1,
+                            getenv("PERSONA_FULL_COLOUR") && atoi(getenv("PERSONA_FULL_COLOUR")) != 0);
         if (bpr_backend.init(480, 272) == 0) psp_render_use(&bpr_backend);
         else fprintf(stderr, "persona: no GPU backend, drawing in software\n");
     }
