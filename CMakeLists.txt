@@ -53,14 +53,14 @@ if(FFMPEG_DIR)
     endif()
 endif()
 
-# SDL3 window, gamepad, audio and GPU presenter from BaiserPortableRenderer: point
+# The SDL3 window, gamepad, audio and GPU backend from BaiserPortableRenderer: point
 # PERSONA_BAISER_DIR at its checkout. Without it, the Win32 window and waveOut are used.
 set(PERSONA_BAISER_DIR "" CACHE PATH "BaiserPortableRenderer checkout (optional)")
 if(PERSONA_BAISER_DIR)
     set(BPR_PSPRECOMP_DIR ${CMAKE_SOURCE_DIR}/external/psprecomp CACHE PATH "" FORCE)
     set(BPR_BUILD_TESTS OFF CACHE BOOL "" FORCE)
     add_subdirectory(${PERSONA_BAISER_DIR} baiser)
-    target_link_libraries(persona PRIVATE baiser_platform)
+    target_link_libraries(persona PRIVATE baiser)
     target_compile_definitions(persona PRIVATE PERSONA_BAISER)
 endif()
 

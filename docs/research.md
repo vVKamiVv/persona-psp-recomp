@@ -695,6 +695,48 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - macOS: Persona is not built or run there. BaiserPortableRenderer built and passed its
       tests once on a macOS CI runner (commit dd253e0), the only macOS compile check so far; its
       CI now runs on Windows and Ubuntu only.
+39. **A GPU renderer, optional** (2026-12-05). The SDL3 build (`PERSONA_BAISER_DIR`) now links
+    BaiserPortableRenderer's `baiser` library (before: `baiser_platform`), a backend for
+    psprecomp's GE interpreter (`psprecomp/render.h`). `PERSONA_RENDERER=baiser` turns it on in
+    `run()` in `src/main.c`: it draws through SDL's GPU API (Direct3D 12 or Vulkan) at the PSP's
+    480x272. Without the variable the software rasterizer draws, as before. When no GPU takes DXIL
+    or SPIR-V, the port logs `persona: no GPU backend, drawing in software` and does the same.
+    - Every primitive is drawn twice: by the GPU into a render target per VRAM framebuffer, and by
+      psprecomp's software rasterizer into VRAM. VRAM stays exact for anything the game's CPU
+      reads, and the two pictures can be compared. The SDL3 window shows the GPU's picture when
+      the GPU drew the displayed framebuffer.
+    - Host code that writes VRAM has to say so: `hle_AvcCsc` in `src/mpeg_persona.c` now calls
+      `psp_render_vram_access` for the movie frame it copies in, so the GPU re-reads VRAM before
+      drawing over it.
+    - `BPR_CHECK=1` reads the GPU's picture back every frame and compares it with VRAM: the mean
+      absolute difference per channel (0-255, as `mad` in item 36) and the share of pixels off by
+      more than 8 in any channel. A `bpr check:` line is logged every 120 frames and for any frame
+      above 4, with the running mean and the worst frame. `BPR_CHECK_DIR=<folder>` saves the first
+      20 frames above `BPR_CHECK_MIN` (default 1), from frame `BPR_CHECK_FROM` on, as
+      `fNNNNNN_gpu.ppm` and `fNNNNNN_sw.ppm` pairs.
+    - The headless report ends with a `bpr:` line: render targets, pipelines, primitives not drawn
+      (too many vertices), textures not drawn and blends approximated.
+    - Rules the GPU path had to follow to match the software rasterizer:
+      - The GE samples a pixel 7/16 into it (item 35), so triangles are shifted by 1/16 pixel.
+      - Sprites cover the pixel centres within their corners, the far edge included.
+      - Flat shading uses the last vertex's colour.
+      - The texture cache key includes the CLUT's contents. Without it the dungeon showed wrong
+        textures.
+      - Dither is added after the blend (item 36). When a dithered source term goes below 0, a
+        UNORM target clamps the shader's output at 0, so those draws take a second GPU pass.
+        Without it, dark HUD overlays came out up to 9 levels too bright.
+      - Lines and points are drawn as one-pixel quads, on exactly the pixels the software's line
+        stepping lands on.
+      - On 1:1 sprites, interpolated texture coordinates land a hair either side of a 1/16-texel
+        step. They are snapped to the step when within 1/1024. Without it a whole textbox border
+        row was 11 levels off.
+    - Results on Direct3D 12, compared every frame: four 3D scenes from `tools/scene_compare.py`
+      (school infirmary, shrine map, hospital 2F, wall hole) have a mean absolute difference of
+      about 0.01, a worst frame of 0.081, and under 0.05% of pixels off by more than 8. Before the
+      rules above, the means were 0.5 to 0.9 and the worst frame 4.6. The title screen on Vulkan
+      (the Linux build, in WSL): 0.001.
+    - Not built yet: drawing above 480x272. Performance is not yet measured, and the GPU path has
+      been run headless only, not yet in the window.
 
 Open issues:
 - Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the
@@ -713,6 +755,7 @@ Open issues:
   stall report (item 27) in a `-DPERSONA_TRACE=ON` build shows where the code loops.
 - Renderer differences from PPSSPP (item 31): one filter choice per primitive and no mip levels
   (dithering added in item 36).
+- GPU renderer (item 39): only draws at 480x272, and its performance is not yet measured.
 
 ## Tool notes
 

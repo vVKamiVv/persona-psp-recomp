@@ -23,7 +23,7 @@ locally from your own copy.
 | The rest of the game | Not yet tested |
 | Saves | Saving at the Agastya Tree, loading and Suspend/CONTINUE work; saves are plain files in `extracted/ms/PSP/SAVEDATA/` |
 | System dialogs | The save/load slot list and Yes/No messages are drawn as a panel over the game, in a built-in pixel font (ASCII only; other characters show as `?`); the firmware's "Saving…" screens are skipped |
-| Graphics | psprecomp's software renderer at 480×272, with bilinear filtering; first-battle frames score 0.999–1.000 against the same frames in PPSSPP's software renderer ([research](docs/research.md), items 21–22) |
+| Graphics | psprecomp's software renderer at 480×272, with bilinear filtering; first-battle frames score 0.999–1.000 against the same frames in PPSSPP's software renderer ([research](docs/research.md), items 21–22). An optional GPU renderer (Direct3D 12 or Vulkan, also 480×272) matches the software one to a mean difference of about 0.01 (item 39) |
 | Music and sound effects | Play in window mode; headless runs can write them to a WAV file |
 | Movies | Play when built with FFmpeg; skipped without it |
 | PPSSPP saves | Not importable yet: PPSSPP stores Persona's saves encrypted |
@@ -75,7 +75,15 @@ draws through SDL's GPU API (Direct3D 12 or Vulkan), scaled with the PSP's aspec
 new picture as the game presents it, with vsync, so a variable-refresh display follows the game's
 frame rate. SDL3 is downloaded on the first configure, so that needs internet. If
 the SDL3 window or audio does not open, the Win32 window and waveOut are used. Without
-`PERSONA_BAISER_DIR` nothing changes, and a window needs Windows.
+`PERSONA_BAISER_DIR` nothing changes, and a window needs Windows. Give this build its own folder,
+e.g. `build/game-sdl`.
+
+In that build, `PERSONA_RENDERER=baiser` draws the game on the GPU (Direct3D 12 or Vulkan, at
+480×272); so far it has been run headless only, not yet in the window. The software renderer still draws into VRAM beside it, for the
+game's own reads. Without the variable, or when no GPU is found (`persona: no GPU backend, drawing
+in software`), the software renderer draws as before. `BPR_CHECK=1` compares the two pictures every
+frame and logs the difference; `BPR_CHECK_DIR=<dir>` saves frames that differ as PPM pairs
+(docs/research.md, item 39). The headless report then ends with a `bpr:` line.
 
 Linux (tested on Ubuntu 24.04 with gcc 13 and Ninja, headless runs only; the window and sound
 are not yet tested there): build `allegrexrecomp` and the game as above with `-G Ninja` and without
