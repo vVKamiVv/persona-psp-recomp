@@ -659,8 +659,8 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       F2 switches sharp and smooth scaling.
     - Gamepads are mapped by position (the south button is Cross), with XInput's dead zone and
       trigger threshold, and read while the window is unfocused, as XInput was.
-    - Play-tested on Windows: picture, keyboard, fullscreen, scaling and a clean exit. Not yet
-      checked: sound by ear and a real gamepad.
+    - Play-tested on Windows: picture, keyboard, a gamepad, sound, fullscreen, scaling and a
+      clean exit.
 
 Open issues:
 - Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the
