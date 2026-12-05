@@ -2,8 +2,9 @@
  *
  * psprecomp's sceAudio keeps the channel table and paces blocking output on the
  * host clock, but drops the samples. This replaces it: every output call mixes
- * its buffer into one ring at that channel's cursor, and an output thread plays
- * the ring through waveOut (window mode) or writes it to a WAV file
+ * its buffer into one ring at that channel's cursor, and the ring is played
+ * through SDL3 (window mode, built with PERSONA_BAISER), else waveOut, or written
+ * to a WAV file
  * (PERSONA_AUDIO_WAV=path, for headless checks). Ring positions are host time
  * (virtual time headless) in 44.1 kHz samples; a channel writes LATENCY ahead of now and a blocking call
  * waits while it is more than one buffer further ahead, which is what paces the
@@ -11,6 +12,9 @@
 #include <psprecomp/cpu.h>
 #include <psprecomp/hle.h>
 #include <psprecomp/mem.h>
+#ifdef PERSONA_BAISER
+#include <bpr/platform.h>
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -136,6 +140,10 @@ static DWORD WINAPI device_thread(LPVOID unused) {
 }
 #endif
 
+#ifdef PERSONA_BAISER
+static void sdl_fill(int16_t *pcm, int frames) { (void)frames; take(pcm); }   /* frames is OUT_BUF */
+#endif
+
 /* ---- the game side ---- */
 
 static channel *chan(uint32_t ch) { return ch < CHANNELS ? &g_ch[ch] : NULL; }
@@ -232,6 +240,9 @@ void persona_audio_register(int speakers) {
         wav_open(wav);
         if (g_wav) CloseHandle(CreateThread(NULL, 0, wav_thread, NULL, 0, NULL));
     } else if (speakers) {
+#ifdef PERSONA_BAISER
+        if (bpr_audio_start(RATE, OUT_BUF, sdl_fill) != 0)     /* SDL3, else waveOut */
+#endif
         CloseHandle(CreateThread(NULL, 0, device_thread, NULL, 0, NULL));
     }
 #else

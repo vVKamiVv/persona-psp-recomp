@@ -53,6 +53,17 @@ if(FFMPEG_DIR)
     endif()
 endif()
 
+# SDL3 window, gamepad, audio and GPU presenter from BaiserPortableRenderer: point
+# PERSONA_BAISER_DIR at its checkout. Without it, the Win32 window and waveOut are used.
+set(PERSONA_BAISER_DIR "" CACHE PATH "BaiserPortableRenderer checkout (optional)")
+if(PERSONA_BAISER_DIR)
+    set(BPR_PSPRECOMP_DIR ${CMAKE_SOURCE_DIR}/external/psprecomp CACHE PATH "" FORCE)
+    set(BPR_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    add_subdirectory(${PERSONA_BAISER_DIR} baiser)
+    target_link_libraries(persona PRIVATE baiser_platform)
+    target_compile_definitions(persona PRIVATE PERSONA_BAISER)
+endif()
+
 # Host-side tests: no game code, so they run without generated/ being linked in.
 enable_testing()
 add_executable(test_savedata tests/test_savedata.c src/savedata_persona.c src/hle_persona.c src/overlay_persona.c)
