@@ -3,7 +3,7 @@
  * psprecomp's sceAudio keeps the channel table and paces blocking output on the
  * host clock, but drops the samples. This replaces it: every output call mixes
  * its buffer into one ring at that channel's cursor, and the ring is played
- * through SDL3 (window mode, built with PERSONA_BAISER), else waveOut, or written
+ * through SDL3 (window mode, built with PERSONA_BAISER), else waveOut on Windows, or written
  * to a WAV file
  * (PERSONA_AUDIO_WAV=path, for headless checks). Ring positions are host time
  * (virtual time headless) in 44.1 kHz samples; a channel writes LATENCY ahead of now and a blocking call
@@ -47,18 +47,13 @@ static uint64_t now_frames(void) {
     return (host_us() - g_t0_us) * RATE / 1000000u;
 }
 
+#include "host_persona.h"
 #ifdef _WIN32
-#include <windows.h>
 #include <mmsystem.h>
-static CRITICAL_SECTION g_lock;
-static void lock_init(void) { InitializeCriticalSection(&g_lock); }
-static void lock(void)      { EnterCriticalSection(&g_lock); }
-static void unlock(void)    { LeaveCriticalSection(&g_lock); }
-#else
-static void lock_init(void) {}
-static void lock(void) {}
-static void unlock(void) {}
 #endif
+static host_lock g_lock = HOST_LOCK_INIT;
+static void lock(void)   { host_lock_take(&g_lock); }
+static void unlock(void) { host_lock_give(&g_lock); }
 
 /* ---- the consumer side: take OUT_BUF frames at g_play, clamp, clear them ---- */
 
@@ -101,24 +96,23 @@ static void wav_open(const char *path) {
     else fprintf(stderr, "audio: cannot write %s\n", path);
 }
 
-#ifdef _WIN32
-static DWORD WINAPI wav_thread(LPVOID unused) {
-    (void)unused;
+static void wav_thread(void) {
     static int16_t pcm[OUT_BUF * 2];
     for (;;) {
         while (g_play + OUT_BUF <= now_frames() + (OUT_NBUF - 1) * OUT_BUF) { take(pcm); wav_write(pcm); }
-        Sleep(5);
+        host_sleep_ms(5);
     }
 }
 
-static DWORD WINAPI device_thread(LPVOID unused) {
-    (void)unused;
+#ifdef _WIN32
+
+static void device_thread(void) {
     WAVEFORMATEX wf = { WAVE_FORMAT_PCM, 2, RATE, RATE * 4, 4, 16, 0 };
     HANDLE done = CreateEventA(NULL, FALSE, FALSE, NULL);
     HWAVEOUT h;
     if (waveOutOpen(&h, WAVE_MAPPER, &wf, (DWORD_PTR)done, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) {
         fprintf(stderr, "audio: no output device, playing nothing\n");
-        return 0;
+        return;
     }
     static int16_t pcm[OUT_NBUF][OUT_BUF * 2];
     WAVEHDR hdr[OUT_NBUF];
@@ -223,7 +217,6 @@ static void hle_ok(void) { psp_ret(0); }
 /* `speakers`: play through the default device (window mode). PERSONA_AUDIO_WAV
  * writes the mix to a file instead, which also works headless. */
 void persona_audio_register(int speakers) {
-    lock_init();
     g_t0_us = host_us();
     psp_hle_register(0x5EC81C55, "sceAudio", "sceAudioChReserve",            hle_ChReserve);
     psp_hle_register(0x6FC46853, "sceAudio", "sceAudioChRelease",            hle_ChRelease);
@@ -234,18 +227,16 @@ void persona_audio_register(int speakers) {
     psp_hle_register(0xCB2E439E, "sceAudio", "sceAudioSetChannelDataLen",    hle_SetChannelDataLen);
     psp_hle_register(0x95FD0C2D, "sceAudio", "sceAudioChangeChannelConfig",  hle_ChangeChannelConfig);
     psp_hle_register(0xB7E1D8E7, "sceAudio", "sceAudioChangeChannelVolume",  hle_ok);
-#ifdef _WIN32
     const char *wav = getenv("PERSONA_AUDIO_WAV");
     if (wav && *wav) {
         wav_open(wav);
-        if (g_wav) CloseHandle(CreateThread(NULL, 0, wav_thread, NULL, 0, NULL));
+        if (g_wav) host_thread(wav_thread, 0);
     } else if (speakers) {
 #ifdef PERSONA_BAISER
-        if (bpr_audio_start(RATE, OUT_BUF, sdl_fill) != 0)     /* SDL3, else waveOut */
+        if (bpr_audio_start(RATE, OUT_BUF, sdl_fill) == 0) return;   /* SDL3 */
 #endif
-        CloseHandle(CreateThread(NULL, 0, device_thread, NULL, 0, NULL));
+#ifdef _WIN32
+        host_thread(device_thread, 0);                                /* waveOut */
+#endif
     }
-#else
-    (void)speakers;   /* shortcut: no host output off Windows; the game is still paced */
-#endif
 }

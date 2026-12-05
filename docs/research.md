@@ -650,7 +650,8 @@ project's CMake should pass `/utf-8` to avoid misread comments.
 37. **An SDL3 window, optional** (2026-12-05). With `PERSONA_BAISER_DIR` pointing at a
     BaiserPortableRenderer checkout, window mode uses an SDL3 window, input and audio instead of
     the Win32 window, XInput and waveOut, which stay as the fallback and the default build.
-    - The window runs on a host thread of its own, as the Win32 one did: the boot thread is a
+    - The window runs on a host thread of its own (moved to the main thread in item 38), as the
+      Win32 one did: the boot thread is a
       guest thread in psprecomp's cooperative scheduler, so waiting there for the display would
       stall the game. SDL's video is started on that window thread too, since SDL pumps events
       only on the thread that started it.
@@ -661,6 +662,38 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       trigger threshold, and read while the window is unfocused, as XInput was.
     - Play-tested on Windows: picture, keyboard, a gamepad, sound, fullscreen, scaling and a
       clean exit.
+38. **The SDL3 window on the main thread, and a Linux build** (2026-12-05).
+    - macOS lets only the process's main thread run a window, so BaiserPortableRenderer's window
+      now lives there: `bpr_window_open` opens it, `bpr_window_run(quit)` runs its loop until it
+      closes or `quit` returns nonzero, and `bpr_window_closed` may be asked from any thread.
+      `bpr_window_start` is gone. The game cannot stay on the main thread beside it: psprecomp's
+      boot thread is whichever thread initialises it, and that thread runs the guest. With
+      `PERSONA_BAISER` in window mode, `main()` in `src/main.c` opens the window, then runs the
+      whole game (setup, `module_start`, the yield loop) on a host thread with 16 MB of stack, as
+      psprecomp gives guest threads, and runs the window on the main thread.
+    - Presenting follows the game: a picture is drawn only when the vblank counter
+      (`psp_display_vblanks`) has changed, with vsync, so a variable-refresh display runs at the
+      game's rate. Window changes, and a game that stops presenting, still redraw every 100 ms.
+    - Scaling has three filters, cycled with F2. Sharp bilinear is the default: a nearest copy at
+      the largest whole multiple of 480x272 that fits, then a linear scale of that to the window,
+      so pixels stay square and only their edges blend. Below twice the PSP's size it is plain
+      linear. Nearest and linear are the others. F11 is borderless fullscreen; Alt+Enter is exclusive
+      fullscreen at the desktop's display mode.
+    - The host code no longer needs Windows. New `src/host_persona.h` has a lock, a detached
+      thread and a sleep, on Win32 or POSIX; `src/audio_persona.c` (the WAV writer's thread and
+      the ring's lock) and the stall watch in `src/main.c` use it, so the stall report (item 27)
+      now works off Windows too. waveOut stays Windows-only. Also: `fseeko`/`ftello` for 64-bit
+      ISO offsets (`src/io_persona.c`), `gmtime_r`/`localtime_r` (`src/hle_persona.c`), a
+      wall-clock timer for the headless `seconds` (`clock()` counts CPU time on Linux) and
+      `_Exit`.
+    - Linux: built and run in WSL with Ubuntu 24.04, gcc 13 and Ninja, configured with
+      `-DPERSONA_BAISER_DIR`, without FFmpeg (Ubuntu's `libavcodec-dev` and `libavutil-dev`
+      exist, but were not used). SDL3's X11, Wayland and audio backends need the dev packages
+      listed in the README. Headless pictures at 10, 20 and 30 s of game time were byte-identical
+      to the Windows build's. Not yet tested on Linux: the window, and sound through speakers.
+      Without `PERSONA_BAISER` a window still needs Windows (psprecomp's Win32 window).
+    - macOS: Persona is not built or run there. BaiserPortableRenderer's CI builds it and runs
+      its tests on Windows, Ubuntu and macOS runners, which is the only macOS compile check.
 
 Open issues:
 - Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the

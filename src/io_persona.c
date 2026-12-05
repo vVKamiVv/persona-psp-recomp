@@ -13,6 +13,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef _WIN32                      /* POSIX fseeko/ftello: 64-bit file offsets */
+#define fseeko _fseeki64
+#define ftello _ftelli64
+#endif
+
 #define SECTOR        2048u
 #define FD_BASE       3        /* 0-2 are the std streams */
 #define MAX_OPEN      64
@@ -108,7 +113,7 @@ static void hle_Read(void) {
     if (len > o->size - o->pos) len = (uint32_t)(o->size - o->pos);
     void *dst = len ? psp_mem_ptr(buf, len) : NULL;
     if (len && !dst) { psp_ret(ERR_INVAL); return; }
-    _fseeki64(o->f, (long long)(o->base + o->pos), SEEK_SET);
+    fseeko(o->f, (long long)(o->base + o->pos), SEEK_SET);
     size_t n = len ? fread(dst, 1, len, o->f) : 0;
     o->pos += n;
     g_bytes_read += n;
@@ -122,7 +127,7 @@ static void hle_Write(void) {
     if (fd == 1 || fd == 2) { fwrite(src, 1, len, fd == 1 ? stdout : stderr); psp_ret(len); return; }
     open_file *o = get(fd);
     if (!o || o->size != UINT64_MAX) { psp_ret(ERR_BADF); return; } /* the disc is read-only */
-    _fseeki64(o->f, (long long)o->pos, SEEK_SET);
+    fseeko(o->f, (long long)o->pos, SEEK_SET);
     size_t n = fwrite(src, 1, len, o->f);
     o->pos += n;
     psp_ret((uint32_t)n);
@@ -138,7 +143,7 @@ static void hle_Lseek(void) {
         r = (int32_t)ERR_BADF;
     } else {
         int64_t end = (int64_t)o->size;
-        if (o->size == UINT64_MAX) { _fseeki64(o->f, 0, SEEK_END); end = _ftelli64(o->f); }
+        if (o->size == UINT64_MAX) { fseeko(o->f, 0, SEEK_END); end = ftello(o->f); }
         int64_t from = whence == 1 ? (int64_t)o->pos : whence == 2 ? end : 0;
         r = from + off < 0 ? (int32_t)ERR_INVAL : from + off;
         if (r >= 0) o->pos = (uint64_t)r;

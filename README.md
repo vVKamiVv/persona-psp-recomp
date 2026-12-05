@@ -1,7 +1,7 @@
 # Persona PSP recomp
 
 A static recompilation of *Shin Megami Tensei: Persona* (PSP, ULUS-10432) to a native Windows
-executable, built on [psprecomp](https://github.com/sp00nznet/psprecomp). The submodule tracks
+executable (it also builds on Linux), built on [psprecomp](https://github.com/sp00nznet/psprecomp). The submodule tracks
 a fork ([vVKamiVv/psprecomp](https://github.com/vVKamiVv/psprecomp), branch `persona`), which
 carries psprecomp fixes found with this game.
 
@@ -71,10 +71,19 @@ its `Windows/x86_64`. Without `FFMPEG_DIR` the game still builds, and movies are
 
 `PERSONA_BAISER_DIR` (optional) points at a BaiserPortableRenderer checkout, a separate
 repository. With it, window mode uses an SDL3 window, SDL3 gamepads and SDL3 audio. The window
-draws through SDL's GPU API (Direct3D 12 or Vulkan), scaled with the PSP's aspect, at the
-display's refresh rate. SDL3 is downloaded on the first configure, so that needs internet. If
+draws through SDL's GPU API (Direct3D 12 or Vulkan), scaled with the PSP's aspect. It shows each
+new picture as the game presents it, with vsync, so a variable-refresh display follows the game's
+frame rate. SDL3 is downloaded on the first configure, so that needs internet. If
 the SDL3 window or audio does not open, the Win32 window and waveOut are used. Without
-`PERSONA_BAISER_DIR` nothing changes.
+`PERSONA_BAISER_DIR` nothing changes, and a window needs Windows.
+
+Linux (tested on Ubuntu 24.04 with gcc 13 and Ninja, headless runs only; the window and sound
+are not yet tested there): build `allegrexrecomp` and the game as above with `-G Ninja` and without
+`-A x64`, and pass `-DPERSONA_BAISER_DIR=<BaiserPortableRenderer checkout>`. SDL3 needs these
+packages: `libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev
+libxfixes-dev libwayland-dev libxkbcommon-dev libdecor-0-dev libegl-dev libdrm-dev libgbm-dev
+libasound2-dev libpulse-dev libpipewire-0.3-dev libudev-dev`. FFmpeg is optional, as on Windows.
+Headless pictures match the Windows build byte for byte. macOS is not built or tested.
 
 `persona.exe [image] [root] [seconds] [iso]` runs the game headless for `seconds`, reading disc
 sectors straight from the ISO, then prints a report and saves the screen to `build/last_frame.ppm`.
@@ -91,8 +100,9 @@ Backspace = Select, or an XInput controller.
 
 With the SDL3 window (`PERSONA_BAISER_DIR`), any gamepad SDL3 knows works. Its buttons are mapped
 by position: south = ✕, east = ○, west = □, north = △, shoulders and triggers = L/R, Start and
-Back = Start and Select, left stick = analog stick. F11 or Alt+Enter turns borderless
-fullscreen on and off; F2 switches between sharp (nearest) and smooth (linear) scaling.
+Back = Start and Select, left stick = analog stick. F11 turns borderless fullscreen on and off,
+Alt+Enter exclusive fullscreen (at the desktop's mode). F2 cycles the scaling: sharp bilinear (the
+default: whole-pixel scaling, then smooth to fill the window), nearest, linear.
 
 Headless runs can be scripted and captured frame by frame. Frame numbers count calls of
 `sceDisplaySetFrameBuf` and times are that count / 59.94. The game usually makes two calls per
@@ -146,7 +156,7 @@ gets depends on the host's speed:
   game's frame step (0x08804EF0, module base 0x08804000 + 0xEF0) and of `sceDisplaySetFrameBuf`
   (docs/research.md, item 33).
 
-On Windows, a headless run that presents no frame for 30 s (wall time) prints the last loop
+A headless run that presents no frame for 30 s (wall time) prints the last loop
 branch, the recent function trace and the threads, then exits with code 4. The loop branch and
 trace are only recorded in a build with `-DPERSONA_TRACE=ON`, which is slower; give it its own
 build folder, e.g. `cmake -S . -B build/game-trace ... -DPERSONA_TRACE=ON`.
@@ -202,3 +212,4 @@ over the game; Z (pad A) confirms and X (pad B) goes back, as the game's own pro
 ## Requirements
 
 - Windows, Visual Studio 2022 Build Tools (C++ workload), CMake, Python 3.
+- Or Linux with gcc, CMake, Ninja and Python 3, built with `PERSONA_BAISER_DIR` (see Build).

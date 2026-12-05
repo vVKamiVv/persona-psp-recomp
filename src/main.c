@@ -18,10 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>                               /* stall_watch's thread */
-#endif
+#include "host_persona.h"                          /* threads for stall_watch and the game */
 
 void psp_recomp_register(void);   /* generated/persona_register.c */
 void persona_hle_register(void);  /* src/hle_persona.c */
@@ -353,16 +350,14 @@ static void on_flip(void) {
     psp_ctrl_set(g_held >= 0 ? g_script[g_held].buttons : 0, 128, 128);   /* one sample per frame */
 }
 
-#ifdef _WIN32
 /* A guest thread that spins without a syscall never lets the main loop run, so a
  * host thread notices that frames stopped and reports where the code was. The
  * loop branch and function trace need a build with -DPERSONA_TRACE=ON. */
 #define STALL_S 30
-static DWORD WINAPI stall_watch(void *unused) {
-    (void)unused;
+static void stall_watch(void) {
     uint32_t last = 0;
     for (int still = 0;; ) {
-        Sleep(1000);
+        host_sleep_ms(1000);
         const uint32_t now = *(volatile uint32_t *)&g_flips;
         still = now == last ? still + 1 : 0;
         last = now;
@@ -372,10 +367,9 @@ static DWORD WINAPI stall_watch(void *unused) {
         psp_trace_dump();
         psp_threadman_dump(stderr);
         fflush(stderr);
-        _exit(4);
+        _Exit(4);
     }
 }
-#endif
 
 static void on_budget(void) {
     fprintf(stderr, "persona: dispatch budget exhausted, stopping\n");
@@ -412,7 +406,18 @@ static void flip_log(uint32_t addr) {
             top, sync, ra - 8, g_flips, psp_read32(0x08AF5804u));
 }
 
-int main(int argc, char **argv) {
+/* seconds = 0 opens a window and runs until it is closed. */
+static double run_seconds(int argc, char **argv) { return argc > 3 ? atof(argv[3]) : 30.0; }
+
+static double wall_s(void) {
+    struct timespec ts;
+    timespec_get(&ts, TIME_UTC);
+    return (double)ts.tv_sec + ts.tv_nsec / 1e9;
+}
+
+static int g_sdl_window;   /* main() runs the SDL3 window; the game runs on a thread of its own */
+
+static int run(int argc, char **argv) {
     const char *image = argc > 1 ? argv[1] : "extracted/EBOOT.reloc.prx";
     const char *root  = argc > 2 ? argv[2] : "extracted";
 
@@ -438,8 +443,7 @@ int main(int argc, char **argv) {
     persona_overlay_register();
     /* PERSONA_SAVE_ROOT=<dir> keeps a run's saves in <dir>/ms instead, so runs side by side don't share them. */
     persona_savedata_register(getenv("PERSONA_SAVE_ROOT") ? getenv("PERSONA_SAVE_ROOT") : root);
-    /* seconds = 0 opens a window and runs until it is closed. */
-    const double seconds = argc > 3 ? atof(argv[3]) : 30.0;
+    const double seconds = run_seconds(argc, argv);
     /* Headless runs repeat: every clock the game reads follows virtual time,
      * from a fixed date, and psprecomp fixes the thread order, so host speed
      * cannot change what the game does. */
@@ -478,14 +482,14 @@ int main(int argc, char **argv) {
     if (seconds <= 0) {
         int (*closed)(void) = psp_window_closed;
 #ifdef PERSONA_BAISER
-        if (bpr_window_start("Persona", 0) == 0) closed = bpr_window_closed;
+        if (g_sdl_window) closed = bpr_window_closed;
         else
 #endif
         if (psp_window_start("Persona", 0) != 0) { fprintf(stderr, "persona: cannot open a window\n"); return 1; }
         while (!psp_exit_requested() && !closed())
             psp_threadman_yield();
         fflush(stderr);
-        _exit(0);
+        _Exit(0);
     }
     /* Headless: seconds is wall time to run. PERSONA_SHOT_EVERY=s saves the screen
      * every s seconds of game time as build/auto_NNN.ppm; PERSONA_FRAMES=a-b saves
@@ -516,11 +520,9 @@ int main(int argc, char **argv) {
         psp_trace_watch_add(0x08804EF0u, frame_log);
         psp_trace_watch_add(0x0898117Cu, flip_log);
     }
-#ifdef _WIN32
-    CloseHandle(CreateThread(NULL, 0, stall_watch, NULL, 0, NULL));
-#endif
-    const clock_t until = clock() + (clock_t)(seconds * CLOCKS_PER_SEC);
-    while (!psp_exit_requested() && clock() < until && !g_live_quit)
+    host_thread(stall_watch, 0);
+    const double until = wall_s() + seconds;
+    while (!psp_exit_requested() && wall_s() < until && !g_live_quit)
         psp_threadman_yield();
 
     fprintf(stderr, "\npersona: stopped after %.0f s, %u frames presented%s\n", seconds, g_flips,
@@ -539,5 +541,33 @@ int main(int argc, char **argv) {
     psp_threadman_dump(stderr);
     psp_hle_dump_counts(stderr, getenv("PERSONA_COUNTS") ? atoi(getenv("PERSONA_COUNTS")) : 30);
     fflush(stderr);
-    _exit(0); /* guest host threads are still live; skip teardown (THREADING.md) */
+    _Exit(0); /* guest host threads are still live; skip teardown (THREADING.md) */
+}
+
+#ifdef PERSONA_BAISER
+static int g_argc;
+static char **g_argv;
+static void game_thread(void) {
+    const int rc = run(g_argc, g_argv);
+    fflush(stderr);
+    _Exit(rc);
+}
+#endif
+
+int main(int argc, char **argv) {
+#ifdef PERSONA_BAISER
+    /* Window mode: the SDL3 window takes the main thread (macOS requires it), and
+     * the whole game runs on a thread of its own, since psprecomp's boot thread is
+     * whichever thread sets it up. 16 MB of stack, as psprecomp gives guest threads. */
+    if (run_seconds(argc, argv) <= 0 && bpr_window_open("Persona", 0) == 0) {
+        g_sdl_window = 1;
+        g_argc = argc;
+        g_argv = argv;
+        if (host_thread(game_thread, 16u << 20) != 0) { fprintf(stderr, "persona: cannot start the game\n"); return 1; }
+        bpr_window_run(psp_exit_requested);
+        fflush(stderr);
+        _Exit(0);
+    }
+#endif
+    return run(argc, argv);
 }
