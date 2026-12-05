@@ -27,3 +27,6 @@ out/
 *.obj
 *.ilk
 __pycache__/
+
+# Local planning notes
+docs/plan-gpu-60fps.md
