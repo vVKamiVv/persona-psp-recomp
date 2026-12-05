@@ -53,20 +53,31 @@ static int g_npress, g_next, g_held = -1;
 /* PERSONA_LIVE=<file>: a running headless game reads lines appended to the file,
  * so a run can be steered step by step. "down/2" or "cross" queues a press after
  * the ones already queued, "wait 1.5" leaves a gap, "shot" saves the screen as
- * build/live_NNN.ppm when its turn comes, "quit" ends the run. In turn as well:
+ * build/live_NNN.ppm (or in the folder PERSONA_LIVE_SHOTS names) when its turn
+ * comes, "quit" ends the run. In turn as well:
  * "peek ADDR [LEN]" logs LEN bytes of guest memory (default 16, up to 256),
  * "poke ADDR VALUE [SIZE]" writes once, "hold ADDR VALUE [SIZE]" writes again
  * every frame until "unhold ADDR" (SIZE 1, 2 or 4 bytes, default 4; ADDR may be
- * "*PTR+OFF" for hold and unhold: OFF past the address stored at PTR, skipped
+ * "*PTR+OFF" for peek, hold and unhold: OFF past the address stored at PTR, skipped
  * while that is null), "watch ADDR"
  * logs the next 8 writes to ADDR with the guest calls in flight, "watchread ADDR"
  * each function that reads it, "dump PATH" saves the 32 MB of RAM from
  * 0x08000000. Every entry but shot and quit is logged
  * as "persona: live <at>:<entry>" (a press in PERSONA_INPUT syntax). A line that
  * starts "@<at> " runs at that game time instead, so those log lines, rewritten
- * as "@<at> <entry>" in time order, replay a session exactly. */
+ * as "@<at> <entry>" in time order, replay a session exactly.
+ * Two entries hold back the lines after them until the game gets somewhere, so one
+ * script lands on the same scene however long loading takes (tools/scene_compare.py):
+ * "settle [FRAMES] [MAX]" until FRAMES presented frames in a row (default 30) show the
+ * same picture, neither of one colour nor nearly black (a load or a fade);
+ * "until ADDR VALUE [SIZE] [MAX]" until memory holds VALUE. Each gives up after MAX
+ * seconds (default 30) and logs "persona: live settled|reached|timeout".
+ * "ignore X Y W H" leaves a box out of later settles (the HUD's turning moon is at
+ * 448 0 32 32); "ignore" alone takes it back. */
 #define MAX_LIVE_ACTS 256
 #define MAX_HOLDS     64
+static struct { int on, need, run, size; uint32_t addr, val, hash; double from, give_up; } g_wait;
+static int g_ignore[4];                           /* "ignore X Y W H": a box later settles leave out */
 static FILE *g_live;
 static double g_live_at;                          /* when the next queued entry may start */
 static double g_live_quit_at = -1;
@@ -135,9 +146,14 @@ static int mem_entry(const char *line, int run) {
     long long a = 0, v = 0, n = 0, p = 0;
     char path[160];
     int size = 4;
-    if (sscanf(line, "peek %lli %lli", &a, &n) >= 1) {
+    if (sscanf(line, "peek %lli %lli", &a, &n) >= 1 || sscanf(line, "peek *%lli+%lli %lli", &p, &a, &n) >= 2) {
         if (!run) return 1;
         n = n > 0 && n <= 256 ? n : 16;
+        if (p) {                                    /* through a pointer: logged empty while it is null */
+            const uint32_t base = psp_mem_ptr((uint32_t)p, 4) ? psp_read32((uint32_t)p) : 0;
+            if (!base) { fprintf(stderr, "persona: peek 0x00000000:\n"); return 1; }
+            a += base;
+        }
         /* Read directly: psp_read8 would count a mistyped address as a bad access by the game. */
         const uint8_t *m = psp_mem_ptr((uint32_t)a, (uint32_t)n);
         if (!m) {
@@ -198,9 +214,45 @@ static void apply_holds(void) {
     }
 }
 
+/* Whether a settle or until entry still holds back the lines after it. */
+static int live_waiting(double t) {
+    if (!g_wait.on) return 0;
+    if (t < g_wait.from || g_live_acts_done < g_live_nact) return 1;   /* what came before runs first */
+    int met;
+    if (g_wait.need) {
+        static uint32_t px[480 * 272];
+        uint32_t h = 2166136261u;                   /* FNV-1a over the picture shown */
+        int same = 1, dark = 1, first = -1;         /* one colour or nearly black: a load or a fade, still going */
+        if (psp_display_read(px) == 0)
+            for (int i = 0; i < 480 * 272; i++) {   /* alpha is not shown */
+                const int x = i % 480 - g_ignore[0], y = i / 480 - g_ignore[1];
+                if (x >= 0 && x < g_ignore[2] && y >= 0 && y < g_ignore[3]) continue;
+                const uint32_t c = px[i] & 0xFFFFFF;
+                h = (h ^ c) * 16777619u;
+                if (first < 0) first = (int)c;
+                same &= c == (uint32_t)first;
+                dark &= (c & 0xFF) <= 16 && (c >> 8 & 0xFF) <= 16 && c >> 16 <= 16;
+            }
+        g_wait.run = same || dark ? 0 : h == g_wait.hash ? g_wait.run + 1 : 1;
+        g_wait.hash = h;
+        met = g_wait.run >= g_wait.need;
+    } else {
+        const uint8_t *m = psp_mem_ptr(g_wait.addr, (uint32_t)g_wait.size);
+        uint32_t v = 0;
+        for (int i = g_wait.size - 1; m && i >= 0; i--) v = v << 8 | m[i];
+        met = m && v == g_wait.val;
+    }
+    if (!met && t < g_wait.give_up) return 1;
+    fprintf(stderr, "persona: live %s at frame %u (%.1f s)\n",
+            !met ? "timeout" : g_wait.need ? "settled" : "reached", g_flips, t);
+    g_wait.on = 0;
+    g_live_at = t;
+    return 0;
+}
+
 static void live_poll(double t) {
     char buf[256], name[64];
-    while (fgets(buf, sizeof buf, g_live)) {
+    while (!live_waiting(t) && fgets(buf, sizeof buf, g_live)) {
         if (!strchr(buf, '\n') && feof(g_live)) {    /* still being written: read it whole next frame */
             fseek(g_live, -(long)strlen(buf), SEEK_CUR);
             break;
@@ -211,7 +263,23 @@ static void live_poll(double t) {
         char *line = buf;
         int used = 0;
         if (sscanf(buf, "@%lf %n", &at, &used) == 1 && used) line = buf + used;   /* a replayed entry */
-        if (!strcmp(line, "shot") || mem_entry(line, 0)) {
+        long long wa = 0, wv = 0;
+        int frames = 30, size = 4, box[4];
+        double most = 30;
+        if ((!strcmp(line, "settle") || sscanf(line, "settle %d %lf", &frames, &most) >= 1) ||
+            (sscanf(line, "until %lli %lli %d %lf", &wa, &wv, &size, &most) >= 2 && (size == 1 || size == 2 || size == 4))) {
+            g_wait.on = 1;
+            g_wait.need = line[0] == 's' ? (frames > 0 ? frames : 30) : 0;
+            g_wait.addr = (uint32_t)wa; g_wait.size = size;
+            g_wait.val = (uint32_t)wv & (size == 4 ? 0xFFFFFFFFu : (1u << 8 * size) - 1);   /* as poke truncates */
+            g_wait.run = 0; g_wait.hash = 0;
+            g_wait.from = at; g_wait.give_up = at + (most > 0 ? most : 30);
+            fprintf(stderr, "persona: live %.17g:%s\n", at, line);
+        } else if (!strcmp(line, "ignore") || sscanf(line, "ignore %d %d %d %d", &box[0], &box[1], &box[2], &box[3]) == 4) {
+            if (!strcmp(line, "ignore")) memset(box, 0, sizeof box);   /* a short line leaves the box as it was */
+            memcpy(g_ignore, box, sizeof box);
+            fprintf(stderr, "persona: live %.17g:%s\n", at, line);
+        } else if (!strcmp(line, "shot") || mem_entry(line, 0)) {
             if (g_live_nact - g_live_acts_done == MAX_LIVE_ACTS) {   /* full: read it again once one has run, */
                 fseek(g_live, -len, SEEK_CUR);                        /* so a long replay drops no poke or hold */
                 break;
@@ -239,11 +307,12 @@ static void live_poll(double t) {
         }
     }
     clearerr(g_live);                               /* at the end for now; more may be appended */
-    char path[64];
+    char path[600];
     while (g_live_acts_done < g_live_nact && t >= g_live_act[g_live_acts_done % MAX_LIVE_ACTS].at) {
         const char *line = g_live_act[g_live_acts_done++ % MAX_LIVE_ACTS].line;
         if (mem_entry(line, 1)) continue;
-        snprintf(path, sizeof path, "build/live_%03d.ppm", g_live_nshot++);
+        const char *dir = getenv("PERSONA_LIVE_SHOTS");   /* a folder of its own, for runs side by side */
+        snprintf(path, sizeof path, "%s/live_%03d.ppm", dir ? dir : "build", g_live_nshot++);
         psp_display_capture(path);
         fprintf(stderr, "persona: live shot %s at frame %u (%.1f s)\n", path, g_flips, t);
     }

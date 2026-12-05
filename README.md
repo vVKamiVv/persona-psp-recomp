@@ -96,7 +96,14 @@ gets depends on the host's speed:
   is read again every frame, so lines can be appended while it runs. Each line ends in a newline
   and is a press (`cross`, `left/2`, `up+left/0.2`), `wait 1.5`, `shot` (saves
   `build/live_NNN.ppm`) or `quit`. Entries run one after another, after the last
-  `PERSONA_INPUT` press. Memory entries run in turn too: `peek ADDR [LEN]`, `poke ADDR VALUE [SIZE]`,
+  `PERSONA_INPUT` press. `settle [FRAMES] [MAX]` holds back the lines after it until FRAMES
+  presented frames in a row (default 30) show the same picture, not of one colour and not nearly
+  black; `until ADDR VALUE [SIZE] [MAX]` until memory holds VALUE. Both give up after MAX seconds
+  (default 30) and log `persona: live settled`, `reached` or `timeout`. `ignore X Y W H` leaves a
+  box out of later settles (`ignore 448 0 32 32` for the HUD's turning moon); `ignore` alone takes
+  it back. `PERSONA_LIVE_SHOTS=<dir>` saves the shots there instead of `build`.
+  Memory entries run in turn too: `peek ADDR [LEN]` (`peek *PTR+OFF [LEN]` reads at an offset
+  from the address stored at PTR, and is logged empty while that is null), `poke ADDR VALUE [SIZE]`,
   `hold ADDR VALUE [SIZE]` (written again every frame until `unhold ADDR`; `*PTR+OFF` holds at an
   offset from the address stored at PTR), `watch ADDR` (logs the next 8 writes and the calls in
   flight), `watchread ADDR` (names each reading function, in a `-DPERSONA_TRACE=ON` build only)
@@ -130,7 +137,22 @@ build folder, e.g. `cmake -S . -B build/game-trace ... -DPERSONA_TRACE=ON`.
 
 ### Comparing with PPSSPP
 
-The same script can be played in PPSSPP, and the frames compared:
+The same script can be played in PPSSPP, and the pictures compared. Set PPSSPP up first (step 1
+below), then:
+
+    python -I tools/scene_compare.py <scene>.txt... [--out build/compare] [--side port|ppsspp|both|none]
+
+A scene file lists `save <folder>` lines (the run's only saves), then `PERSONA_LIVE` entries
+played on both sides, `port: ENTRY` or `ppsspp: ENTRY` lines for one side only (the PSP's own save
+dialogs differ), and `shot NAME` for a picture. After each picture the party's HP and SP, the money
+and the dungeon cell and facing are read on both sides. A script that settles before each press and
+picture lands on the same scene in both, however long loading takes. It writes
+`build/compare/<scene>/` with both pictures and their difference as `NAME_<score>.png`, and
+`build/compare/report.txt` with each score and any state that differs. It replaces PPSSPP's
+`memstick/PSP/SAVEDATA` for each scene; the first run moves the folder there to `SAVEDATA.orig`.
+
+The older method compares by frame number. It works up to the first load; past that, use
+`scene_compare.py`:
 
 1. Make a private copy of a PPSSPP Windows build: `PPSSPPWindows64.exe` plus its `assets/`,
    in a folder of its own (e.g. `build/ppsspp_gui`). Give it a

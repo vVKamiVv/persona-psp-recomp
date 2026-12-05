@@ -474,6 +474,49 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       wraps inside the panel.
     - `tools/live.py start` now refuses to start while another run still holds `build/live.log`,
       before it touches that run's saves.
+31. **Comparing by game state** (2026-12-05). Comparing frame by frame (item 21) stops working
+    after the first load. Loads take a different time in each (PPSSPP draws the firmware's save
+    dialogs and emulates the UMD's speed), so frame numbers drift apart, and a press that falls
+    during a load is dropped on one side only.
+    - Method: one script runs on both sides (`tools/scene_compare.py`, README: Comparing with
+      PPSSPP) and settles before each press and picture. New live entries in `src/main.c`:
+      `settle` waits until 30 presented frames in a row hash the same, `until` until a memory
+      word holds a value, `ignore` leaves a box out of the hash, `peek *PTR+OFF` reads through a
+      pointer, and `PERSONA_LIVE_SHOTS` gives a run its own shot folder. On the PPSSPP side the
+      tool plays the same entries at each flip.
+    - One-colour and nearly black frames never count towards a settle: they are a load, or a
+      dialog fading in, which held at brightness 0-3 for 30 frames. PPSSPP's alpha varies on
+      black, so only RGB is hashed. The HUD's turning moon (box 448 0 32 32) always moves, so
+      scenes leave it out. Where nothing holds still (the title screen, the Agastya Tree scene,
+      rooms with animated backgrounds) scenes use fixed waits instead.
+    - After each picture both sides read the state words: party HP and SP (0x08CC51F8), money
+      (0x08CC6200) and the dungeon area, cell and facing (through the pointer at 0x08CCBD5C),
+      all absolute addresses with the module at 0x08804000 (item 29). A run that went somewhere
+      else shows as a state difference, not only as a low score.
+    - Load flows: a slot load takes the same three ✕ presses on both (port: list, Yes; PPSSPP:
+      list, "Load completed"). CONTINUE needs two more ✕ in PPSSPP only ("Load this data?" Yes,
+      "Load completed"). The game's "Deleting suspend data" screen holds still for about 15 s,
+      so scenes wait past it rather than settle on it.
+    - Result (2026-12-05): 21 scenes (10 slot saves from St. Hermelin 1F to SEBEC 1F, 10 suspend
+      saves and the title), 78 picture pairs. Mean score 0.985, lowest 0.931; the game state was
+      the same on both sides in every pair. Title screens score 1.000.
+    - Differences found, all in psprecomp's software renderer (`external/psprecomp/src/render.c`):
+      - Texture coordinates are interpolated affinely in screen space (`sw_tri`); the PSP's are
+        perspective-correct. The ceiling light strip on Mikage Hospital 3F zig-zags in the port
+        and is straight in PPSSPP. This is likely also behind the SEBEC marble walls scoring 0.93.
+      - Points and lines are not drawn (`sw_draw`): the outline boxes around items in the field
+        menu are missing, so every field menu scores 0.987.
+      - No dithering: PPSSPP shows the GE's ordered dither pattern on 3D walls, the port's are
+        smooth. The file's header lists stencil, fog, dithering, colour test and logic ops as not
+        implemented.
+      - The minify or magnify filter is chosen once per primitive and no mip levels are used
+        (`tex_linear`); PPSSPP chooses per pixel.
+    - Underground Passage B1F after a turn: PPSSPP shows a SEBEC-logo poster on the near-left
+      wall that the port draws as a plain dark wall. The cause is not found yet.
+    - The other differences are animation phase (clouds, idle characters, the blinking colon of
+      the clock) and one-pixel edges.
+    - Not a difference: the SEBEC doors and the elevator's outer doors, with a dark navy lower
+      half, look the same in PPSSPP.
 
 Open issues:
 - Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the
@@ -490,6 +533,9 @@ Open issues:
   again in four more tries. It may have been the lost-shot limit (item 28), which looks the same
   from outside; that run's log was overwritten, so this is not confirmed. If it comes back, the
   stall report (item 27) in a `-DPERSONA_TRACE=ON` build shows where the code loops.
+- Renderer differences from PPSSPP (item 31): affine texture coordinates, no points or lines,
+  no dithering, one filter choice per primitive and no mip levels. A poster on Underground
+  Passage B1F that the port draws as a plain wall, cause not found yet.
 
 ## Tool notes
 
