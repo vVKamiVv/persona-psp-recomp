@@ -156,7 +156,8 @@ dialogs differ), and `shot NAME` for a picture. After each picture the party's H
 and the dungeon cell and facing are read on both sides. A script that settles before each press and
 picture lands on the same scene in both, however long loading takes. It writes
 `build/compare/<scene>/` with both pictures and their difference as `NAME_<score>.png`, and
-`build/compare/report.txt` with each score and any state that differs. It replaces PPSSPP's
+`build/compare/report.txt` with each score, the mean absolute difference per channel (`mad`)
+and any state that differs. It replaces PPSSPP's
 `memstick/PSP/SAVEDATA` for each scene; the first run moves the folder there to `SAVEDATA.orig`.
 
 The older method compares by frame number. It works up to the first load; past that, use

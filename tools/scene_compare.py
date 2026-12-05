@@ -26,7 +26,7 @@ SAVEDATA is replaced for each scene (the first run moves the folder there to SAV
 
 Writes OUT/<scene>/{port,ppsspp}/NAME.ppm, OUT/<scene>/NAME_<score>.png (port, PPSSPP and
 their difference x4) and OUT/report.txt. --side none only compares what earlier runs left.
-Score: the share of pixels within 32/255.
+Score: the share of pixels within 32/255; mad, the mean absolute difference per channel.
 """
 import argparse
 import base64
@@ -323,9 +323,11 @@ def compare(name, shots, peeks, out):
             continue
         pa, pb = load(a), load(b)
         s = score(pa, pb)
-        diff = np.minimum(np.abs(pa.astype(np.int16) - pb) * 4, 255).astype(np.uint8)
+        ad = np.abs(pa.astype(np.int16) - pb)
+        diff = np.minimum(ad * 4, 255).astype(np.uint8)
         save_png(out / f"{shot}_{s:.3f}.png", np.concatenate([pa, pb, diff], axis=1))
-        rows.append(f"{name} {shot}: {s:.4f}" + ("" if sa == sb else
+        mad = float(ad.mean())
+        rows.append(f"{name} {shot}: {s:.4f} mad {mad:.2f}" + ("" if sa == sb else
                                                  f"\n    state differs:\n      port   {sa}\n      ppsspp {sb}"))
     return rows
 

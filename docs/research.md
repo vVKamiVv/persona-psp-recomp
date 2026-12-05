@@ -510,7 +510,7 @@ project's CMake should pass `/utf-8` to avoid misread comments.
         menu are missing, so every field menu scores 0.987. Fixed in item 32.
       - No dithering: PPSSPP shows the GE's ordered dither pattern on 3D walls, the port's are
         smooth. The file's header lists stencil, fog, dithering, colour test and logic ops as not
-        implemented.
+        implemented. Dithering and fog added in item 36.
       - The minify or magnify filter is chosen once per primitive and no mip levels are used
         (`tex_linear`); PPSSPP chooses per pixel.
     - Underground Passage B1F after a turn: PPSSPP shows a SEBEC-logo poster on the near-left
@@ -536,8 +536,8 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       edge functions subtract in 64 bits, so a far triangle fills the right pixels.
     - Tests: `test_perspective_texture` and `test_lines_and_points` in
       `external/psprecomp/tests/test_raster.c`.
-    - Still not done: subpixel vertex positions (x and y are whole pixels; done in item 35), dithering, fog,
-      colour test, logic ops, stencil, and the per-pixel mip and filter choice.
+    - Still not done: subpixel vertex positions (x and y are whole pixels; done in item 35), dithering and fog
+      (done in item 36), colour test, logic ops, stencil, and the per-pixel mip and filter choice.
     - Re-compared on the item 31 scenes: mean 0.985 to 0.989, minimum 0.931 to 0.934, no pair
       lower. Field menus 0.987 to 0.992, "question" dialogs 0.991 to 0.998, Mikage Hospital 3F
       0.966 to 0.988 (the ceiling strip is straight), Underground Passage B1F after a turn 0.958
@@ -615,6 +615,31 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - Re-compared on the item 31 scenes against the same PPSSPP pictures: all 78 pairs went
       up, none down. Mean 0.9889 to 0.9966, minimum 0.9340 to 0.9415. SEBEC 1F's field went
       from 0.934 to 0.9995 and its elevator door from 0.953 to 0.9998.
+36. **Fog, dithering, culling, drawing region and depth range** (2026-12-05). psprecomp's software
+    renderer now handles five more parts of the GE state (`external/psprecomp`, `src/render.c` and
+    `src/hle/ge.c`). Each pixel goes through them in the order of PPSSPP's software renderer: depth
+    range, alpha test, fog, depth test, blend, dither.
+    - Fog (FGE, FOG1, FOG2, FC): each transformed vertex gets a fog factor, (view z + FOG1) * FOG2,
+      in the new `psp_vertex.fog` (1 while fog is off). The factor is interpolated, floored to
+      1/256ths as in PPSSPP, and blends the colour toward FC. Not in through mode or clear mode.
+    - Dithering (DTE, DITH0-3): the 4x4 matrix of signed values is added to red, green and blue
+      after the blend, before clamping. Clear mode dithers too.
+    - Back-face culling (BCE, CULL): CULL picks the winding that is kept; the odd triangles of a
+      strip flip. Through mode is culled, clear mode never.
+    - Drawing region: REGION2 bounds the scissor's far corner; drawing stops at the nearer of the
+      two.
+    - Depth range (MINZ, MAXZ): transformed fragments outside it are dropped, in clear mode too.
+    - New `psp_draw_state` fields: `cull`, `cull_ccw`, `fog`, `fog_color`, `dither`,
+      `dither_matrix[16]`, `minz`, `maxz`. Test: `test_ge_features` in `tests/test_raster.c`.
+    - Left out because Persona never uses them (its library sends them once, at start-up):
+      stencil, logic ops, colour test, bone matrices and block transfers.
+    - `tools/scene_compare.py` now also reports `mad`, the mean absolute difference per channel
+      (0-255), beside the score.
+    - Re-compared on the item 31 scenes against the same PPSSPP pictures: every one of the 78
+      pairs closer by `mad`. Mean `mad` 3.28 to 1.50, largest 8.44 to 8.10. Score mean 0.9966 to
+      0.9968, minimum 0.9415 to 0.9412. The lowest pair, St. Hermelin Area after loading, differs
+      only in its drifting cloud backdrop, likely the moment of capture. The game state was the
+      same on both sides in every pair.
 
 Open issues:
 - Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the
@@ -631,8 +656,8 @@ Open issues:
   again in four more tries. It may have been the lost-shot limit (item 28), which looks the same
   from outside; that run's log was overwritten, so this is not confirmed. If it comes back, the
   stall report (item 27) in a `-DPERSONA_TRACE=ON` build shows where the code loops.
-- Renderer differences from PPSSPP (item 31): no dithering, one filter choice per primitive
-  and no mip levels.
+- Renderer differences from PPSSPP (item 31): one filter choice per primitive and no mip levels
+  (dithering added in item 36).
 
 ## Tool notes
 
