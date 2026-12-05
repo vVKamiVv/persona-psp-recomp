@@ -692,8 +692,9 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       listed in the README. Headless pictures at 10, 20 and 30 s of game time were byte-identical
       to the Windows build's. Not yet tested on Linux: the window, and sound through speakers.
       Without `PERSONA_BAISER` a window still needs Windows (psprecomp's Win32 window).
-    - macOS: Persona is not built or run there. BaiserPortableRenderer's CI builds it and runs
-      its tests on Windows, Ubuntu and macOS runners, which is the only macOS compile check.
+    - macOS: Persona is not built or run there. BaiserPortableRenderer built and passed its
+      tests once on a macOS CI runner (commit dd253e0), the only macOS compile check so far; its
+      CI now runs on Windows and Ubuntu only.
 
 Open issues:
 - Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the
