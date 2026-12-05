@@ -527,6 +527,7 @@ int main(int argc, char **argv) {
     fprintf(stderr, "  unimplemented firmware calls %llu\n", (unsigned long long)psp_hle_unimplemented_calls());
     if (psp_display_capture("build/last_frame.ppm") == 0)
         fprintf(stderr, "  screen saved to build/last_frame.ppm\n");
+    psp_ge_dump_stats(stderr);   /* incl. the GE commands not decoded: what the renderer lacks */
     psp_threadman_dump(stderr);
     psp_hle_dump_counts(stderr, getenv("PERSONA_COUNTS") ? atoi(getenv("PERSONA_COUNTS")) : 30);
     fflush(stderr);

@@ -11,6 +11,7 @@
 #include <psprecomp/cpu.h>
 #include <psprecomp/hle.h>
 #include <psprecomp/mem.h>
+#include <psprecomp/render.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -299,6 +300,10 @@ static void paint(uint32_t fb, uint32_t stride, uint32_t fmt) {
             else { uint16_t s = (uint16_t)v; memcpy(row + (x - g_x0) * 2, &s, 2); }
         }
     }
+    /* Written past psp_write: a renderer that keeps the framebuffer elsewhere is told. */
+    if (g_y1 > g_y0)
+        psp_render_vram_access(fb + ((uint32_t)g_y0 * stride + (uint32_t)g_x0) * bpp,
+                               (((uint32_t)(g_y1 - 1 - g_y0)) * stride + (uint32_t)(g_x1 - g_x0)) * bpp, 1);
 }
 
 /* sceDisplaySetFrameBuf(topaddr, width, format, sync): paint the panel into the
