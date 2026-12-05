@@ -13,6 +13,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#ifndef _WIN32                     /* the C11 Annex K names MSVC has, as POSIX spells them */
+#define gmtime_s(tm, t)    gmtime_r((t), (tm))
+#define localtime_s(tm, t) localtime_r((t), (tm))
+#endif
 
 #include "overlay_persona.h"
 
