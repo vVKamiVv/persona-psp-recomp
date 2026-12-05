@@ -294,6 +294,15 @@ static void hle_AvcCsc(void) {
     if (w > g_mv.width - x)  w = g_mv.width - x;
     if (h > g_mv.height - y) h = g_mv.height - y;
     if (w > (int)stride) w = (int)stride;
+    static uint32_t logged[4];  /* PSPRECOMP_VRAM_LOG: where movie frames go, each buffer once */
+    if (getenv("PSPRECOMP_VRAM_LOG")) {
+        int i = 0;
+        while (i < 4 && logged[i] && logged[i] != dest) i++;
+        if (i < 4 && !logged[i]) {
+            logged[i] = dest;
+            fprintf(stderr, "vram: movie frame %dx%d to 0x%08X stride %u\n", w, h, dest, stride);
+        }
+    }
     for (int r = 0; r < h; r++) {
         void *o = psp_mem_ptr(dest + (uint32_t)r * stride * 4, (uint32_t)w * 4);
         if (o) memcpy(o, g_mv.rgba + ((size_t)(y + r) * g_mv.width + x) * 4, (size_t)w * 4);

@@ -82,8 +82,10 @@ Tests (host code only): `ctest --test-dir build/game -C Release`
 Controls: arrows = d-pad, Z = ✕, X = ○, A = □, S = △, Q/W = L/R, Enter = Start,
 Backspace = Select, or an XInput controller.
 
-Headless runs can be scripted and captured frame by frame. Times and frame numbers count frames
-the game has presented (59.94 per second), and the game's clocks follow emulated time from a
+Headless runs can be scripted and captured frame by frame. Frame numbers count calls of
+`sceDisplaySetFrameBuf` and times are that count / 59.94. The game usually makes two calls per
+frame (docs/research.md, item 33), so a script second is about half a second of game time. The
+game's clocks follow emulated time from a
 fixed date. Headless runs repeat: the same script lands on the same frames every time
 (docs/research.md, item 24). The `seconds` argument is still wall time, so only how far a run
 gets depends on the host's speed:
@@ -125,6 +127,12 @@ gets depends on the host's speed:
   as `build/auto_NNN.ppm`.
 - `PERSONA_TRACE_FRAMES=3595-3596` logs to stderr every GPU command and primitive drawn after
   each of those frames, which make the next frame (here 3596-3597).
+- `PSPRECOMP_VRAM_LOG=1` logs to stderr how the game uses VRAM: each new draw target, depth
+  buffer, texture or CLUT read from VRAM, displayed buffer and movie destination, and, per flip,
+  the game's CPU reads and writes of VRAM. Each is logged once, with the flip number.
+- `PERSONA_FRAME_LOG=1` (a `-DPERSONA_TRACE=ON` build only) logs each distinct caller of the
+  game's frame step (0x08804EF0, module base 0x08804000 + 0xEF0) and of `sceDisplaySetFrameBuf`
+  (docs/research.md, item 33).
 
 On Windows, a headless run that presents no frame for 30 s (wall time) prints the last loop
 branch, the recent function trace and the threads, then exits with code 4. The loop branch and
