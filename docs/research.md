@@ -504,19 +504,40 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       - Texture coordinates are interpolated affinely in screen space (`sw_tri`); the PSP's are
         perspective-correct. The ceiling light strip on Mikage Hospital 3F zig-zags in the port
         and is straight in PPSSPP. This is likely also behind the SEBEC marble walls scoring 0.93.
+        Fixed in item 32.
       - Points and lines are not drawn (`sw_draw`): the outline boxes around items in the field
-        menu are missing, so every field menu scores 0.987.
+        menu are missing, so every field menu scores 0.987. Fixed in item 32.
       - No dithering: PPSSPP shows the GE's ordered dither pattern on 3D walls, the port's are
         smooth. The file's header lists stencil, fog, dithering, colour test and logic ops as not
         implemented.
       - The minify or magnify filter is chosen once per primitive and no mip levels are used
         (`tex_linear`); PPSSPP chooses per pixel.
     - Underground Passage B1F after a turn: PPSSPP shows a SEBEC-logo poster on the near-left
-      wall that the port draws as a plain dark wall. The cause is not found yet.
+      wall that the port draws as a plain dark wall. Fixed by the perspective correction in
+      item 32 (affine u and v ran the texture off the wall).
     - The other differences are animation phase (clouds, idle characters, the blinking colon of
       the clock) and one-pixel edges.
     - Not a difference: the SEBEC doors and the elevator's outer doors, with a dark navy lower
       half, look the same in PPSSPP.
+32. **Perspective-correct textures, lines and points** (2026-12-05). Two of the renderer
+    differences from item 31, fixed in psprecomp's software renderer (`external/psprecomp`).
+    - Texture coordinates: `project()` in `src/hle/ge.c` now keeps each transformed vertex's
+      clip-space w (`psp_vertex.w`, 0 in through mode). `sw_tri` in `src/render.c` interpolates
+      u/w, v/w and 1/w on screen, as the GE does; colour and depth stay screen-linear. Through
+      mode, and triangles whose three w are equal, keep the old affine sum, bit for bit.
+    - Lines and line strips: `sw_line` takes max(|dx|, |dy|) steps and leaves out the end
+      pixel, so a strip draws each joint once. A line running left or up starts one pixel back.
+      Gouraud shading interpolates the colour, flat shading takes the second vertex's colour.
+      Depth is linear; u and v are perspective-correct when both vertices are transformed. The
+      rule matches PPSSPP's software renderer. A point is one pixel in its vertex's colour.
+    - Tests: `test_perspective_texture` and `test_lines_and_points` in
+      `external/psprecomp/tests/test_raster.c`.
+    - Still not done: subpixel vertex positions (x and y are whole pixels), dithering, fog,
+      colour test, logic ops, stencil, and the per-pixel mip and filter choice.
+    - Re-compared on the item 31 scenes: mean 0.985 to 0.989, minimum 0.931 to 0.934, no pair
+      lower. Field menus 0.987 to 0.992, "question" dialogs 0.991 to 0.998, Mikage Hospital 3F
+      0.966 to 0.988 (the ceiling strip is straight), Underground Passage B1F after a turn 0.958
+      to 0.991 (the poster is back). What is left there is mostly one-pixel edges.
 
 Open issues:
 - Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the
@@ -533,9 +554,8 @@ Open issues:
   again in four more tries. It may have been the lost-shot limit (item 28), which looks the same
   from outside; that run's log was overwritten, so this is not confirmed. If it comes back, the
   stall report (item 27) in a `-DPERSONA_TRACE=ON` build shows where the code loops.
-- Renderer differences from PPSSPP (item 31): affine texture coordinates, no points or lines,
-  no dithering, one filter choice per primitive and no mip levels. A poster on Underground
-  Passage B1F that the port draws as a plain wall, cause not found yet.
+- Renderer differences from PPSSPP (item 31): no dithering, one filter choice per primitive
+  and no mip levels, whole-pixel vertex positions (one-pixel edges).
 
 ## Tool notes
 
