@@ -536,7 +536,7 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       edge functions subtract in 64 bits, so a far triangle fills the right pixels.
     - Tests: `test_perspective_texture` and `test_lines_and_points` in
       `external/psprecomp/tests/test_raster.c`.
-    - Still not done: subpixel vertex positions (x and y are whole pixels), dithering, fog,
+    - Still not done: subpixel vertex positions (x and y are whole pixels; done in item 35), dithering, fog,
       colour test, logic ops, stencil, and the per-pixel mip and filter choice.
     - Re-compared on the item 31 scenes: mean 0.985 to 0.989, minimum 0.931 to 0.934, no pair
       lower. Field menus 0.987 to 0.992, "question" dialogs 0.991 to 0.998, Mikage Hospital 3F
@@ -601,6 +601,21 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       projection with `sceGumPerspective` (0x08971918). It runs the frame step 0x08804EF0
       itself, so each pass is one game frame.
 
+35. **Subpixel positions** (2026-12-05). psprecomp's vertices now carry x and y in 12.4 fixed
+    point, as the GE rasterizes them, with PPSSPP's software renderer as the reference
+    (`external/psprecomp`, `src/render.c` and `src/hle/ge.c`).
+    - Transformed vertices round as PPSSPP's ClipToScreen: x * 16 + 0.375 minus the 12.4
+      offset, truncated. Through-mode positions keep a float's fraction.
+    - Triangles are sampled 7/16 into each pixel. A sample exactly on an edge goes to the
+      triangle for which that edge is not a right side or flat bottom.
+    - A sprite draws the pixels whose centre lies within its corners, both included. Lines
+      take max(|dx|, |dy|) / 16 steps; a line running left or up starts one subpixel back.
+    - Test: `test_subpixel` in `tests/test_raster.c` (a half-pixel sprite, and two triangles
+      with fractional corners that share an edge: no pixel drawn twice or missed).
+    - Re-compared on the item 31 scenes against the same PPSSPP pictures: all 78 pairs went
+      up, none down. Mean 0.9889 to 0.9966, minimum 0.9340 to 0.9415. SEBEC 1F's field went
+      from 0.934 to 0.9995 and its elevator door from 0.953 to 0.9998.
+
 Open issues:
 - Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the
   end of a movie, and only one movie at a time is modelled.
@@ -617,7 +632,7 @@ Open issues:
   from outside; that run's log was overwritten, so this is not confirmed. If it comes back, the
   stall report (item 27) in a `-DPERSONA_TRACE=ON` build shows where the code loops.
 - Renderer differences from PPSSPP (item 31): no dithering, one filter choice per primitive
-  and no mip levels, whole-pixel vertex positions (one-pixel edges).
+  and no mip levels.
 
 ## Tool notes
 
