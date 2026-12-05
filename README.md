@@ -69,6 +69,13 @@ Movies need FFmpeg's H.264 decoder. `FFMPEG_DIR` points at a prebuilt FFmpeg wit
 `lib/`. PPSSPP's LGPL build works: `git clone https://github.com/hrydgard/ppsspp-ffmpeg`, then use
 its `Windows/x86_64`. Without `FFMPEG_DIR` the game still builds, and movies are skipped.
 
+`PERSONA_BAISER_DIR` (optional) points at a BaiserPortableRenderer checkout, a separate
+repository. With it, window mode uses an SDL3 window, SDL3 gamepads and SDL3 audio. The window
+draws through SDL's GPU API (Direct3D 12 or Vulkan), scaled with the PSP's aspect, at the
+display's refresh rate. SDL3 is downloaded on the first configure, so that needs internet. If
+the SDL3 window or audio does not open, the Win32 window and waveOut are used. Without
+`PERSONA_BAISER_DIR` nothing changes.
+
 `persona.exe [image] [root] [seconds] [iso]` runs the game headless for `seconds`, reading disc
 sectors straight from the ISO, then prints a report and saves the screen to `build/last_frame.ppm`.
 With `seconds` = 0 it opens a window instead and runs until you close it:
@@ -81,6 +88,11 @@ Tests (host code only): `ctest --test-dir build/game -C Release`
 
 Controls: arrows = d-pad, Z = ✕, X = ○, A = □, S = △, Q/W = L/R, Enter = Start,
 Backspace = Select, or an XInput controller.
+
+With the SDL3 window (`PERSONA_BAISER_DIR`), any gamepad SDL3 knows works. Its buttons are mapped
+by position: south = ✕, east = ○, west = □, north = △, shoulders and triggers = L/R, Start and
+Back = Start and Select, left stick = analog stick. F11 or Alt+Enter turns borderless
+fullscreen on and off; F2 switches between sharp (nearest) and smooth (linear) scaling.
 
 Headless runs can be scripted and captured frame by frame. Frame numbers count calls of
 `sceDisplaySetFrameBuf` and times are that count / 59.94. The game usually makes two calls per

@@ -647,6 +647,21 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       byte-identical. The GE features still missing are listed in psprecomp's
       `docs/RENDERER.md`, "Not yet built".
 
+37. **An SDL3 window, optional** (2026-12-05). With `PERSONA_BAISER_DIR` pointing at a
+    BaiserPortableRenderer checkout, window mode uses an SDL3 window, input and audio instead of
+    the Win32 window, XInput and waveOut, which stay as the fallback and the default build.
+    - The window runs on a host thread of its own, as the Win32 one did: the boot thread is a
+      guest thread in psprecomp's cooperative scheduler, so waiting there for the display would
+      stall the game. SDL's video is started on that window thread too, since SDL pumps events
+      only on the thread that started it.
+    - The picture goes through SDL's GPU API: the 480x272 display uploaded each refresh, scaled
+      with the PSP's aspect, presented with vsync. F11 or Alt+Enter is borderless fullscreen,
+      F2 switches sharp and smooth scaling.
+    - Gamepads are mapped by position (the south button is Cross), with XInput's dead zone and
+      trigger threshold, and read while the window is unfocused, as XInput was.
+    - Play-tested on Windows: picture, keyboard, fullscreen, scaling and a clean exit. Not yet
+      checked: sound by ear and a real gamepad.
+
 Open issues:
 - Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the
   end of a movie, and only one movie at a time is modelled.

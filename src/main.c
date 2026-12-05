@@ -10,6 +10,9 @@
 #include <psprecomp/mem.h>
 #include <psprecomp/module.h>
 #include <psprecomp/window.h>
+#ifdef PERSONA_BAISER
+#include <bpr/platform.h>                            /* the SDL3 window, when built with it */
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -473,8 +476,13 @@ int main(int argc, char **argv) {
     /* With PSPRECOMP_REAL_THREADS, module_start only starts the game's threads;
      * they run while the boot thread keeps yielding (docs/THREADING.md). */
     if (seconds <= 0) {
+        int (*closed)(void) = psp_window_closed;
+#ifdef PERSONA_BAISER
+        if (bpr_window_start("Persona", 0) == 0) closed = bpr_window_closed;
+        else
+#endif
         if (psp_window_start("Persona", 0) != 0) { fprintf(stderr, "persona: cannot open a window\n"); return 1; }
-        while (!psp_exit_requested() && !psp_window_closed())
+        while (!psp_exit_requested() && !closed())
             psp_threadman_yield();
         fflush(stderr);
         _exit(0);
