@@ -579,6 +579,27 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       CLUT, display buffer, movie destination and, per flip, the guest CPU's reads and writes
       of VRAM, once each with the flip number. `PERSONA_FRAME_LOG=1` (trace build) logs each
       distinct caller of the frame step and of `sceDisplaySetFrameBuf` (README: Build).
+34. **Dungeon walking and turning** (2026-12-05). Measured on B1F of the Underground Passage
+    by dumping RAM at every flip during one turn and one step (a deterministic run with `@`
+    entries, item 24), then finding the writers with `watch` in a trace build.
+    - The dungeon struct (address at 0x08CCBD5C, item 29) holds the camera as two points:
+      the eye at +0x00/+0x04/+0x08 and the point looked at at +0x0C/+0x10/+0x14, as floats
+      with whole values. The eye stays at height 150. A cell is 300 units; the eye sits 3
+      units behind the cell's centre and the target about 120 units ahead of it.
+    - Walking (0x08857758): the eye and the target move 30 units per game frame in a straight
+      line, so a step takes 10 frames. The new cell (+0x2A/+0x2C) is set when the step starts;
+      +0x32 is 1 while it runs, and the step countdown (+0x38) drops when it ends.
+    - Turning (0x0885555C): +0x34 holds the angle still to turn, 1024 for 90 degrees. Each
+      frame adds a fixed amount to it (-126 for a right turn), then computes sin and cos in
+      double precision, rounds them to 4.12 fixed point and rebuilds the eye and the target
+      around the cell's centre. A turn takes about 8 frames, the last one shorter.
+    - Both are loops that draw their own frames: each pass advances the state and calls the
+      dungeon draw 0x08854448 (from 0x088556E8 in the turn, 0x08857820 and 0x0885793C in the
+      walk). The draw function sets the camera with `sceGumMatrixMode(VIEW)`, identity, one
+      call with a constant (0x08973A84, its argument read from 0x08A5DD0C) and
+      `sceGumLookAt` (0x08972014) on the struct's eye, target and up vector (+0x18), then the
+      projection with `sceGumPerspective` (0x08971918). It runs the frame step 0x08804EF0
+      itself, so each pass is one game frame.
 
 Open issues:
 - Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the
