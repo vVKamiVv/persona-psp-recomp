@@ -640,6 +640,12 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       0.9968, minimum 0.9415 to 0.9412. The lowest pair, St. Hermelin Area after loading, differs
       only in its drifting cloud backdrop, likely the moment of capture. The game state was the
       same on both sides in every pair.
+    - Morphing (MW0-7, the VTYPE morph count): the stride used to count one vertex set, so a
+      morphed primitive read the wrong data. Each vertex now sums its sets, weighted, as
+      PPSSPP's morph decoders do; in through mode only the colour is blended, and position
+      and texture coordinates are the first set's. Persona does not morph: its 78 scene pictures came out
+      byte-identical. The GE features still missing are listed in psprecomp's
+      `docs/RENDERER.md`, "Not yet built".
 
 Open issues:
 - Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the
