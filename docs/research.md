@@ -530,6 +530,9 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       Gouraud shading interpolates the colour, flat shading takes the second vertex's colour.
       Depth is linear; u and v are perspective-correct when both vertices are transformed. The
       rule matches PPSSPP's software renderer. A point is one pixel in its vertex's colour.
+    - Vertices just in front of the eye project billions of pixels away. `ge.c` holds screen
+      positions within +-2^28 (a float to int conversion out of range is undefined), and the
+      edge functions subtract in 64 bits, so a far triangle fills the right pixels.
     - Tests: `test_perspective_texture` and `test_lines_and_points` in
       `external/psprecomp/tests/test_raster.c`.
     - Still not done: subpixel vertex positions (x and y are whole pixels), dithering, fog,
