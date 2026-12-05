@@ -256,8 +256,9 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       neighbours (it finds the dialogue glitch above); `tools/contact_sheet.py` tiles captures
       into one PNG. After the fixes, 3,051 frames (dialogue, examining, walking, camera turns)
       have no outliers.
-    - Persona renders at 30 fps: each picture is flipped twice, alternating between the two
-      framebuffers at VRAM 0x000000 and 0x088000.
+    - Each picture shows up in two flips, alternating between the two framebuffers at VRAM
+      0x000000 and 0x088000. This is not 30 fps: the game sets the display buffer twice per
+      frame (item 33).
 20. **Hospital to the first battle, headless** (2026-12-03). From a suspend save on Mikage
     Hospital 3F, CONTINUE works headless: the title is "press any button", then NEW GAME /
     LOAD GAME / CONTINUE, and CONTINUE asks "Continue from a suspend save?".
@@ -541,6 +542,43 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       lower. Field menus 0.987 to 0.992, "question" dialogs 0.991 to 0.998, Mikage Hospital 3F
       0.966 to 0.988 (the ceiling strip is straight), Underground Passage B1F after a turn 0.958
       to 0.991 (the poster is back). What is left there is mostly one-pixel edges.
+33. **Frame loop, VRAM use and matrices** (2026-12-05). What a hardware renderer and a
+    higher frame rate would have to deal with, measured on the item 31 scenes and one battle.
+    - Frame step 0x08804EF0(n) (module base 0x08804000 + 0xEF0): one game frame (0x088045F8),
+      then n-1 more vblanks without new game logic. 235 of its 262 static callers pass n = 0;
+      literal values elsewhere are 2 (0x088B6FF0), 8 (0x0883D770), 10 and 60 (0x088B646C,
+      0x088B64CC). In the hospital, a dungeon and the title every call at run time passed n = 0.
+    - Begin frame 0x08805594: picks the draw buffer by the parity of the frame counter
+      (0x08AF5804), sets up the GE (depth buffer at VRAM 0x110000, viewport 480x272) and calls
+      `sceDisplaySetFrameBuf` with the current buffer (sync 1). End frame 0x08805824:
+      `sceGuSync`, `sceDisplayWaitVblankCB`, `sceGuSwapBuffers` (a second `SetFrameBuf`,
+      sync 0), counter += 1, `sceDisplayGetVcount`. It stores the vblanks the frame took at
+      0x08A6750C and CPU/GE load (percent of a vblank) at 0x08AF5814/0x08AF5810. Nothing
+      reads 0x08A6750C (read watch): it is a meter, not a time step.
+    - So the logic is fixed-step, one update per frame, and the game aims for 60 fps. In
+      PPSSPP at real time the intro and title run at 60 frames a second and the Mikage
+      Hospital field at 40 (standing and walking), sampled from the frame counter. The port
+      runs the field at about 60 frames per second of emulated time (game frame counter against
+      the virtual clock, not script time), so the field plays up
+      to 1.5 times as fast as in PPSSPP. Walking speed in the city is per update (item 29).
+    - VRAM: two 8888 framebuffers at 0x000000 and 0x088000 (stride 512), one 16-bit depth
+      buffer at 0x110000. No texture or CLUT is read from VRAM in any scene, so nothing renders
+      to a texture. Movies decode to main RAM (0x08D19010 and 0x08DA1010, alternating, 480x272,
+      stride 512). The system dialogs (item 17) draw into the framebuffer from the host.
+    - The CPU touches VRAM in one place: at the start of a battle 0x0886665C copies 0xBF400
+      bytes from the displayed buffer (picked by the counter's parity, base from
+      `sceGeEdramGetAddr`) to main RAM, for the battle's opening effect. The copy runs past
+      the framebuffer into the depth buffer. A renderer that keeps pixels off the CPU has to
+      read the buffer back there.
+    - Matrices: every WORLD, VIEW and PROJ upload (GE 0x3A-0x3F) comes from one libgu
+      routine, 0x0897761C, called only by 0x08976038, called only by the flush loop 0x089749E8
+      (four slots, table 0x08B9ECD0, 12 bytes each, dirty flags 0x08B9ED00). The flush runs
+      from 0x08974808, which seven draw paths call (0x0884D24C, 0x0884D4EC, 0x0884D76C,
+      0x0884DC28, 0x088676AC, 0x08867DA0, 0x08868260). No bone matrices (0x2A/0x2B).
+    - Tools: `PSPRECOMP_VRAM_LOG=1` logs each new draw target, depth buffer, VRAM texture or
+      CLUT, display buffer, movie destination and, per flip, the guest CPU's reads and writes
+      of VRAM, once each with the flip number. `PERSONA_FRAME_LOG=1` (trace build) logs each
+      distinct caller of the frame step and of `sceDisplaySetFrameBuf` (README: Build).
 
 Open issues:
 - Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the

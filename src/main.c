@@ -381,6 +381,34 @@ static void on_budget(void) {
     exit(3);
 }
 
+/* PERSONA_FRAME_LOG=1, trace build only: each distinct call of the game's
+ * frame step 0x08804EF0(n) -- one game frame, then n-1 more vblanks showing
+ * the same picture -- by caller (research.md item 33). */
+static void frame_log(uint32_t addr) {
+    (void)addr;
+    static uint64_t seen[512];
+    static int n;
+    const uint32_t ra = psp_cpu.r[PSP_REG_RA], arg = psp_cpu.r[PSP_REG_A0];
+    const uint64_t key = (uint64_t)ra << 32 | arg;
+    for (int i = 0; i < n; i++) if (seen[i] == key) return;
+    if (n < 512) seen[n++] = key;
+    fprintf(stderr, "persona: frame step n %u from 0x%08X at frame %u\n", arg, ra - 8, g_flips);
+}
+
+/* And each distinct caller of sceDisplaySetFrameBuf (import stub 0x0898117C),
+ * with its buffer and sync argument: a game frame sets the buffer twice. */
+static void flip_log(uint32_t addr) {
+    (void)addr;
+    static uint64_t seen[64];
+    static int n;
+    const uint32_t ra = psp_cpu.r[PSP_REG_RA], top = psp_cpu.r[PSP_REG_A0], sync = psp_cpu.r[PSP_REG_A3];
+    const uint64_t key = (uint64_t)ra << 32 | (top & 0x00FFFFFFu) | (uint64_t)sync << 24;
+    for (int i = 0; i < n; i++) if (seen[i] == key) return;
+    if (n < 64) seen[n++] = key;
+    fprintf(stderr, "persona: SetFrameBuf 0x%08X sync %u from 0x%08X at frame %u (game frame %u)\n",
+            top, sync, ra - 8, g_flips, psp_read32(0x08AF5804u));
+}
+
 int main(int argc, char **argv) {
     const char *image = argc > 1 ? argv[1] : "extracted/EBOOT.reloc.prx";
     const char *root  = argc > 2 ? argv[2] : "extracted";
@@ -476,6 +504,10 @@ int main(int argc, char **argv) {
         return 1;
     }
     persona_flip_hook = on_flip;
+    if (getenv("PERSONA_FRAME_LOG")) {
+        psp_trace_watch_add(0x08804EF0u, frame_log);
+        psp_trace_watch_add(0x0898117Cu, flip_log);
+    }
 #ifdef _WIN32
     CloseHandle(CreateThread(NULL, 0, stall_watch, NULL, 0, NULL));
 #endif
