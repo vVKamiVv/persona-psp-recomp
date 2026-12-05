@@ -18,6 +18,7 @@
 #include <psprecomp/dispatch.h>
 #include <psprecomp/hle.h>
 #include <psprecomp/mem.h>
+#include <psprecomp/render.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -307,6 +308,7 @@ static void hle_AvcCsc(void) {
         void *o = psp_mem_ptr(dest + (uint32_t)r * stride * 4, (uint32_t)w * 4);
         if (o) memcpy(o, g_mv.rgba + ((size_t)(y + r) * g_mv.width + x) * 4, (size_t)w * 4);
     }
+    psp_render_vram_access(dest, (uint32_t)h * stride * 4, 1);   /* host writes: a GPU backend's copy is stale */
     psp_ret(0);
 }
 

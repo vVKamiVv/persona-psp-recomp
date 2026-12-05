@@ -11,7 +11,8 @@
 #include <psprecomp/module.h>
 #include <psprecomp/window.h>
 #ifdef PERSONA_BAISER
-#include <bpr/platform.h>                            /* the SDL3 window, when built with it */
+#include <bpr/bpr.h>                                 /* the GPU backend, when built with it */
+#include <bpr/platform.h>                            /* the SDL3 window */
 #endif
 
 #include <stdio.h>
@@ -441,6 +442,14 @@ static int run(int argc, char **argv) {
     persona_mpeg_register();
     persona_atrac_register();
     persona_overlay_register();
+#ifdef PERSONA_BAISER
+    /* PERSONA_RENDERER=baiser draws with the GPU; the software rasterizer still
+     * draws into VRAM beside it, for the game's CPU and for BPR_CHECK. */
+    if (getenv("PERSONA_RENDERER") && strcmp(getenv("PERSONA_RENDERER"), "baiser") == 0) {
+        if (bpr_backend.init(480, 272) == 0) psp_render_use(&bpr_backend);
+        else fprintf(stderr, "persona: no GPU backend, drawing in software\n");
+    }
+#endif
     /* PERSONA_SAVE_ROOT=<dir> keeps a run's saves in <dir>/ms instead, so runs side by side don't share them. */
     persona_savedata_register(getenv("PERSONA_SAVE_ROOT") ? getenv("PERSONA_SAVE_ROOT") : root);
     const double seconds = run_seconds(argc, argv);
@@ -540,6 +549,9 @@ static int run(int argc, char **argv) {
     psp_ge_dump_stats(stderr);   /* incl. the GE commands not decoded: what the renderer lacks */
     psp_threadman_dump(stderr);
     psp_hle_dump_counts(stderr, getenv("PERSONA_COUNTS") ? atoi(getenv("PERSONA_COUNTS")) : 30);
+#ifdef PERSONA_BAISER
+    bpr_backend_report();
+#endif
     fflush(stderr);
     _Exit(0); /* guest host threads are still live; skip teardown (THREADING.md) */
 }
