@@ -1119,14 +1119,16 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       partial frame is drawn again from the picture before. A frame fails on a pixel off by more
       than 8 in a channel (texture projection may have 100: texel edges a float apart round
       differently) or a mean over 0.1; the run fails on a blend approximated, a texture not
-      drawn or a primitive in software no frame asks for. Later frames: the doubled-alpha blend
+      drawn or a primitive left to the software. Later frames: the doubled-alpha blend
       factors, strict depth tests between near-equal depths, and what Persona never draws (every
       texture format, 16-bit framebuffers, every blend op, the texture functions, lines and
       points, partial clears, transformed primitives, a target drawn as a texture, a 512 x 512
-      target past the 480 x 272 a screen shows). The renderer's
-      known gaps there have measured allowances in the test: blends on 16-bit framebuffers keep
-      8 bits between layers and drop the dither on the destination's colour, and the
-      absolute-difference op is drawn as max.
+      target past the 480 x 272 a screen shows, the stencil from triangles that overlap each
+      other). Since the renderer reads its target in the shader for what the GPU's blending
+      can't do, blends on 16-bit framebuffers, the absolute-difference op, the stencil, logic
+      ops and partial write masks match the software; Persona's own scenes draw none of these.
+      What is left on 16-bit framebuffers is a gradient's colour landing on an exact half,
+      which the two round either way (one 16-bit step on under 200 pixels, allowed).
     - Copy-backs: in a headless dungeon walk, all 980 GPU-to-VRAM copy-backs came from the
       script reading the screen (`settle` and `shot`), none from the game.
 
