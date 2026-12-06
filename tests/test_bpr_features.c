@@ -3,7 +3,8 @@
  * texture projection, which the GPU draws, and stencil, a logic op and a
  * partial write mask, which the software draws a primitive at a time while the
  * GPU draws the rest, and a frame that paints over only part of the last one,
- * drawn again from the picture before (BPR_REDRAW_CHECK). One frame each; run
+ * drawn again from the picture before (BPR_REDRAW_CHECK); then the doubled-alpha
+ * blend factors and strict depth tests between near-equal depths. One frame each; run
  * with BPR_CHECK=1 and BPR_CHECK_DIR,
  * the renderer compares the two pictures at each present and writes the pair
  * of any frame that differs there. Skipped without a GPU. */
@@ -18,7 +19,8 @@
 
 #define FB     0x04000000u
 #define TEX    0x08900000u
-#define FRAMES 6
+#define FRAMES 8
+#define ZBUF   0x04088000u
 
 static psp_draw_state base(void) {
     psp_draw_state st;
@@ -163,6 +165,62 @@ int main(void) {
     bpr_backend.present(FB, 512, 3);
     s = base();
     sprite(&s, 200, 60, 300, 200, 0, 0, 0, 0, 0xFF00C0FF);
+    bpr_backend.present(FB, 512, 3);
+
+    /* 6: the doubled-alpha blend factors (2 * As, 1 - 2 * As on either side; 2 * Ad
+     * and 1 - 2 * Ad, which the software draws), over bands of destination alpha. */
+    for (int b = 0; b < 4; b++) {
+        psp_draw_state c = base();
+        c.clear = c.clear_color = c.clear_alpha = 1;
+        static const uint32_t band[4] = { 0x00402010, 0x50103060, 0xA0606020, 0xFF204080 };
+        sprite(&c, 0, b * 68, 480, b * 68 + 68, 0, 0, 0, 0, band[b]);
+    }
+    static const int factors[6][3] = { { 6, 7, 0 }, { 2, 6, 0 }, { 6, 0, 0 }, { 8, 9, 0 }, { 7, 1, 1 }, { 4, 7, 0 } };
+    for (int i = 0; i < 6; i++) {
+        s = base();
+        s.blend = 1;
+        s.blend_src = factors[i][0];
+        s.blend_dst = factors[i][1];
+        s.blend_op = factors[i][2];
+        const int x0 = 4 + i * 79, x1 = x0 + 75;
+        const psp_vertex q4[4] = { vx(x0, 0, 0, 0, 0x003080F0), vx(x1, 0, 0, 0, 0xFF3080F0),
+                                   vx(x0, 272, 0, 0, 0x00F08030), vx(x1, 272, 0, 0, 0xFFF08030) };
+        bpr_backend.draw(PSP_PRIM_TRIANGLE_STRIP, q4, 4, &s);
+    }
+    bpr_backend.present(FB, 512, 3);
+
+    /* 7: strict depth tests between near-equal depths: a grid of quads, then the same
+     * grid split the other way a third of a unit nearer (less, top) and farther
+     * (greater, bottom). Each pixel's depth lies at least 0.0375 from a rounding step,
+     * so the software's rounding decides every one. */
+    {
+        psp_draw_state c = base();
+        c.clear = c.clear_color = c.clear_alpha = c.clear_depth = 1;
+        c.zaddr = ZBUF;
+        c.zbw = 512;
+        sprite(&c, 0, 0, 480, 272, 0, 0, 0, 0, 0xFF000000);
+        for (int pass = 0; pass < 2; pass++) {
+            psp_draw_state d = c;
+            d.clear = d.clear_color = d.clear_alpha = d.clear_depth = 0;
+            d.ztest = d.zwrite = 1;
+            const uint32_t col = pass ? 0xFF00FFFF : 0xFF804020;
+            for (int gy = 0; gy < 272; gy += 34)
+                for (int gx = 0; gx < 480; gx += 40) {
+                    psp_vertex g[4] = { vx(gx, gy, 0, 0, col), vx(gx + 40, gy, 0, 0, col),
+                                        vx(gx, gy + 34, 0, 0, col), vx(gx + 40, gy + 34, 0, 0, col) };
+                    const float off = !pass ? 0.0f : gy < 136 ? -0.3f : 0.3f;
+                    d.zfunc = !pass ? 1 : gy < 136 ? 4 : 6;     /* always, less, greater */
+                    for (int k = 0; k < 4; k++) g[k].z = 1000.0f + 37.3f * (float)(gx + 40 * (k & 1)) +
+                                                         11.7f * (float)(gy + 34 * (k >> 1)) + off;
+                    if (pass) {
+                        const psp_vertex h[6] = { g[0], g[1], g[3], g[0], g[3], g[2] };
+                        bpr_backend.draw(PSP_PRIM_TRIANGLES, h, 6, &d);
+                    } else {
+                        bpr_backend.draw(PSP_PRIM_TRIANGLE_STRIP, g, 4, &d);
+                    }
+                }
+        }
+    }
     bpr_backend.present(FB, 512, 3);
     bpr_backend_report();
 
