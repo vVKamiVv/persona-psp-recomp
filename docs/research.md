@@ -1124,7 +1124,8 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       texture format, 16-bit framebuffers, every blend op, the texture functions, lines and
       points, partial clears, transformed primitives, a target drawn as a texture, a 512 x 512
       target past the 480 x 272 a screen shows, the stencil from triangles that overlap each
-      other). Since the renderer reads its target in the shader for what the GPU's blending
+      other, depth the GPU wrote read as a texture through VRAM's mirror at 0x04600000: the
+      renderer copies its depth back first, and the run fails unless that matches the software's). Since the renderer reads its target in the shader for what the GPU's blending
       can't do, blends on 16-bit framebuffers, the absolute-difference op, the stencil, logic
       ops and partial write masks match the software; Persona's own scenes draw none of these.
       What is left on 16-bit framebuffers is a gradient's colour landing on an exact half,

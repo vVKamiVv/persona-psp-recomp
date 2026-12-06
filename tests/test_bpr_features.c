@@ -26,7 +26,7 @@
 #define FB     0x04000000u
 #define TEX    0x08900000u
 #define TEXF   0x08910000u      /* frame 8's textures, 0x2000 apart */
-#define FRAMES 19
+#define FRAMES 20
 #define ZBUF   0x04088000u
 #define FB16   0x04100000u      /* the 16-bit framebuffers */
 #define RTT    0x04150000u      /* a target drawn as a texture */
@@ -605,6 +605,42 @@ int main(void) {
         }
     }
     bpr_backend.present(FB, 512, 3);
+
+    /* 19: depth the GPU wrote, read as a 565 texture through VRAM's linear-depth mirror
+     * (0x04600000 on): the renderer copies its depth back to VRAM first, which with
+     * BPR_CHECK it compares with the software's (counted in the report). Depths run 64 a
+     * pixel from a whole number, so no pixel lies near a rounding step. */
+    {
+        psp_draw_state c = base();
+        c.clear = c.clear_color = c.clear_alpha = c.clear_depth = 1;
+        c.zaddr = ZBUF;
+        c.zbw = 512;
+        sprite(&c, 0, 0, 480, 272, 0, 0, 0, 0, 0xFF000000);
+        psp_draw_state d = c;
+        d.clear = d.clear_color = d.clear_alpha = d.clear_depth = 0;
+        d.ztest = d.zwrite = 1;
+        d.zfunc = 1;
+        psp_vertex g[4] = { vx(0, 0, 0, 0, 0xFF204060), vx(480, 0, 0, 0, 0xFF204060), vx(0, 272, 0, 0, 0xFF204060),
+                            vx(480, 272, 0, 0, 0xFF204060) };
+        g[0].z = g[2].z = 1000.0f;
+        g[1].z = g[3].z = 1000.0f + 64.0f * 480.0f;
+        bpr_backend.draw(PSP_PRIM_TRIANGLE_STRIP, g, 4, &d);
+        d.zfunc = 7;                        /* greater or equal */
+        psp_vertex h[4] = { vx(100, 60, 0, 0, 0xFF60A020), vx(300, 60, 0, 0, 0xFF60A020), vx(100, 200, 0, 0, 0xFF60A020),
+                            vx(300, 200, 0, 0, 0xFF60A020) };
+        for (int k = 0; k < 4; k++) h[k].z = 40000.0f;
+        bpr_backend.draw(PSP_PRIM_TRIANGLE_STRIP, h, 4, &d);
+        psp_draw_state t = base();
+        t.tex_enable = 1;
+        t.tex_addr = 0x04600000u + (ZBUF - FB);
+        t.tex_bw = t.tex_w = t.tex_h = 512;
+        t.tex_fmt = PSP_TPSM_565;
+        t.tex_func = 3;
+        psp_mem_vram_quiet(+1);             /* as the GE draws: the renderer's own read copies depth back */
+        sprite(&t, 0, 0, 480, 272, 0, 0, 480, 272, 0xFFFFFFFF);
+        psp_mem_vram_quiet(-1);
+    }
+    bpr_backend.present(FB, 512, 3);
     bpr_backend_report();
 
     /* The renderer writes the pair of every frame that differs at all (BPR_CHECK_MIN=0). */
@@ -627,7 +663,7 @@ int main(void) {
     fflush(stderr);
     FILE *lf = fopen(log, "rb");
     char line[1024];
-    int from_before = 0, counted = 0;
+    int from_before = 0, counted = 0, zcounted = 0;
     while (lf && fgets(line, sizeof line, lf)) {
         const char *m = strstr(line, "drawn again: mad ");
         if (m && atof(m + 17) > 0) { printf("FAIL a redraw differs: %s", line); failures++; }
@@ -644,13 +680,25 @@ int main(void) {
                 failures++;
             }
         }
+        /* Frame 19's depth copied back, like the software's on every pixel. */
+        unsigned long long zcopies, zmiss;
+        if ((m = strstr(line, "pictures copied back to VRAM; ")) != NULL &&
+            sscanf(m, "pictures copied back to VRAM; %llu depth buffers copied back, %llu pixels", &zcopies,
+                   &zmiss) == 2) {
+            zcounted = 1;
+            if (!zcopies || zmiss) {
+                printf("FAIL %llu depth buffers copied back, %llu pixels unlike the software's (want some, none)\n",
+                       zcopies, zmiss);
+                failures++;
+            }
+        }
         if ((m = strstr(line, " drawn again from the picture before")) != NULL) {
             while (m > line && m[-1] >= '0' && m[-1] <= '9') m--;
             from_before = atoi(m);
         }
     }
     if (lf) fclose(lf);
-    if (!counted) { printf("FAIL the renderer's report is missing\n"); failures++; }
+    if (!counted || !zcounted) { printf("FAIL the renderer's report is missing\n"); failures++; }
     if (from_before < 1) { printf("FAIL the partial frame was not drawn again from the picture before\n"); failures++; }
     printf("test_bpr_features: %d failures in %d frames\n", failures, FRAMES);
     return failures != 0;
