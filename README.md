@@ -107,8 +107,8 @@ in software`), the software renderer draws as before. `BPR_CHECK=1` compares the
 frame and logs the difference; `BPR_CHECK_DIR=<dir>` saves frames that differ as PPM pairs
 (docs/research.md, item 39). The headless report then ends with a `bpr:` line.
 
-With the GPU renderer, three more variables draw beyond the PSP's picture (docs/research.md, item 40; headless
-only so far, not yet tried in the window, performance not yet measured):
+With the GPU renderer, three more variables draw beyond the PSP's picture (docs/research.md, item 40; 8x with
+4x MSAA keeps 60 frames a second in the window, item 43):
 - `PERSONA_SCALE=<1-8>` draws at that many times 480×272 (default 1). `0` picks the smallest
   whole multiple that covers the display's height (8 on a 2160-pixel-high display).
 - `PERSONA_MSAA=<2|4|8>` turns on multisample anti-aliasing, reduced to what the GPU supports.
@@ -117,7 +117,7 @@ only so far, not yet tried in the window, performance not yet measured):
 
 The GPU renderer also loads texture packs made for PPSSPP for this game, unchanged (docs/research.md, item 41):
 PNG, DDS, KTX2 and ZIM images, mip levels, `textures.zip` and the `[games]` entry for ULUS10432. An HD UI
-pack draws correctly at 2x. Movie frames are left alone unless the pack asks, and above 1x they are drawn
+pack draws correctly at 2x, and textures get the same names as in PPSSPP's own dumps. Movie frames are left alone unless the pack asks, and above 1x they are drawn
 with a bicubic filter. The software renderer ignores packs:
 - `PERSONA_TEXTURES=<folder>` is the pack: `textures.ini` (or `textures.zip`) and images. Default
   `<root>/ms/PSP/TEXTURES/ULUS10432` (`<root>` as below, so `extracted/...`), where PPSSPP keeps it on
@@ -128,7 +128,8 @@ with a bicubic filter. The software renderer ignores packs:
 `PERSONA_SMOOTH=1` (GPU renderer only) draws frames in between the game's, so a display faster than
 the game's frame rate gets a new picture at every refresh (docs/research.md, item 42). In the dungeon,
 walks, side steps and turns follow the game's own camera with no delay; elsewhere the picture is
-blended between the last two frames, one frame late. Checked headless only, not yet in the window.
+blended between the last two frames, one frame late. On a 144 Hz display it presents at every refresh
+(docs/research.md, item 43).
 
 The save/load dialog panel, which the port draws into VRAM itself, stays at the PSP's detail.
 

@@ -138,6 +138,8 @@ int persona_camera_capture(void *out) {
             return 0;
         }
         const int axis = fabsf(v[0]) > 0 ? 0 : 2, other = 2 - axis;
+        /* On a ramp the height changes too, by the floor's steps (25, 5, 25, ... units a
+         * frame): no rule to carry on, so left to the frames as drawn, as is a floor change. */
         if (!had || !learnt[face] || v[1] != 0 || v[other] != 0) return 0;
         const float rest = centre[axis] + rest_off[face][axis], off = s.c.eye[axis] - rest, speed = fabsf(v[axis]);
         memcpy(s.to, s.c.eye, sizeof s.to);
