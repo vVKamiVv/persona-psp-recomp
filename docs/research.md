@@ -716,8 +716,10 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       above 4, with the running mean and the worst frame. `BPR_CHECK_DIR=<folder>` saves the first
       20 frames above `BPR_CHECK_MIN` (default 1), from frame `BPR_CHECK_FROM` on, as
       `fNNNNNN_gpu.ppm` and `fNNNNNN_sw.ppm` pairs.
-    - The headless report ends with a `bpr:` line: render targets, pipelines, primitives not drawn
-      (too many vertices), textures not drawn and blends approximated.
+    - The headless report ends with a `bpr:` line: render targets, pipelines, textures not drawn,
+      blends approximated and primitives drawn in software (stencil, logic op, colour test or a
+      write mask keeping part of a channel; Persona's scenes send none). (A primitive too long for one batch, over 10,920 vertices, was
+      once skipped and counted there; since 2026-12-06 it is split into pieces.)
     - Rules the GPU path had to follow to match the software rasterizer:
       - The GE samples a pixel 7/16 into it (item 35), so triangles are shifted by 1/16 pixel.
       - Sprites cover the pixel centres within their corners, the far edge included.
