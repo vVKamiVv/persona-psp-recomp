@@ -33,8 +33,8 @@ The bring-up log and open issues are in [docs/research.md](docs/research.md).
 
 ## Renderer (in development)
 
-A GPU renderer, BaiserPortableRenderer, is being built as its own project, so that other PSP
-recomps on psprecomp can use it too. It is a separate repository, not public yet. The aim is
+A GPU renderer, [BaiserPortableRenderer](https://github.com/vVKamiVv/BaiserPortableRenderer), is being built as its own
+project, so that other PSP recomps on psprecomp can use it too. The aim is
 a picture and frame rate beyond the PSP's 480×272. The game's logic already aims at 60 updates
 a second, which the port runs (item 33).
 
@@ -91,8 +91,8 @@ Movies need FFmpeg's H.264 decoder. `FFMPEG_DIR` points at a prebuilt FFmpeg wit
 `lib/`. PPSSPP's LGPL build works: `git clone https://github.com/hrydgard/ppsspp-ffmpeg`, then use
 its `Windows/x86_64`. Without `FFMPEG_DIR` the game still builds, and movies are skipped.
 
-`PERSONA_BAISER_DIR` (optional) points at a BaiserPortableRenderer checkout, a separate
-repository (not public yet). With it, window mode uses an SDL3 window, SDL3 gamepads and SDL3 audio. The window
+`PERSONA_BAISER_DIR` (optional) points at a checkout of
+[BaiserPortableRenderer](https://github.com/vVKamiVv/BaiserPortableRenderer) (`git clone --recursive https://github.com/vVKamiVv/BaiserPortableRenderer.git`). With it, window mode uses an SDL3 window, SDL3 gamepads and SDL3 audio. The window
 draws through SDL's GPU API (Direct3D 12 or Vulkan), scaled with the PSP's aspect. It shows each
 new picture as the game presents it, with vsync, so a variable-refresh display follows the game's
 frame rate. SDL3 is downloaded on the first configure, so that needs internet. If
