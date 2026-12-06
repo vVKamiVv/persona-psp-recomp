@@ -481,6 +481,9 @@ static int run(int argc, char **argv) {
      * from a fixed date, and psprecomp fixes the thread order, so host speed
      * cannot change what the game does. */
     if (seconds > 0) psp_clock_set_fixed(1);
+    /* PERSONA_PSP_SPEED=1: frames take as many vblanks as their work would on a PSP, so
+     * rooms that slowed down there slow down here too (off: a steady 60). */
+    psp_clock_set_psp_speed(getenv("PERSONA_PSP_SPEED") && atoi(getenv("PERSONA_PSP_SPEED")) != 0);
     persona_audio_register(seconds <= 0);              /* speakers in window mode only */
 
     if (psp_mem_write_block(BASE, buf, IMAGE_SIZE) != 0) {
@@ -519,7 +522,9 @@ static int run(int argc, char **argv) {
         else
 #endif
         if (psp_window_start("Persona", 0) != 0) { fprintf(stderr, "persona: cannot open a window\n"); return 1; }
-        while (!psp_exit_requested() && !closed())
+        /* PERSONA_LIVE in a window too, for tests at real speed; its input replaces the keyboard's */
+        if (getenv("PERSONA_LIVE") && (g_live = fopen(getenv("PERSONA_LIVE"), "rb"))) persona_flip_hook = on_flip;
+        while (!psp_exit_requested() && !closed() && !g_live_quit)
             psp_threadman_yield();
         fflush(stderr);
         _Exit(0);

@@ -1,0 +1,197 @@
+/* The GPU renderer against psprecomp's software rasterizer on GE features
+ * Persona's scenes don't reach: the colour test, the game's mip levels and
+ * texture projection, which the GPU draws, and stencil, a logic op and a
+ * partial write mask, which the software draws a primitive at a time while the
+ * GPU draws the rest, and a frame that paints over only part of the last one,
+ * drawn again from the picture before (BPR_REDRAW_CHECK). One frame each; run
+ * with BPR_CHECK=1 and BPR_CHECK_DIR,
+ * the renderer compares the two pictures at each present and writes the pair
+ * of any frame that differs there. Skipped without a GPU. */
+
+#include "bpr/bpr.h"
+#include "psprecomp/mem.h"
+#include "psprecomp/render.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define FB     0x04000000u
+#define TEX    0x08900000u
+#define FRAMES 6
+
+static psp_draw_state base(void) {
+    psp_draw_state st;
+    memset(&st, 0, sizeof st);
+    st.gouraud = 1;
+    st.sc_x1 = 479;
+    st.sc_y1 = 271;
+    st.maxz = 65535;
+    return st;
+}
+
+static psp_vertex vx(int x, int y, float u, float v, uint32_t rgba) {
+    psp_vertex p;
+    memset(&p, 0, sizeof p);
+    p.x = x * 16;
+    p.y = y * 16;
+    p.u = u;
+    p.v = v;
+    p.rgba = rgba;
+    p.fog = 1.0f;
+    p.q = 1.0f;
+    return p;
+}
+
+static void sprite(const psp_draw_state *st, int x0, int y0, int x1, int y1, float u0, float v0, float u1, float v1,
+                   uint32_t rgba) {
+    const psp_vertex v[2] = { vx(x0, y0, u0, v0, rgba), vx(x1, y1, u1, v1, rgba) };
+    bpr_backend.draw(PSP_PRIM_SPRITES, v, 2, st);
+}
+
+static void clear(uint32_t rgba) {
+    psp_draw_state st = base();
+    st.clear = st.clear_color = st.clear_alpha = 1;
+    sprite(&st, 0, 0, 480, 272, 0, 0, 0, 0, rgba);
+}
+
+/* A w x h 8888 level: 4-texel checks of two colours. */
+static void put_level(uint32_t addr, int w, int h, uint32_t a, uint32_t b) {
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) psp_write32(addr + (uint32_t)(y * w + x) * 4, ((x >> 2) ^ (y >> 2)) & 1 ? a : b);
+}
+
+/* A 32 x 32 texture with three levels after it, `levels` of them in use. */
+static psp_draw_state textured(int levels) {
+    psp_draw_state st = base();
+    st.tex_enable = 1;
+    st.tex_addr = TEX;
+    st.tex_bw = st.tex_w = st.tex_h = 32;
+    st.tex_fmt = PSP_TPSM_8888;
+    st.tex_func = 3;                    /* replace */
+    st.tex_alpha = 1;
+    st.tex_levels = levels;
+    uint32_t a = TEX;
+    for (int l = 0; l <= 3; l++) {
+        st.tex_mip_addr[l] = a;
+        st.tex_mip_bw[l] = st.tex_mip_w[l] = st.tex_mip_h[l] = 32 >> l;
+        a += (uint32_t)(32 >> l) * (uint32_t)(32 >> l) * 4;
+    }
+    return st;
+}
+
+int main(void) {
+    const char *dir = getenv("BPR_CHECK_DIR");
+    if (!getenv("BPR_CHECK") || !dir) { fprintf(stderr, "test_bpr_features: wants BPR_CHECK and BPR_CHECK_DIR\n"); return 1; }
+    char path[600];
+    for (int f = 0; f < FRAMES; f++) {      /* an earlier run's pairs */
+        snprintf(path, sizeof path, "%s/f%06d_gpu.ppm", dir, f);
+        remove(path);
+        snprintf(path, sizeof path, "%s/f%06d_sw.ppm", dir, f);
+        remove(path);
+    }
+    char log[600];                          /* the renderer's report, read back at the end */
+    snprintf(log, sizeof log, "%s/test_bpr_features.log", dir);
+    if (!freopen(log, "w", stderr)) return 1;
+    if (psp_mem_init() != 0) return 1;
+    if (bpr_backend.init(480, 272) != 0) { printf("test_bpr_features: no GPU, skipped\n"); return 0; }
+    psp_render_use(&bpr_backend);
+    static const uint32_t colours[4][2] = { { 0xFF0000FF, 0xFF00FFFF }, { 0xFF00FF00, 0xFFFFFF00 },
+                                            { 0xFFFF0000, 0xFFFF00FF }, { 0xFFFFFFFF, 0xFF808080 } };
+    psp_draw_state st = textured(3);
+    for (int l = 0; l <= 3; l++) put_level(st.tex_mip_addr[l], 32 >> l, 32 >> l, colours[l][0], colours[l][1]);
+
+    /* 0: the colour test: all but red, then nothing at all. */
+    bpr_backend.set_target(FB, 512, 3);
+    clear(0xFF404040);
+    st = textured(0);
+    st.ctest = 1;
+    st.ctest_func = 3;
+    st.ctest_ref = 0x0000FF;
+    st.ctest_mask = 0xFFFFFF;
+    sprite(&st, 10, 10, 330, 250, 0, 0, 32, 32, 0xFFFFFFFF);
+    st.ctest_func = 0;
+    sprite(&st, 340, 10, 470, 250, 0, 0, 32, 32, 0xFFFFFFFF);
+    bpr_backend.present(FB, 512, 3);
+
+    /* 1: the game's levels, one and two at a time, in sprites shrinking the texture 1.5 to 12 times. */
+    clear(0xFF404040);
+    st = textured(3);
+    static const float shrink[5] = { 1.5f, 2.5f, 3.2f, 6.0f, 12.0f };
+    for (int i = 0; i < 5; i++) {
+        st.tex_mip_linear = i & 1;
+        sprite(&st, 10, 10 + i * 52, 470, 58 + i * 52, 0, 0, 460 * shrink[i], 48 * shrink[i], 0xFFFFFFFF);
+    }
+    bpr_backend.present(FB, 512, 3);
+
+    /* 2: texture projection: u and v over q, in two triangles of different q. */
+    clear(0xFF404040);
+    st = textured(0);
+    st.tex_proj = 1;
+    psp_vertex t[6] = { vx(20, 20, 0, 0, ~0u), vx(460, 20, 64, 0, ~0u), vx(20, 250, 0, 48, ~0u),
+                        vx(460, 20, 64, 0, ~0u), vx(460, 250, 64, 48, ~0u), vx(20, 250, 0, 48, ~0u) };
+    static const float q[6] = { 1.0f, 2.0f, 0.5f, 2.0f, 3.0f, 0.5f };
+    for (int i = 0; i < 6; i++) { t[i].q = q[i]; t[i].u *= q[i]; t[i].v *= q[i]; }
+    bpr_backend.draw(PSP_PRIM_TRIANGLES, t, 6, &st);
+    bpr_backend.present(FB, 512, 3);
+
+    /* 3: stencil, a logic op and a partial write mask among GPU draws. */
+    clear(0xFF404040);
+    st = textured(0);
+    sprite(&st, 0, 0, 480, 272, 0, 0, 64, 32, 0xFFFFFFFF);
+    psp_draw_state s = base();
+    s.stest = 1;
+    s.stest_func = 1;                   /* always */
+    s.sop_zpass = 2;                    /* replace */
+    s.stest_ref = 0x80;
+    s.stest_mask = 0xFF;
+    sprite(&s, 20, 20, 160, 250, 0, 0, 0, 0, 0xFF30C0F0);
+    s = base();
+    s.logic = 1;
+    s.logic_op = 6;                     /* xor */
+    sprite(&s, 170, 20, 310, 250, 0, 0, 0, 0, 0xFFFFFFFF);
+    s = base();
+    s.write_mask = 0x00F0F0F0;          /* the high four bits of each channel kept */
+    sprite(&s, 320, 20, 460, 250, 0, 0, 0, 0, 0xFF0F0F0F);
+    sprite(&st, 100, 100, 380, 180, 0, 0, 32, 16, 0xFFFFFFFF);    /* the GPU again, over all three */
+    bpr_backend.present(FB, 512, 3);
+
+    /* 4, 5: a frame that paints over only part of the last one, as a game that doesn't
+     * clear: BPR_REDRAW_CHECK draws it again, from the picture before, against the game's. */
+    clear(0xFF204060);
+    sprite(&st, 0, 0, 480, 272, 0, 0, 64, 32, 0xFFFFFFFF);
+    bpr_backend.present(FB, 512, 3);
+    s = base();
+    sprite(&s, 200, 60, 300, 200, 0, 0, 0, 0, 0xFF00C0FF);
+    bpr_backend.present(FB, 512, 3);
+    bpr_backend_report();
+
+    int failures = 0;
+    for (int f = 0; f < FRAMES; f++) {
+        snprintf(path, sizeof path, "%s/f%06d_gpu.ppm", dir, f);
+        FILE *fp = fopen(path, "rb");
+        if (fp) {
+            fclose(fp);
+            fprintf(stderr, "FAIL frame %d: the GPU's picture differs from the software's (%s)\n", f, path);
+            failures++;
+        }
+    }
+    bpr_backend.shutdown();
+    /* The redraws: none different from the game's frame, and the partial one drawn again. */
+    fflush(stderr);
+    FILE *lf = fopen(log, "rb");
+    char line[1024];
+    int from_before = 0;
+    while (lf && fgets(line, sizeof line, lf)) {
+        const char *m = strstr(line, "drawn again: mad ");
+        if (m && atof(m + 17) > 0) { printf("FAIL a redraw differs: %s", line); failures++; }
+        if ((m = strstr(line, " drawn again from the picture before")) != NULL) {
+            while (m > line && m[-1] >= '0' && m[-1] <= '9') m--;
+            from_before = atoi(m);
+        }
+    }
+    if (lf) fclose(lf);
+    if (from_before < 1) { printf("FAIL the partial frame was not drawn again from the picture before\n"); failures++; }
+    printf("test_bpr_features: %d failures in %d frames\n", failures, FRAMES);
+    return failures != 0;
+}

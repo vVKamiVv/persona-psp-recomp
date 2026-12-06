@@ -65,6 +65,7 @@ static struct {
     au       *vq;   int vq_len, vq_cap;
     uint8_t  *rgba; int width, height;
     int64_t   vpts;
+    int       drained;  /* the decoder gave back every frame it held at the end of the stream */
     /* audio */
     at3_decoder *adec; int adec_align;
     uint8_t  *aq;   size_t aq_len, aq_cap, aq_off;   /* audio bytes, consumed from aq_off */
@@ -111,10 +112,12 @@ static void vq_push(const uint8_t *d, int size, int64_t pts) {
     size_t cap = (size_t)g_mv.vq_cap;
     g_mv.vq = grow(g_mv.vq, (size_t)g_mv.vq_len + 1, &cap, sizeof *g_mv.vq);
     g_mv.vq_cap = (int)cap;
-    uint8_t *copy = malloc((size_t)size + AV_INPUT_BUFFER_PADDING_SIZE);
-    if (!copy) return;
-    memcpy(copy, d, (size_t)size);
-    memset(copy + size, 0, AV_INPUT_BUFFER_PADDING_SIZE);
+    uint8_t *copy = NULL;               /* none: a frame the decoder held, already in g_mv.frame */
+    if (d) {
+        if (!(copy = malloc((size_t)size + AV_INPUT_BUFFER_PADDING_SIZE))) return;
+        memcpy(copy, d, (size_t)size);
+        memset(copy + size, 0, AV_INPUT_BUFFER_PADDING_SIZE);
+    }
     g_mv.vq[g_mv.vq_len++] = (au){ copy, size, pts };
 }
 
@@ -209,6 +212,20 @@ static int audio_frame_size(void) {
 static int need_video(void) {
     while (!g_mv.vq_len && demux_pack()) {}
     if (!g_mv.vq_len && at_eof() && g_mv.parser) { video_es(NULL, 0, -1); }
+    /* At the end the decoder still holds the frames it reordered: an empty packet gives
+     * back one at a time, each shown as one more access unit. Persona's movies have no
+     * B-frames, so nothing is held there (MV1C: all 3,736 frames shown). */
+    if (!g_mv.vq_len && at_eof() && !g_mv.drained && g_mv.vctx) {
+        AVPacket pkt;
+        av_init_packet(&pkt);
+        pkt.data = NULL; pkt.size = 0;
+        int got = 0;
+        if (avcodec_decode_video2(g_mv.vctx, g_mv.frame, &got, &pkt) >= 0 && got) vq_push(NULL, 0, g_mv.vpts + 3003);
+        else {
+            g_mv.drained = 1;
+            if (getenv("PERSONA_TRACE_MPEG")) fprintf(stderr, "mpeg: end of stream, decoder empty\n");
+        }
+    }
     sync_ring();
     return g_mv.vq_len > 0;
 }
@@ -264,18 +281,21 @@ static void hle_GetAvcAu(void) {
     psp_ret(0);
 }
 
-/* AvcDecodeYCbCr(mpeg, *au, *buffer, *init)
- * shortcut: the decoder is never drained at the end, so the last 1-2 reordered
- * frames of a movie are not shown; drain with empty packets if that is noticed. */
+/* AvcDecodeYCbCr(mpeg, *au, *buffer, *init) */
 static void hle_AvcDecodeYCbCr(void) {
     if (!g_mv.active || !g_mv.vq_len) { psp_ret(MPEG_ERROR_NO_DATA); return; }
     au a = g_mv.vq[0];
     memmove(g_mv.vq, g_mv.vq + 1, (size_t)--g_mv.vq_len * sizeof *g_mv.vq);
-    AVPacket pkt;
-    av_init_packet(&pkt);
-    pkt.data = a.data; pkt.size = a.size; pkt.pts = a.pts;
     int got = 0;
-    if (avcodec_decode_video2(g_mv.vctx, g_mv.frame, &got, &pkt) >= 0 && got) to_rgba(g_mv.frame);
+    if (!a.data) got = 1;               /* a held frame, drained by need_video */
+    else {
+        AVPacket pkt;
+        av_init_packet(&pkt);
+        pkt.data = a.data; pkt.size = a.size; pkt.pts = a.pts;
+        if (avcodec_decode_video2(g_mv.vctx, g_mv.frame, &got, &pkt) < 0) got = 0;
+    }
+    if (got) to_rgba(g_mv.frame);
+    if (getenv("PERSONA_TRACE_MPEG")) fprintf(stderr, "mpeg: decode %s -> %s\n", a.data ? "au" : "held", got ? "frame" : "none");
     free(a.data);
     g_mv.vpts = a.pts != AV_NOPTS_VALUE ? a.pts : g_mv.vpts + 3003;
     write_au(psp_arg(1), g_mv.vpts);

@@ -561,6 +561,7 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       runs the field at about 60 frames per second of emulated time (game frame counter against
       the virtual clock, not script time), so the field plays up
       to 1.5 times as fast as in PPSSPP. Walking speed in the city is per update (item 29).
+      Item 46 (2026-12-06) measures the port at 40 there too.
     - VRAM: two 8888 framebuffers at 0x000000 and 0x088000 (stride 512), one 16-bit depth
       buffer at 0x110000. No texture or CLUT is read from VRAM in any scene, so nothing renders
       to a texture. Movies decode to main RAM (0x08D19010 and 0x08DA1010, alternating, 480x272,
@@ -986,16 +987,112 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       The scripts' `settle` waits read the screen every frame, so a scene run copies back
       900 to 2,200 times; play without them copies back at a battle start and for screenshots.
 
+46. **The field's frame rate, and PSP speed** (2026-12-06).
+    - Measured in the Mikage Hospital field, the port already runs at the PSP's 40 frames a
+      second (39 to 40 measured), headless and in the window. PPSSPP shows 40.0 there:
+      its frames alternate 1 and 2 vblanks, because Persona adds a vblank wait to a frame whose
+      measured load (item 33) is under 100%. So item 33's note that the field plays up to 1.5
+      times as fast as in PPSSPP no longer holds there.
+    - psprecomp (the fork) can now make a frame take as long as its work would on a PSP, opt-in
+      with `PERSONA_PSP_SPEED=1` (`src/main.c` calls `psp_clock_set_psp_speed`). The CPU's work is
+      counted in cycles (`psp_cycles`): the generated code adds each stretch's cost as it enters
+      it, 1 per instruction and 29 for `div.s` and `sqrt.s` (VFPU instructions count 1 for now;
+      a branch taken part way still counts the whole stretch). The count needs the code emitted
+      again with the fork's `allegrexrecomp` (`PSP_CYCLES` at each label); without it only the
+      GE's work is counted.
+      The GE's (`psp_ge_cycles`) follows PPSSPP's estimate: 2 per command; per vertex 20, plus 10
+      with lighting on, 7 per light on, 20 for generated texture coordinates and 5 per morph
+      weight when there is more than one; a block transfer w × h × bytes per pixel × 1.6. Both
+      run at 222 MHz.
+    - Fixed clock (headless): the work moves the virtual clock, so the game's own clocks see it,
+      and a vblank wait ends at the first vblank after the work since the last one.
+      `sceDisplayWaitVblank` counts every vblank a wait spans.
+    - Real time (the window): the virtual clock there also adds up every thread's sleep
+      timeouts, so it can't time a frame's work. The wait takes the work from the cycles run
+      since the last vblank instead, and ends at the first vblank of the 59.94 Hz grid (item 43)
+      after it.
+    - In both, more than 8 frames of work at once (a load) is not caught up afterwards.
+      `PSPRECOMP_SPEED_LOG=1` logs each frame's work.
+    - With it on, the hospital field runs at 40 frames a second headless and about 37 in the
+      window, where host noise adds to the measured work. Off (the default), frames keep a
+      steady pace.
+    - `PERSONA_LIVE` (README: Build) now also works in window mode, its presses replacing the
+      keyboard's, so a script can be timed at real speed.
+
+47. **The last frames of a movie** (2026-12-06). At the end of a movie's stream,
+    `src/mpeg_persona.c` now drains FFmpeg's H.264 decoder with empty packets, so frames it held
+    back for reordering are still shown, each as one more access unit (an open issue until now).
+    Persona's movies have no B-frames, so nothing was held back there: MV1C shows all 3,736
+    of its frames. `PERSONA_TRACE_MPEG=1` logs each decode and the drain.
+
+48. **Importing PPSSPP's saves** (2026-12-06). `PERSONA_IMPORT_PPSSPP=<folder>` (PPSSPP's memory
+    stick, or its `PSP/SAVEDATA` folder) imports PPSSPP's saves on the game's first
+    `sceUtilitySavedataInitStart` (`src/savedata_persona.c`, `src/ppsspp_save.c`).
+    - Persona uses secure savedata, so PPSSPP keeps each data file encrypted as the PSP's
+      firmware does (sceChnnlsv over the KIRK engine): a 16-byte header, then the data XORed
+      with a keystream, so each file is 16 bytes longer than the game's buffer (540 vs 524 for
+      `SYSI`, 19,352 vs 19,336 for a slot). PARAM.SFO's
+      `SAVEDATA_PARAMS` names the mode in its first byte; PPSSPP's saves use 0x41 (mode 5), the
+      only one handled. The seed is the header XORed with the game's 16-byte key and a mask,
+      decrypted with KIRK key 0x12 (AES-128), then XORed with a second mask. The keystream's
+      blocks are AES-128 decryptions with KIRK key 0x64 of counter blocks (12 bytes of the seed,
+      then a 32-bit counter from 1), each XORed with the counter block before it.
+    - The game's key is read at run time from `SceUtilitySavedataParam` + 0x5DC. The KIRK keys
+      and masks are public PSP constants, kept in `src/ppsspp_save.c`; AES comes from psprecomp's
+      `allegrexrecomp` (linked as `allegrex_core`).
+    - Every `<gameName>*` folder is imported: the data file decrypted (a save that isn't
+      encrypted is copied), and `PARAM.BIN` written from PARAM.SFO's title, save title, detail
+      and parental level, as the port writes it. A save the port already has is never
+      overwritten.
+    - Result: an imported slot shows in the load list and loads to the place it was saved.
+
+49. **The eye's height on stairs** (2026-12-06). Item 42 found the eye's height on the ramp at
+    (14,2) of Underground Passage B1F changing by 25, 5, 25, 5, 15 units a frame. Read from the
+    dungeon struct at each flip:
+    - The eye's height moves toward the floor's height by at most 25 units a frame; the uneven
+      steps are the floor height it moves toward changing as the eye walks.
+    - Those floor heights are stepped, and at the same z they read 15 units lower going down
+      than going up, so they come from floor data, not from a slope.
+    - The walk's x and z, and the point looked at, are written every frame by code at
+      0x08857904-0x08857938 (in the walk, 0x08857758) from integers (the eye's x from
+      0x08CCBD48); the height is written elsewhere, and only when it changes.
+    - Predicting stairs, and the city map's camera, is still open.
+
+50. **More of the GE on the GPU** (2026-12-06, BaiserPortableRenderer).
+    - Drawn on the GPU now: the colour test; the game's mip levels when each is half the size
+      of the one before and they share one palette (the level, and the 1/16 step toward the next,
+      chosen per triangle as the software chooses it); texture projection, u and v divided by
+      q at each vertex.
+    - Left to the software: stencil, logic ops other than copy, write masks that keep part of a
+      channel, slope-mode levels, levels the GPU path doesn't draw and projected vertices with
+      q <= 0. These are now drawn one primitive at a time: the target's picture goes to VRAM,
+      the software draws the primitive there, and the box it can cover goes back to the GPU
+      before the next GPU draw. Item 44's switch to software drawing for the rest of the run is
+      gone. A frame with such a primitive isn't drawn again by smoothing.
+    - Smoothing (item 42) now draws a frame that repaints only part of its buffer again, from a
+      copy of the buffer taken before its first primitive (not with MSAA).
+    - With MSAA the samples are resolved into the picture once, when something reads it.
+    - `BPR_PACK_MB` (default 512, 0 for no limit) caps the GPU memory texture-pack images take:
+      the images drawn longest ago are let go and loaded again when next drawn. A pack image
+      padded for a `[hashranges]` part keeps its mip levels. The texture cache, half full, now
+      lets go the textures not drawn in the last 60 frames rather than all of them.
+    - One transfer buffer is kept from flush to flush, and a draw sets only the state that
+      differs from the draw before: a GPU-only headless dungeon walk ran about 12% faster.
+    - `BPR_REDRAW_CHECK` draws into a picture of its own, so the window no longer shows its
+      redraws.
+    - `test_bpr_features` (with `PERSONA_BAISER_DIR`, skipped without a GPU) draws one frame of
+      each of these features on the GPU and in software and compares them, allowing a mean of
+      0.1 (texel edges a float apart round differently), and checks that a partial frame is
+      drawn again from the picture before.
+    - Copy-backs: in a headless dungeon walk, all 980 GPU-to-VRAM copy-backs came from the
+      script reading the screen (`settle` and `shot`), none from the game.
+
 Open issues:
-- Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the
-  end of a movie, and only one movie at a time is modelled.
+- Movies: only one movie at a time is modelled. (The decoder is drained at the end since item 47.)
 - `sceAudioChangeChannelVolume` is ignored, and ATRAC streaming (`AddStreamData` into a
   partial buffer) is not modelled. Persona loads each track whole.
 - System dialogs skip the firmware's "Saving…"/"Completed" screens and the savedata focus
   field; the panel's hints name the keyboard keys, not the pad buttons.
-- PPSSPP saves are not readable yet. Persona uses secure savedata, so PPSSPP stores each file
-  encrypted (16 bytes longer than the game's buffer: 540 vs 524 for `SYSI`, 19,352 vs 19,336
-  for a slot). Importing them needs the PSP savedata decryption.
 - A headless freeze (2026-12-04): opening Command > Skills right after escaping a battle with
   two party members knocked out hung one run (one host core busy, no frames). It did not happen
   again in four more tries. It may have been the lost-shot limit (item 28), which looks the same
@@ -1005,13 +1102,13 @@ Open issues:
   (dithering added in item 36).
 - GPU renderer (items 39, 40, 43, 44, 45): VRAM the CPU wrote stays at 480x272 detail when scaled,
   and depth is never copied back to VRAM.
-  Game mip levels and the other software-drawn features turn software drawing back on for the
-  rest of the run (item 44); drawing them on the GPU would keep it off. With software drawing
-  on, texel reads are most of its cost.
+  Stencil, logic ops, partial write masks, slope-mode levels and q <= 0 are drawn by the software
+  a primitive at a time (item 50), and a frame with one isn't drawn again by smoothing. With
+  software drawing on (`BPR_SOFTWARE`), texel reads are most of its cost.
 - Texture packs (item 41): the dump also saves images caught half-loaded, which PPSSPP's dump
   skips (it re-hashes a changing texture less often).
 - Frames in between (item 42): ramps and floor changes in the dungeon are not predicted
-  (blended), the HUD and minimap stay put during a predicted camera move, and outside the
+  (blended; item 49 has where the height comes from), nor is the city map's camera, the HUD and minimap stay put during a predicted camera move, and outside the
   dungeon the blended picture runs one game frame late.
 
 ## Tool notes
