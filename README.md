@@ -27,7 +27,7 @@ locally from your own copy.
 | Graphics | psprecomp's software renderer at 480×272, with bilinear filtering; first-battle frames score 0.999–1.000 against the same frames in PPSSPP's software renderer ([research](docs/research.md), items 21–22). An optional GPU renderer (Direct3D 12 or Vulkan, also 480×272) matches the software one to a mean difference of about 0.01 (item 39); see [Renderer](#renderer-in-development) |
 | Music and sound effects | Play in window mode; headless runs can write them to a WAV file |
 | Movies | Play when built with FFmpeg; skipped without it |
-| PPSSPP saves | Not importable yet: PPSSPP stores Persona's saves encrypted |
+| PPSSPP saves | Imported on request with `PERSONA_IMPORT_PPSSPP` (see [Build](#build)); an imported save loads |
 
 The bring-up log and open issues are in [docs/research.md](docs/research.md).
 
@@ -36,7 +36,8 @@ The bring-up log and open issues are in [docs/research.md](docs/research.md).
 A GPU renderer, [BaiserPortableRenderer](https://github.com/vVKamiVv/BaiserPortableRenderer), is being built as its own
 project, so that other PSP recomps on psprecomp can use it too. The aim is
 a picture and frame rate beyond the PSP's 480×272. The game's logic already aims at 60 updates
-a second, which the port runs (item 33).
+a second (item 33); in heavier rooms, such as the hospital field, it runs at 40, in the port as on
+the PSP (item 46).
 
 | Step | State |
 |---|---|
@@ -150,7 +151,17 @@ With `seconds` = 0 it opens a window instead and runs until you close it:
 build/game/Release/persona.exe extracted/EBOOT.reloc.prx extracted 0
 ```
 
-Tests (host code only): `ctest --test-dir build/game -C Release`
+- `PERSONA_PSP_SPEED=1` makes each frame take as many vblanks as its CPU and GPU work would take
+  on a PSP, so the game slows down where the PSP did (docs/research.md, item 46). Off by default:
+  a steady pace.
+- `PERSONA_IMPORT_PPSSPP=<folder>` imports PPSSPP's saves the first time the game reads or writes
+  a save: the folder is PPSSPP's memory stick or its `PSP/SAVEDATA` folder. PPSSPP keeps
+  Persona's saves encrypted; the port decrypts them into its own folder (docs/research.md,
+  item 48). Saves the port already has are left untouched.
+
+Tests (host code only): `ctest --test-dir build/game -C Release`. With `PERSONA_BAISER_DIR`,
+`test_bpr_features` also draws graphics features Persona's scenes don't use on the GPU and in software
+and compares the pictures (skipped without a GPU).
 
 Controls: arrows = d-pad, Z = ✕, X = ○, A = □, S = △, Q/W = L/R, Enter = Start,
 Backspace = Select, or an XInput controller.
@@ -182,7 +193,8 @@ gets depends on the host's speed:
   black; `until ADDR VALUE [SIZE] [MAX]` until memory holds VALUE. Both give up after MAX seconds
   (default 30) and log `persona: live settled`, `reached` or `timeout`. `ignore X Y W H` leaves a
   box out of later settles (`ignore 448 0 32 32` for the HUD's turning moon); `ignore` alone takes
-  it back. `PERSONA_LIVE_SHOTS=<dir>` saves the shots there instead of `build`.
+  it back. `PERSONA_LIVE_SHOTS=<dir>` saves the shots there instead of `build`. It also works in
+  window mode, for tests at real speed; its presses then replace the keyboard's.
   Memory entries run in turn too: `peek ADDR [LEN]` (`peek *PTR+OFF [LEN]` reads at an offset
   from the address stored at PTR, and is logged empty while that is null), `poke ADDR VALUE [SIZE]`,
   `hold ADDR VALUE [SIZE]` (written again every frame until `unhold ADDR`; `*PTR+OFF` holds at an

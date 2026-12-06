@@ -30,6 +30,7 @@
 #endif
 
 #include "overlay_persona.h"
+#include "ppsspp_save.h"
 
 /* src/hle_persona.c */
 uint32_t persona_dialog_status(int *s, int done);
@@ -47,6 +48,7 @@ void persona_dialog_buttons(uint32_t params, uint32_t *ok, uint32_t *back, const
 #define P_DATASIZE    0x7C
 #define P_SFOPARAM    0x80   /* title[0x80], savedataTitle[0x80], detail[0x400], ... */
 #define SFOPARAM_SIZE 0x504
+#define P_KEY         0x5DC  /* u8[16]: the game's secure-savedata key */
 #define CANCELLED     1      /* result when the player backs out of the list */
 
 enum { AUTOLOAD = 0, AUTOSAVE = 1, LOAD = 2, SAVE = 3, LISTLOAD = 4, LISTSAVE = 5,
@@ -292,9 +294,37 @@ static void pick_start(uint32_t p, uint32_t mode) {
     pick_show();
 }
 
+/* PERSONA_IMPORT_PPSSPP=<PPSSPP's memstick or its PSP/SAVEDATA folder>: on the game's
+ * first savedata call, when its key is known, PPSSPP's saves are decrypted into the
+ * port's folder; a save the port already has is kept. */
+static void import_ppsspp(uint32_t p) {
+    static int done;
+    const char *from = getenv("PERSONA_IMPORT_PPSSPP");
+    if (done || !from || !*from) return;
+    char src[600], dst[600], game[14], file[14];
+    read_str(p + P_GAMENAME, game, 13);
+    read_str(p + P_FILENAME, file, 13);
+    uint8_t key[16], any = 0;
+    for (int i = 0; i < 16; i++) any |= key[i] = psp_read8(p + P_KEY + (uint32_t)i);
+    if (!any || !game[0] || !file[0]) return;   /* not known yet: a later call has them */
+    done = 1;
+    struct stat st;
+    snprintf(src, sizeof src, "%s/PSP/SAVEDATA", from);
+    if (stat(src, &st) != 0) snprintf(src, sizeof src, "%s", from);
+    snprintf(dst, sizeof dst, "%s/ms/PSP/SAVEDATA", g_root);
+    const char *subs[] = { "", "/ms", "/ms/PSP", "/ms/PSP/SAVEDATA" };
+    for (int i = 0; i < 4; i++) {
+        char d[600];
+        snprintf(d, sizeof d, "%s%s", g_root, subs[i]);
+        make_dir(d);
+    }
+    fprintf(stderr, "savedata: imported %d PPSSPP saves from %s\n", persona_ppsspp_import(src, dst, game, file, key), src);
+}
+
 static void hle_SavedataInitStart(void) {
     uint32_t p = psp_arg(0), mode = psp_read32(p + P_MODE), result = 0;
     char save[21];
+    import_ppsspp(p);
     read_str(p + P_SAVENAME, save, 20);
     psp_write32(p + P_RESULT, 0);
     g_status = 2;   /* VISIBLE: the game calls Update until it sees QUIT */

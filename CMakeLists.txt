@@ -33,8 +33,8 @@ if(PERSONA_TRACE)
     target_compile_definitions(persona_generated PRIVATE PSPRECOMP_TRACE)
 endif()
 
-add_executable(persona src/main.c src/hle_persona.c src/io_persona.c src/mpeg_persona.c src/atrac_persona.c src/savedata_persona.c src/audio_persona.c src/overlay_persona.c src/camera_persona.c)
-target_link_libraries(persona PRIVATE persona_generated at3_standalone)
+add_executable(persona src/main.c src/hle_persona.c src/io_persona.c src/mpeg_persona.c src/atrac_persona.c src/savedata_persona.c src/audio_persona.c src/overlay_persona.c src/camera_persona.c src/ppsspp_save.c)
+target_link_libraries(persona PRIVATE persona_generated at3_standalone allegrex_core)
 if(WIN32)
     target_link_libraries(persona PRIVATE winmm)
 endif()
@@ -66,6 +66,16 @@ endif()
 
 # Host-side tests: no game code, so they run without generated/ being linked in.
 enable_testing()
-add_executable(test_savedata tests/test_savedata.c src/savedata_persona.c src/hle_persona.c src/overlay_persona.c)
-target_link_libraries(test_savedata PRIVATE psprecomp)
+add_executable(test_savedata tests/test_savedata.c src/savedata_persona.c src/hle_persona.c src/overlay_persona.c src/ppsspp_save.c)
+target_link_libraries(test_savedata PRIVATE psprecomp allegrex_core)
 add_test(NAME savedata COMMAND test_savedata)
+# The GPU renderer against the software on GE features Persona's scenes don't
+# use; it writes the two pictures of a frame that differs to the build folder
+# (texel edges a float apart round differently: a few dozen pixels a frame).
+if(PERSONA_BAISER_DIR)
+    add_executable(test_bpr_features tests/test_bpr_features.c)
+    target_link_libraries(test_bpr_features PRIVATE baiser psprecomp)
+    add_test(NAME bpr_features COMMAND test_bpr_features)
+    set_tests_properties(bpr_features PROPERTIES ENVIRONMENT
+        "BPR_CHECK=1;BPR_REDRAW_CHECK=1;BPR_CHECK_DIR=${CMAKE_CURRENT_BINARY_DIR};BPR_CHECK_MIN=0.1")
+endif()
