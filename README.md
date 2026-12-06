@@ -101,6 +101,11 @@ PNG images only, not yet checked with a real pack). The software renderer ignore
 - `PERSONA_TEXTURE_DUMP=<folder>` saves each texture the game uses as a PNG under its pack name, for
   making packs.
 
+`PERSONA_SMOOTH=1` (GPU renderer only) draws frames in between the game's, so a display faster than
+the game's frame rate gets a new picture at every refresh (docs/research.md, item 42). In the dungeon,
+walks, side steps and turns follow the game's own camera with no delay; elsewhere the picture is
+blended between the last two frames, one frame late. Checked headless only, not yet in the window.
+
 The save/load dialog panel, which the port draws into VRAM itself, stays at the PSP's detail.
 
 Linux (tested on Ubuntu 24.04 with gcc 13 and Ninja, headless runs only; the window and sound
