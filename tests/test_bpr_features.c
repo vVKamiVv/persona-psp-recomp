@@ -26,10 +26,11 @@
 #define FB     0x04000000u
 #define TEX    0x08900000u
 #define TEXF   0x08910000u      /* frame 8's textures, 0x2000 apart */
-#define FRAMES 20
+#define FRAMES 21
 #define ZBUF   0x04088000u
 #define FB16   0x04100000u      /* the 16-bit framebuffers */
 #define RTT    0x04150000u      /* a target drawn as a texture */
+#define PAL    0x041C0000u      /* a palette drawn as a 256 x 1 target */
 #define TALL   0x04100000u      /* a 512 x 512 8888 target: VRAM's last megabyte */
 
 /* Pixels off by more than 8 in a channel each frame may have, and its mean
@@ -641,6 +642,27 @@ int main(void) {
         psp_mem_vram_quiet(-1);
     }
     bpr_backend.present(FB, 512, 3);
+
+    /* 20: a palette the GPU drew (a gradient row on a 256-wide target) loaded as the GE's
+     * CLOAD does: reported as a read, so the renderer copies its picture to VRAM first,
+     * then copied out; a T8 texture through it. */
+    {
+        bpr_backend.set_target(PAL, 256, 3);
+        psp_draw_state g = base();
+        g.sc_x1 = 255;
+        psp_mem_vram_quiet(+1);             /* as the GE draws: the software's own reads aren't the game's */
+        quad(&g, 0, 0, 256, 1, 0xFF0020F0, 0xFFF0E010);
+        psp_mem_vram_quiet(-1);
+        static uint8_t pal[1024];
+        psp_render_vram_access(PAL, sizeof pal, 0);
+        memcpy(pal, psp_mem_ptr(PAL, sizeof pal), sizeof pal);
+        bpr_backend.set_target(FB, 512, 3);
+        psp_draw_state t = ftex(5);         /* T8 */
+        t.clut = pal;
+        t.clut_fmt = 3;
+        sprite(&t, 0, 0, 480, 272, 0, 0, 32, 32, 0xFFFFFFFF);
+    }
+    bpr_backend.present(FB, 512, 3);
     bpr_backend_report();
 
     /* The renderer writes the pair of every frame that differs at all (BPR_CHECK_MIN=0). */
@@ -680,15 +702,16 @@ int main(void) {
                 failures++;
             }
         }
-        /* Frame 19's depth copied back, like the software's on every pixel. */
-        unsigned long long zcopies, zmiss;
-        if ((m = strstr(line, "pictures copied back to VRAM; ")) != NULL &&
-            sscanf(m, "pictures copied back to VRAM; %llu depth buffers copied back, %llu pixels", &zcopies,
-                   &zmiss) == 2) {
+        /* What the renderer copied back to VRAM (frame 16's target and frame 20's palette,
+         * frame 19's depth), each like the software's. */
+        unsigned long long copies, cmiss, zcopies, zmiss;
+        if ((m = strstr(line, "runs read their target; ")) != NULL &&
+            sscanf(m, "runs read their target; %llu pictures copied back to VRAM (%llu pixels unlike the software's); "
+                      "%llu depth buffers copied back (%llu pixels", &copies, &cmiss, &zcopies, &zmiss) == 4) {
             zcounted = 1;
-            if (!zcopies || zmiss) {
-                printf("FAIL %llu depth buffers copied back, %llu pixels unlike the software's (want some, none)\n",
-                       zcopies, zmiss);
+            if (!copies || cmiss || !zcopies || zmiss) {
+                printf("FAIL copied back: %llu pictures, %llu pixels unlike the software's; %llu depth buffers, "
+                       "%llu pixels unlike (want some, none)\n", copies, cmiss, zcopies, zmiss);
                 failures++;
             }
         }

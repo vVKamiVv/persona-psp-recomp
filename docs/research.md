@@ -1125,7 +1125,10 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       points, partial clears, transformed primitives, a target drawn as a texture, a 512 x 512
       target past the 480 x 272 a screen shows, the stencil from triangles that overlap each
       other, depth the GPU wrote read as a texture through VRAM's mirror at 0x04600000: the
-      renderer copies its depth back first, and the run fails unless that matches the software's). Since the renderer reads its target in the shader for what the GPU's blending
+      renderer copies its depth back first, and the run fails unless that matches the software's;
+      a palette the GPU drew, loaded as the GE's CLOAD now reports it, through a T8 texture). Under
+      `BPR_CHECK` every copy-back is compared with the software's VRAM instead of written, and the
+      run fails on one unlike it. Since the renderer reads its target in the shader for what the GPU's blending
       can't do, blends on 16-bit framebuffers, the absolute-difference op, the stencil, logic
       ops and partial write masks match the software; Persona's own scenes draw none of these.
       What is left on 16-bit framebuffers is a gradient's colour landing on an exact half,
