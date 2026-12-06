@@ -755,7 +755,8 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       smooth.
     - The startup log says what was chosen: `bpr: GPU backend on <driver>, <N>x, MSAA <N>x`, with
       `, full colour` when set.
-    - The software rasterizer still draws into VRAM at 1x, for the game's own reads. VRAM the CPU
+    - The software rasterizer still draws into VRAM at 1x, for the game's own reads (opt-in since
+      item 44). VRAM the CPU
       wrote (the dialog overlay) is drawn into the scaled picture nearest-neighbour,
       so it keeps the PSP's detail. Lines (the minimap) are one PSP pixel thick at every scale, and
       the dither matrix steps by PSP pixels. Textures are the PSP's own (replacement came in
@@ -923,6 +924,42 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       screenshots. A per-thread pointer cache for texel reads made it slower (45 s) and was
       dropped.
 
+44. **Software drawing opt-in for the GPU renderer** (2026-12-06). Item 43 found the software
+    rasterizer, which drew every primitive into VRAM beside the GPU, costing most of a frame. The
+    game's CPU reads a framebuffer in one place (the battle start's copy, item 33), so
+    BaiserPortableRenderer now draws with the GPU alone unless `BPR_SOFTWARE=1` or `BPR_CHECK` is
+    set.
+    - When something reads a framebuffer the GPU drew since (`vram_access` with write 0: the CPU
+      through `psp_read`, a GE block transfer, a texture read from it, a host screenshot), the
+      GPU's picture is downloaded into VRAM, reduced to 1x by each block's mean, once until the GPU
+      draws there again. Depth stays as VRAM has it.
+    - CPU writes keep going back to the GPU, but only the rectangle written, since the rest of VRAM
+      may be stale. The save/load panel (`src/overlay_persona.c`) now reports its write a row at a
+      time, so its rectangle is the panel's.
+    - `src/main.c` reports a read of the shown framebuffer before every screenshot and every
+      scripted wait on the picture (`screen_sync`), so headless runs see the GPU's picture.
+    - A primitive the GPU path leaves to the software (stencil, logic op, colour test, a partial
+      write mask, game mip levels, texture projection) turns software drawing on for the rest of
+      the run, after every target's picture is copied to VRAM, and says so once. Depth in VRAM is
+      then as it was, so until the game next clears it, depth-tested primitives there may be off.
+      None of the scenes below has one.
+    - Headless (fixed clock), the same scripts with software drawing on and off: title 17 s to 2 s,
+      hospital 44 s to 7 s, dungeon 46 s to 8 s, a battle 84 s to 13 s, the load panel 89 s to 16 s,
+      with the same frame counts. The screenshots differ by a mean of 0.000 to 0.080 (the GPU's
+      picture against the software's, as `BPR_CHECK` measures); the load panel's is identical. The
+      battle start's copy is one download, at frame 4654 of that script; its shattering-tiles
+      frames match (71 frames, mean 0.013). At 2x the run went two frames later: the scripts'
+      `settle` waits watch the picture, here the GPU's reduced to 1x, and one ended later. Allowing
+      for that, the battle frames differ by a mean of 1.4, as a still frame does at 2x.
+    - In the window: 1x presents at 16 to 17 ms; 8x with 4x MSAA and frames in between at every
+      refresh of a 144 Hz display (6,144 of 6,360 presents at 7 ms, none above 16 ms).
+    - Limits, none reached by Persona (counted in the five scenes): separate CPU writes to one
+      target merge into one rectangle, so VRAM between them goes back too; depth is never copied
+      back; a copy-back writes the target's whole 272 rows; VRAM written without a report (a
+      disc read into VRAM) would be replaced by the GPU's picture at the next copy-back.
+    - BPR_PACING's report is now printed when the close is asked for, before the game's thread can
+      end the process; it was sometimes lost.
+
 Open issues:
 - Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the
   end of a movie, and only one movie at a time is modelled.
@@ -940,9 +977,10 @@ Open issues:
   stall report (item 27) in a `-DPERSONA_TRACE=ON` build shows where the code loops.
 - Renderer differences from PPSSPP (item 31): one filter choice per primitive and no mip levels
   (dithering added in item 36).
-- GPU renderer (items 39, 40, 43): VRAM the CPU wrote stays at 480x272 detail when scaled. The
-  software rasterizer beside it still costs most of a frame's CPU time (item 43); texel reads
-  and the per-sample copy of the draw state for mip levels above 0 are the next places to look.
+- GPU renderer (items 39, 40, 43, 44): VRAM the CPU wrote stays at 480x272 detail when scaled.
+  Game mip levels and the other software-drawn features turn software drawing back on for the
+  rest of the run (item 44); drawing them on the GPU would keep it off. With software drawing
+  on, texel reads are most of its cost.
 - Texture packs (item 41): the dump also saves images caught half-loaded, which PPSSPP's dump
   skips (it re-hashes a changing texture less often).
 - Frames in between (item 42): ramps and floor changes in the dungeon are not predicted

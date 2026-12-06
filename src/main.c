@@ -9,6 +9,7 @@
 #include <psprecomp/hle.h>
 #include <psprecomp/mem.h>
 #include <psprecomp/module.h>
+#include <psprecomp/render.h>
 #include <psprecomp/window.h>
 #ifdef PERSONA_BAISER
 #include <bpr/bpr.h>                                 /* the GPU backend, when built with it */
@@ -216,6 +217,11 @@ static void apply_holds(void) {
     }
 }
 
+/* The screen as shown, for a screenshot or a wait on the picture: a GPU renderer that keeps
+ * the picture elsewhere puts it into VRAM first (a read, as the CPU's would be). */
+static void screen_sync(void) { psp_render_vram_access(psp_display_framebuffer(), 512u * 272u * 4u, 0); }
+static int capture(const char *path) { screen_sync(); return psp_display_capture(path); }
+
 /* Whether a settle or until entry still holds back the lines after it. */
 static int live_waiting(double t) {
     if (!g_wait.on) return 0;
@@ -225,6 +231,7 @@ static int live_waiting(double t) {
         static uint32_t px[480 * 272];
         uint32_t h = 2166136261u;                   /* FNV-1a over the picture shown */
         int same = 1, dark = 1, first = -1;         /* one colour or nearly black: a load or a fade, still going */
+        screen_sync();
         if (psp_display_read(px) == 0)
             for (int i = 0; i < 480 * 272; i++) {   /* alpha is not shown */
                 const int x = i % 480 - g_ignore[0], y = i / 480 - g_ignore[1];
@@ -315,7 +322,7 @@ static void live_poll(double t) {
         if (mem_entry(line, 1)) continue;
         const char *dir = getenv("PERSONA_LIVE_SHOTS");   /* a folder of its own, for runs side by side */
         snprintf(path, sizeof path, "%s/live_%03d.ppm", dir ? dir : "build", g_live_nshot++);
-        psp_display_capture(path);
+        capture(path);
         fprintf(stderr, "persona: live shot %s at frame %u (%.1f s)\n", path, g_flips, t);
     }
     /* Here, after the shots, so a "shot" just before "quit" is written before the exit. */
@@ -334,16 +341,16 @@ static void on_flip(void) {
     if (g_frames_to && g_flips >= g_frames_from && g_flips <= g_frames_to) {
         const char *dir = getenv("PERSONA_FRAMES_DIR");
         snprintf(path, sizeof path, "%s/f%06u.ppm", dir ? dir : "build/frames", g_flips);
-        psp_display_capture(path);
+        capture(path);
     }
     if (g_shot_every > 0 && t >= g_next_shot) {
         snprintf(path, sizeof path, "build/auto_%03d.ppm", g_shot++);
-        psp_display_capture(path);
+        capture(path);
         g_next_shot += g_shot_every;
     }
     if (g_next < g_npress && t >= g_script[g_next].at) {
         snprintf(path, sizeof path, "build/shot_%02d.ppm", g_next);
-        psp_display_capture(path);
+        capture(path);
         fprintf(stderr, "persona: frame %u (%.1f s): press 0x%04X (screen before: %s)\n",
                 g_flips, t, g_script[g_next].buttons, path);
         g_held = g_next++;
@@ -444,8 +451,9 @@ static int run(int argc, char **argv) {
     persona_atrac_register();
     persona_overlay_register();
 #ifdef PERSONA_BAISER
-    /* PERSONA_RENDERER=baiser draws with the GPU; the software rasterizer still
-     * draws into VRAM beside it, for the game's CPU and for BPR_CHECK. */
+    /* PERSONA_RENDERER=baiser draws with the GPU. VRAM gets the GPU's picture when the
+     * game's CPU or a screenshot reads it; BPR_SOFTWARE=1 or BPR_CHECK has the software
+     * rasterizer draw into VRAM beside it as well. */
     if (getenv("PERSONA_RENDERER") && strcmp(getenv("PERSONA_RENDERER"), "baiser") == 0) {
         /* PERSONA_SCALE (1-8, 0 = the display's), PERSONA_MSAA (2, 4, 8), PERSONA_FULL_COLOUR=1: beyond the PSP's picture. */
         const char *sc = getenv("PERSONA_SCALE");
@@ -560,7 +568,7 @@ static int run(int argc, char **argv) {
             (unsigned long long)psp_threadman_created(), (unsigned long long)psp_threadman_started(),
             (unsigned long long)psp_threadman_switches());
     fprintf(stderr, "  unimplemented firmware calls %llu\n", (unsigned long long)psp_hle_unimplemented_calls());
-    if (psp_display_capture("build/last_frame.ppm") == 0)
+    if (capture("build/last_frame.ppm") == 0)
         fprintf(stderr, "  screen saved to build/last_frame.ppm\n");
     psp_ge_dump_stats(stderr);   /* incl. the GE commands not decoded: what the renderer lacks */
     psp_threadman_dump(stderr);
