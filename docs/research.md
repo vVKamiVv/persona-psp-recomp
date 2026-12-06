@@ -1086,7 +1086,12 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       than 8 in a channel (texture projection may have 100: texel edges a float apart round
       differently) or a mean over 0.1; the run fails on a blend approximated, a texture not
       drawn or a primitive in software no frame asks for. Later frames: the doubled-alpha blend
-      factors and strict depth tests between near-equal depths.
+      factors, strict depth tests between near-equal depths, and what Persona never draws (every
+      texture format, 16-bit framebuffers, every blend op, the texture functions, lines and
+      points, partial clears, transformed primitives, a target drawn as a texture). The renderer's
+      known gaps there have measured allowances in the test: blends on 16-bit framebuffers keep
+      8 bits between layers and drop the dither on the destination's colour, and the
+      absolute-difference op is drawn as max.
     - Copy-backs: in a headless dungeon walk, all 980 GPU-to-VRAM copy-backs came from the
       script reading the screen (`settle` and `shot`), none from the game.
 
