@@ -26,10 +26,11 @@
 #define FB     0x04000000u
 #define TEX    0x08900000u
 #define TEXF   0x08910000u      /* frame 8's textures, 0x2000 apart */
-#define FRAMES 17
+#define FRAMES 18
 #define ZBUF   0x04088000u
 #define FB16   0x04100000u      /* the 16-bit framebuffers */
 #define RTT    0x04150000u      /* a target drawn as a texture */
+#define TALL   0x04100000u      /* a 512 x 512 8888 target: VRAM's last megabyte */
 
 /* Pixels off by more than 8 in a channel each frame may have, and its mean
  * difference per channel where not 0.1. Texture projection's u / q (frame 2) and
@@ -45,20 +46,22 @@ static const double ALLOW_MAD[FRAMES] = { [9] = 1.2, [10] = 1.2, [11] = 2.1, [12
 /* The pair the renderer wrote for frame f: the pixels off by more than 8 in a
  * channel, and the mean difference per channel in *mad; -1 if unreadable. */
 static int compare_pair(const char *dir, int f, double *mad) {
-    static unsigned char px[2][480 * 272 * 3];
+    static unsigned char px[2][1024 * 1024 * 3];   /* a target's stride by its rows */
+    int w[2] = { 0, 0 }, h[2] = { 0, 0 };
     for (int i = 0; i < 2; i++) {
         char path[600];
         snprintf(path, sizeof path, "%s/f%06d_%s.ppm", dir, f, i ? "sw" : "gpu");
         FILE *fp = fopen(path, "rb");
-        int w = 0, h = 0;
-        const int ok = fp && fscanf(fp, "P6 %d %d 255", &w, &h) == 2 && w == 480 && h == 272 && fgetc(fp) == '\n' &&
-                       fread(px[i], 1, sizeof px[i], fp) == sizeof px[i];
+        const int ok = fp && fscanf(fp, "P6 %d %d 255", &w[i], &h[i]) == 2 && w[i] > 0 && h[i] > 0 &&
+                       w[i] <= 1024 && h[i] <= 1024 && fgetc(fp) == '\n' &&
+                       fread(px[i], 3, (size_t)w[i] * h[i], fp) == (size_t)w[i] * h[i];
         if (fp) fclose(fp);
         if (!ok) return -1;
     }
+    if (w[0] != w[1] || h[0] != h[1]) return -1;
     long long sum = 0;
     int off = 0;
-    for (int i = 0; i < 480 * 272; i++) {
+    for (int i = 0; i < w[0] * h[0]; i++) {
         int worst = 0;
         for (int c = 0; c < 3; c++) {
             const int d = abs(px[0][i * 3 + c] - px[1][i * 3 + c]);
@@ -67,7 +70,7 @@ static int compare_pair(const char *dir, int f, double *mad) {
         }
         off += worst > 8;
     }
-    *mad = (double)sum / (480.0 * 272.0 * 3.0);
+    *mad = (double)sum / ((double)w[0] * h[0] * 3.0);
     return off;
 }
 
@@ -521,6 +524,33 @@ int main(void) {
         sprite(&t, 10 + k * 230, 60, 230 + k * 230, 170, 0, 0, 256, 128, 0xFFFFFFFF);
     }
     bpr_backend.present(FB, 512, 3);
+
+    /* 17: a 512 x 512 target, past the 480 x 272 a screen shows (shown whole, so the check
+     * compares all of it): a gradient, a texture across column 480 and row 272, a fan and
+     * lines down the rows below 272. */
+    {
+        bpr_backend.set_target(TALL, 512, 3);
+        psp_draw_state c = base();
+        c.sc_x1 = c.sc_y1 = 511;
+        c.clear = c.clear_color = c.clear_alpha = 1;
+        sprite(&c, 0, 0, 512, 512, 0, 0, 0, 0, 0xFF101010);
+        c.clear = c.clear_color = c.clear_alpha = 0;
+        quad(&c, 0, 0, 512, 512, 0xFF2060F0, 0xFFF06020);
+        psp_draw_state t = ftex(3);
+        t.sc_x1 = t.sc_y1 = 511;
+        sprite(&t, 400, 231, 512, 512, 0, 0, 64, 128, 0xFFFFFFFF);   /* no row lands on a texel edge */
+        const psp_vertex fan[6] = { vx(240, 380, 0, 0, 0xFFFFFFFF), vx(120, 250, 0, 0, 0xFF0000FF), vx(360, 260, 0, 0, 0xFF00FF00),
+                                    vx(380, 500, 0, 0, 0xFFFF0000), vx(100, 490, 0, 0, 0xFF00FFFF), vx(120, 250, 0, 0, 0xFFFF00FF) };
+        bpr_backend.draw(PSP_PRIM_TRIANGLE_FAN, fan, 6, &c);
+        psp_vertex l[8];
+        for (int i = 0; i < 4; i++) {
+            l[2 * i] = vx(20 + i * 30, 200, 0, 0, 0xFFFFFFFF);
+            l[2 * i + 1] = vx(60 + i * 40, 505, 0, 0, 0xFF000000);
+        }
+        bpr_backend.draw(PSP_PRIM_LINES, l, 8, &c);
+        bpr_backend.present(TALL, 512, 3);
+        bpr_backend.set_target(FB, 512, 3);
+    }
     bpr_backend_report();
 
     /* The renderer writes the pair of every frame that differs at all (BPR_CHECK_MIN=0). */

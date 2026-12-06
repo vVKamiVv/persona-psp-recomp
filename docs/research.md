@@ -1122,7 +1122,8 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       drawn or a primitive in software no frame asks for. Later frames: the doubled-alpha blend
       factors, strict depth tests between near-equal depths, and what Persona never draws (every
       texture format, 16-bit framebuffers, every blend op, the texture functions, lines and
-      points, partial clears, transformed primitives, a target drawn as a texture). The renderer's
+      points, partial clears, transformed primitives, a target drawn as a texture, a 512 x 512
+      target past the 480 x 272 a screen shows). The renderer's
       known gaps there have measured allowances in the test: blends on 16-bit framebuffers keep
       8 bits between layers and drop the dither on the destination's colour, and the
       absolute-difference op is drawn as max.
