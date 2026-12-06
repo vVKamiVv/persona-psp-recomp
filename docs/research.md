@@ -796,16 +796,23 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - The hashing and lookup rules were learned by reading PPSSPP's texture replacer source; the
       code is written fresh, nothing copied. xxHash is implemented from its published
       specification.
-    - Limits: PNG images only (no DDS, KTX2 or ZIM); no `textures.zip`; the `[games]` per-game
-      override is not read; level 0 only, no mip levels; videos are not told apart from other
-      textures; a replaced texture that wraps repeats the whole image rather than the part the
-      original covered; the through-mode V reach is taken per draw, not grown over time as PPSSPP
-      does.
+    - Added 2026-12-06: `textures.zip` (it wins over the folder), the `[games]` entry for
+      ULUS10432 (`bpr_backend_game`, called from `run()`), DDS (BC1, BC2, BC3, BC7), KTX2 (Basis
+      ETC1S or UASTC) and ZIM images, mip levels (`_N` files or the levels inside a DDS or KTX2,
+      drawn trilinear on the GPU whatever levels the game set), `video` and
+      `skipLastDXT1Blocks128x64`/`128x128`, padding of an image hashed over a `[hashranges]` part,
+      and PPSSPP's `maxSeenV` (a 512-tall texture's hashed height grows per cache entry).
+    - Movies: `hle_AvcCsc` (`src/mpeg_persona.c`) reports each decoded frame (0x08D19010 and
+      0x08DA1010, 480x272 at stride 512) with psprecomp's `psp_render_video`. Textures there are
+      a video's for 4 frames: a pack leaves them alone unless it sets `video`, and above 1x they
+      are drawn with Catmull-Rom bicubic filtering.
     - Checked: the hashes match PPSSPP's quick hash and xxHash's reference on 95 test inputs;
-      BaiserPortableRenderer's unit tests cover keys, wildcards, ignore markers, `[hashranges]` and
-      filtering; a test pack replaced a palette texture and a portrait in a headless run of the
-      hospital scene; the 1x hospital 2F run with no pack still compares at a mean of 0.010
-      (`BPR_CHECK`, item 39). Not yet tested with a pack made with PPSSPP, or in the window.
+      BaiserPortableRenderer's unit tests cover keys, wildcards, ignore markers, `[hashranges]`,
+      filtering, zip packs, `[games]`, levels, DDS and ZIM; a zipped BC1 DDS with a full mip chain
+      replaced the title's background; an HD UI pack of 693 PNGs (xxh64, `reduceHash`) draws the
+      field menu correctly at 2x, from the folder and as `textures.zip` alike; with no pack the
+      title, hospital and dungeon scenes stay byte-identical. Not yet tested with a pack dumped
+      by PPSSPP, or in the window.
 
 42. **Frames in between for the GPU renderer** (2026-12-05). With `PERSONA_RENDERER=baiser`,
     `PERSONA_SMOOTH=1` draws frames between the game's, so a display faster than the game's frame
@@ -834,8 +841,8 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       address at 0x08CCBD5C): eye at +0x00, target at +0x0C, up at +0x18 (floats with whole
       values); the cell's x byte at +0x2A and y byte at +0x2C (the cell's centre at (300x,
       -300y) in x and z); +0x30 the facing; +0x31 the facing a turn goes to, (+0x30 - way) & 3;
-      +0x32 the last step's kind (1 a walk forward or a step right, 3 a step left, 2 a bump back;
-      it stays set after the step); +0x33 = 1 while turning; +0x34 the angle (s32, 1024 a right
+      +0x32 the last step's kind (1 a walk forward or a step right, 3 a step left, 2 a step or
+      bump back; it stays set after the step, and a bump forward leaves it as it was); +0x33 = 1 while turning; +0x34 the angle (s32, 1024 a right
       angle, a multiple of 1024 at rest).
     - The turn (0x0885548C) adds 126 · way to the angle for 7 frames, then a last frame sets it
       to the start ± 1024 (a step of 142), drawing each frame. It computes θ = angle · k0 · 2 · k1
@@ -843,15 +850,21 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       · s) (s the double at 0x08A66358), then eye = (300x - (150B >> 12), -300y - (150A >> 12))
       and target = eye + (5000B >> 12, 5000A >> 12) in x and z: the eye 3 behind the centre, the
       target about 120 ahead.
-    - A walk or a side step moves the eye 30 units a frame along x or z, 10 frames a cell, and it
-      rests 3 behind the cell's centre. A walk sets the new cell on its first frame, a side step
-      on its last. A bump goes back 18 units a frame and returns.
+    - A walk or a side step moves the eye 30 units a frame along x or z, 10 frames a cell, and
+      sets the new cell (+0x2A, +0x2C) on its first frame. The eye rests 3 or 4 units behind the
+      cell's centre, depending on the facing (the turn's integer cut of sin and cos). A bump into
+      a wall, forward or back, keeps the cell and moves the eye 18 units a frame for 3 frames,
+      then back the same way (measured from the struct at each flip, 2026-12-06).
+    - A door in the dungeon's wall (Underground Passage B1F, (7,19) going south) cuts straight
+      to the room's isometric view: the camera does not move first. Inside, the dungeon struct
+      holds other data (non-finite floats), which the hook reads as no known move.
     - The hook (`src/camera_persona.c`): `persona_camera_capture` reads the struct as each frame
       is shown. While turning it saves the cell, angle, way and the game's constants; between
       whole frames it uses unrounded sin and cos, plus the game's rounding blended across the
       frame, so whole frames match the game. For a walk or side step (the eye moved along one
-      axis since the last frame, at most 30 units) it saves where the eye stops. A bump (+0x32 =
-      2) is not predicted. `persona_camera_move` builds the VIEW the game drew with and the one t
+      axis since the last frame, 30 units) it saves where the eye stops: the new cell's centre
+      plus the offset the eye had at its last rest. A bump (18 units a frame) is predicted out
+      and back from its phase. `persona_camera_move` builds the VIEW the game drew with and the one t
       game frames later. `PERSONA_CAMERA_LOG=1` logs the camera and the struct's bytes +0x24 to
       +0x37 at each capture.
     - BaiserPortableRenderer's checks: `BPR_REDRAW_CHECK=1` (headless) draws each shown frame
@@ -862,8 +875,8 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - Results (headless): frames drawn again were bit-identical to the game's
       (mean absolute difference 0.0000) over about 2,400 frames. Frames moved on by the hook
       against the game's next frame: a mean of 0.1 to 0.8 for right and left turns, walks and
-      both side steps; what is left is the HUD and minimap, which are not moved. Bumps are not
-      predicted. Not yet tested in the window.
+      both side steps; what is left is the HUD and minimap, which are not moved. Bumps forward
+      and back: 0.38 to 0.53 (2026-12-06). Not yet tested in the window.
     - Later fixes (2026-12-06, BaiserPortableRenderer): a frame is drawn again only when it
       starts by covering the 480 shown columns (every Persona frame does: a clear sprite), and
       texels or VRAM snapshots that change while smoothing go into a new GPU buffer, so a kept
