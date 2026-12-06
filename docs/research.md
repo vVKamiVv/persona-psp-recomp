@@ -646,8 +646,8 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       morphed primitive read the wrong data. Each vertex now sums its sets, weighted, as
       PPSSPP's morph decoders do; in through mode only the colour is blended, and position
       and texture coordinates are the first set's. Persona does not morph: its 78 scene pictures came out
-      byte-identical. The GE features still missing are listed in psprecomp's
-      `docs/RENDERER.md`, "Not yet built".
+      byte-identical. The GE features added later are listed in psprecomp's
+      `docs/RENDERER.md`, "Later GE features".
 
 37. **An SDL3 window, optional** (2026-12-05). With `PERSONA_BAISER_DIR` pointing at a
     BaiserPortableRenderer checkout, window mode uses an SDL3 window, input and audio instead of
@@ -717,8 +717,9 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       20 frames above `BPR_CHECK_MIN` (default 1), from frame `BPR_CHECK_FROM` on, as
       `fNNNNNN_gpu.ppm` and `fNNNNNN_sw.ppm` pairs.
     - The headless report ends with a `bpr:` line: render targets, pipelines, textures not drawn,
-      blends approximated and primitives drawn in software (stencil, logic op, colour test or a
-      write mask keeping part of a channel; Persona's scenes send none). (A primitive too long for one batch, over 10,920 vertices, was
+      blends approximated and primitives drawn in software (stencil, logic op, colour test, a
+      write mask keeping part of a channel, mip levels or texture projection; Persona's scenes
+      send none). (A primitive too long for one batch, over 10,920 vertices, was
       once skipped and counted there; since 2026-12-06 it is split into pieces.)
     - Rules the GPU path had to follow to match the software rasterizer:
       - The GE samples a pixel 7/16 into it (item 35), so triangles are shifted by 1/16 pixel.
