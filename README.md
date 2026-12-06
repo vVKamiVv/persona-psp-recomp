@@ -93,8 +93,15 @@ only so far, not yet tried in the window, performance not yet measured):
   Default off.
 - `PERSONA_FULL_COLOUR=1` leaves out the PSP's dithering, so gradients are smooth.
 
-Textures stay the PSP's own, and the save/load dialog panel, which the port draws into VRAM itself, stays at
-the PSP's detail.
+The GPU renderer also loads texture packs made for PPSSPP for this game, unchanged (docs/research.md, item 41;
+PNG images only, not yet checked with a real pack). The software renderer ignores them:
+- `PERSONA_TEXTURES=<folder>` is the pack: `textures.ini` and/or images named by hash. Default
+  `<root>/ms/PSP/TEXTURES/ULUS10432` (`<root>` as below, so `extracted/...`), where PPSSPP keeps it on
+  its memory stick.
+- `PERSONA_TEXTURE_DUMP=<folder>` saves each texture the game uses as a PNG under its pack name, for
+  making packs.
+
+The save/load dialog panel, which the port draws into VRAM itself, stays at the PSP's detail.
 
 Linux (tested on Ubuntu 24.04 with gcc 13 and Ninja, headless runs only; the window and sound
 are not yet tested there): build `allegrexrecomp` and the game as above with `-G Ninja` and without
