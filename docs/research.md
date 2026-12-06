@@ -455,8 +455,8 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - Explored cells (0x0884C3DC sets them): one bit per cell at 0x08CC689C, 72 bytes per floor,
       3 bytes per row, high bit first. The floor's index is the byte at 0x08A92AD4 + the struct's
       halfword at +0x46, plus its halfword at +0x48 (17 on that floor).
-    - `tools/live.py map` prints the floor: walls, explored and unexplored floor, switches, stairs,
-      doors and the party with its facing. On that floor it matched every cell walked by hand.
+    - `tools/live.py map` prints the floor: walls, explored and unexplored floor, switches,
+      stairs, doors and the party with its facing. On that floor it matched every cell walked by hand.
 30. **A freeze while drawing the save list** (2026-12-04). Two headless runs of the same
     boot-and-load script stopped presenting frames, at frames 2091 and 2495, with `user_main`
     holding the CPU. Their logs match a good run's line for line up to the freeze, so the game
@@ -868,18 +868,21 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       holds other data (non-finite floats), which the hook reads as no known move.
     - Stairs (Underground Passage B1F, 2026-12-06): on the ramp at (14,2) the eye's height
       follows the floor's steps, 25, 5, 25, 5, 15... units a frame, with no rule to carry on;
-      predicted, those frames were off by a mean of 4 to 18. The hook leaves a height change to
-      the frames as drawn (blended). Going up to 1F, the first frame moves the eye from height
-      -300 to 0 and changes the floor byte at +0x26; the rest is a plain walk.
+      predicted as a plain walk, those frames were off by a mean of 4 to 18. The hook now follows
+      the stair walk's measured path (item 49). Going up to 1F, the first frame moves the eye from
+      height -300 to 0 and changes the floor byte at +0x26; the rest is a plain walk. That first
+      frame is not predicted (blended).
     - The hook (`src/camera_persona.c`): `persona_camera_capture` reads the struct as each frame
       is shown. While turning it saves the cell, angle, way and the game's constants; between
       whole frames it uses unrounded sin and cos, plus the game's rounding blended across the
       frame, so whole frames match the game. For a walk or side step (the eye moved along one
       axis since the last frame, 30 units) it saves where the eye stops: the new cell's centre
       plus the offset the eye had at its last rest. A bump (18 units a frame) is predicted out
-      and back from its phase. `persona_camera_move` builds the VIEW the game drew with and the one t
-      game frames later. `PERSONA_CAMERA_LOG=1` logs the camera and the struct's bytes +0x24 to
-      +0x37 at each capture.
+      and back from its phase, and stairs along their measured path (item 49).
+      `persona_camera_move` builds the VIEW the game drew with and the one t game frames later.
+      `PERSONA_CAMERA_LOG=1` logs the camera and the struct's bytes +0x24 to +0x37 at each
+      capture, and how far the last prediction was off (item 49).
+    - The city map outside the dungeons is all 2D, with no camera to predict (item 49).
     - BaiserPortableRenderer's checks: `BPR_REDRAW_CHECK=1` (headless) draws each shown frame
       again and compares it with the game's picture, and compares a frame the camera hook moved
       on by one game frame with the game's next. `BPR_REDRAW_DIR=<existing folder>` with
@@ -1046,17 +1049,48 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       overwritten.
     - Result: an imported slot shows in the load list and loads to the place it was saved.
 
-49. **The eye's height on stairs** (2026-12-06). Item 42 found the eye's height on the ramp at
-    (14,2) of Underground Passage B1F changing by 25, 5, 25, 5, 15 units a frame. Read from the
-    dungeon struct at each flip:
-    - The eye's height moves toward the floor's height by at most 25 units a frame; the uneven
-      steps are the floor height it moves toward changing as the eye walks.
-    - Those floor heights are stepped, and at the same z they read 15 units lower going down
-      than going up, so they come from floor data, not from a slope.
+49. **Stairs and the city map in the frames in between** (2026-12-06). Item 42 found the eye's
+    height on the ramp at (14,2) of Underground Passage B1F changing by 25, 5, 25, 5, 15 units a
+    frame, and left it unpredicted. Addresses are absolute guest addresses with Persona's module at
+    0x08804000.
+    - The stair walk is the function 0x08857F78, called with +1 (down) or -1 (up) after the move
+      check sets the word at 0x08B93E44 to 1 (down) or 2 (up); the walk clears it near its end.
+      The walk covers two cells. Halfway it tests flag 0x2000 on the tile walked into
+      (0x088582B4), which only toggles a bit at 0x08CCBD90 and calls 0x0884C300 (apparently a
+      sound); the height changes either way.
+    - Each frame it moves the eye 30 units along the facing. On the slope it changes the height by
+      15 ∓ 10 units a frame (alternately 25 and 5), and between two drawn frames it snaps the
+      position to the cell's centre and the height to the half-way level, so one drawn frame moves
+      90 along and 40 in height. Height levels are 150 apart (the eye's height is -150 on B1F's
+      upper level, -300 below).
+    - Drawn frames (along, height): 30,0 four times; 30,25; 30,5; 30,25; 30,5; 90,40; 30,5; 30,25;
+      30,5; 30,15; 30,0 three times; 60,0. That is 17 frames, 600 along and 150 in height. Measured
+      from the dungeon struct at each flip, (14,1) to (14,3) and back; the same both ways.
     - The walk's x and z, and the point looked at, are written every frame by code at
       0x08857904-0x08857938 (in the walk, 0x08857758) from integers (the eye's x from
       0x08CCBD48); the height is written elsewhere, and only when it changes.
-    - Predicting stairs, and the city map's camera, is still open.
+    - The hook (`src/camera_persona.c`, `stair_frame`) finds the frame of the walk: from the
+      height step and the height above the last level while the height changes; from the flag at
+      0x08B93E44 and the distance to the new cell's rest for the first four flat frames; from
+      where the walk ends for the last flat frames. It then predicts up to six frames ahead along
+      that path.
+    - `PERSONA_CAMERA_LOG=1` also logs, each frame, how far the previous frame's prediction one
+      game frame on is from the camera the game drew ("a frame ahead, off by X"), and "stairs,
+      frame k of 17". Result: off by 0 on all 46 stair frames (down and up) and on 25 walk and
+      turn frames.
+    - A pixel check with `BPR_REDRAW_CHECK` was not possible: the test put the party next to the
+      stairs by writing its position, and the 3D view stays black after that (the floor's geometry
+      around the party is not loaded), so the check compared black frames. Not yet tested on
+      pictures.
+    - A floor change (the first frame going up to 1F, item 42) is still not predicted.
+    - The city map has no camera to predict (3rd Ward map, a GE trace with
+      `PERSONA_TRACE_FRAMES` while walking, and screenshots). Every primitive is 2D (through
+      mode). The map is one full-screen sprite of an 8-bit CLUT image in RAM at 0x0906C6A0
+      (512x512, buffer width 480) that the CPU draws; while the party walked about 20 pixels down
+      the screen, the image did not scroll and the labels stayed put. Only the party marker (a
+      64x64 sprite) moves, about 1 pixel a frame, and smoothing blends it like any 2D sprite. The
+      global LookAt camera (eye at 0x08982314, target at 0x08982308, up at 0x089822FC, set by
+      0x08805680) stays at eye (0,0,0) looking down +z there.
 
 50. **More of the GE on the GPU** (2026-12-06, BaiserPortableRenderer).
     - Drawn on the GPU now: the colour test; the game's mip levels when each is half the size
@@ -1115,8 +1149,9 @@ Open issues:
   software drawing on (`BPR_SOFTWARE`), texel reads are most of its cost.
 - Texture packs (item 41): the dump also saves images caught half-loaded, which PPSSPP's dump
   skips (it re-hashes a changing texture less often).
-- Frames in between (item 42): ramps and floor changes in the dungeon are not predicted
-  (blended; item 49 has where the height comes from), nor is the city map's camera, the HUD and minimap stay put during a predicted camera move, and outside the
+- Frames in between (item 42): a floor change in the dungeon (the first frame going up to 1F)
+  is not predicted (blended; stairs are, since item 49), the HUD and minimap stay put during a
+  predicted camera move, and outside the
   dungeon the blended picture runs one game frame late.
 
 ## Tool notes

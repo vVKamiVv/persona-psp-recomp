@@ -16,6 +16,7 @@
 #define ROLL        0x08A5DD0Cu
 #define TURN_K      0x08A5DD40u /* two floats: the angle to radians is angle * k0 * 2 * k1 */
 #define TRIG_SCALE  0x08A66358u /* a double: sin and cos are scaled by it and cut to int */
+#define STAIR_WAY   0x08B93E44u /* low 4 bits: 1 a walk down the stairs, 2 up; cleared near its end */
 
 typedef struct {
     float eye[3], at[3], up[3], roll;
@@ -72,6 +73,9 @@ typedef struct {
     int angle, dir;             /* turn: the angle drawn (1024 a right angle) and its way, +1 or -1 */
     float k[2];                 /* turn: TURN_K */
     double scale;               /* turn: TRIG_SCALE */
+    int steps;                  /* stairs: frames left in path, 0 if not on stairs */
+    float sign[2];              /* stairs: +1 or -1, along axis and in height */
+    float path[6][2];           /* stairs: along axis and in height, at each next frame */
 } state;
 _Static_assert(sizeof(state) <= 256, "BPR_CAMERA_STATE");
 
@@ -81,9 +85,40 @@ _Static_assert(sizeof(state) <= 256, "BPR_CAMERA_STATE");
 #define BUMP      18.0f         /* a bump moves the eye this much per game frame... */
 #define BUMP_OUT  3             /* ...for 3 frames out, then 3 back (measured: RAM at each flip) */
 
-int persona_camera_capture(void *out) {
-    static int log = -1;
-    if (log < 0) log = getenv("PERSONA_CAMERA_LOG") != NULL;
+/* The stair walk (0x08857F78) over two cells, frame by frame as drawn: the move from
+ * frame k to k + 1, along the facing and in height (measured both ways at each flip;
+ * the code changes the height by 15 -/+ 10 a frame, then snaps to the half-way level
+ * between two drawn frames, hence the 90). Levels are 150 apart. */
+#define STAIR_FRAMES 17
+static const float STAIR[STAIR_FRAMES][2] = {
+    { 30, 0 }, { 30, 0 }, { 30, 0 }, { 30, 0 }, { 30, 25 }, { 30, 5 }, { 30, 25 }, { 30, 5 }, { 90, 40 },
+    { 30, 5 }, { 30, 25 }, { 30, 5 }, { 30, 15 }, { 30, 0 }, { 30, 0 }, { 30, 0 }, { 60, 0 },
+};
+
+/* The frame of the stair walk the eye's last move v (along axis, height) ends,
+ * or 0: by the height above the last level while it climbs, by the distance to the
+ * cell walked into while STAIR_WAY is set (way not 0), by the distance to the
+ * end after. */
+static int stair_frame(float along, float up, float level_off, int way, float to_cell, float to_end) {
+    if (up != 0) {
+        float h = 0;
+        for (int k = 1; k <= 13; k++) {
+            h += STAIR[k - 1][1];
+            if (STAIR[k - 1][1] > 0 && fabsf(along - STAIR[k - 1][0]) < 0.5f && fabsf(up - STAIR[k - 1][1]) < 0.5f &&
+                fabsf(fmodf(h, 150) - level_off) < 0.5f)
+                return k;
+        }
+        return 0;
+    }
+    if (fabsf(along - 30) >= 0.5f) return 0;
+    for (int k = 1; way && k <= 4; k++)
+        if (fabsf(to_cell - (300 - 30 * k)) < 0.5f) return k;
+    for (int k = 14; k <= 16; k++)
+        if (fabsf(to_end - (150 - 30 * (k - 13))) < 0.5f) return k;
+    return 0;
+}
+
+static int capture(void *out, int log) {
     const uint32_t d = psp_read32(DUNGEON_PTR);
     if (!d) return 0;
     const uint8_t *b = psp_mem_ptr(d + 0x24u, 0x14);
@@ -138,9 +173,40 @@ int persona_camera_capture(void *out) {
             return 0;
         }
         const int axis = fabsf(v[0]) > 0 ? 0 : 2, other = 2 - axis;
-        /* On a ramp the height changes too, by the floor's steps (25, 5, 25, ... units a
-         * frame): no rule to carry on, so left to the frames as drawn, as is a floor change. */
-        if (!had || !learnt[face] || v[1] != 0 || v[other] != 0) return 0;
+        static float end[3];                /* where the last stair walk ends, while it goes */
+        static int end_axis = -1;
+        if (!had || v[other] != 0) return 0;
+        {
+            const int way = (int)(psp_read32(STAIR_WAY) & 0xF), up_way = way == 2 ? 1 : way == 1 ? -1 : 0;
+            const float sa = v[axis] > 0 ? 1.0f : -1.0f;
+            const float sy = v[1] > 0 ? 1.0f : v[1] < 0 ? -1.0f : (float)up_way;
+            const float level_off = sy != 0 ? fmodf(fmodf(sy * s.c.eye[1], 150) + 150, 150) : 0;
+            const float to_cell = learnt[face] ? sa * (centre[axis] + rest_off[face][axis] - s.c.eye[axis]) : -1;
+            const float to_end = end_axis == axis ? sa * (end[axis] - s.c.eye[axis]) : -1;
+            const int k = stair_frame(fabsf(v[axis]), fabsf(v[1]), level_off, up_way, to_cell, to_end);
+            if (log && k) fprintf(stderr, "persona camera: stairs, frame %d of %d\n", k, STAIR_FRAMES);
+            if (k) {
+                float a = 0, h = 0;
+                for (int j = k; j < STAIR_FRAMES && s.steps < 6; j++, s.steps++) {
+                    a += STAIR[j][0];
+                    h += STAIR[j][1];
+                    s.path[s.steps][0] = a;
+                    s.path[s.steps][1] = h;
+                }
+                for (int j = k + s.steps; j < STAIR_FRAMES; j++) a += STAIR[j][0];
+                memcpy(end, s.c.eye, sizeof end);
+                end[axis] += sa * a;
+                end_axis = axis;
+                s.axis = axis;
+                s.sign[0] = sa;
+                s.sign[1] = sy != 0 ? sy : 1;   /* past the last level the height stays */
+                memcpy(out, &s, sizeof s);
+                return 1;
+            }
+            if (v[1] != 0) return 0;    /* a height change not known: left to the frames as drawn */
+        }
+        end_axis = -1;
+        if (!learnt[face]) return 0;
         const float rest = centre[axis] + rest_off[face][axis], off = s.c.eye[axis] - rest, speed = fabsf(v[axis]);
         memcpy(s.to, s.c.eye, sizeof s.to);
         s.to[axis] = rest;
@@ -155,6 +221,28 @@ int persona_camera_capture(void *out) {
     }
     memcpy(out, &s, sizeof s);
     return 1;
+}
+
+/* With PERSONA_CAMERA_LOG, each frame also says how far the last one's camera,
+ * moved on one game frame, is from this one's: 0 where the motion is known. */
+int persona_camera_capture(void *out) {
+    static int log = -1, had;
+    static unsigned char last[sizeof(state)];
+    if (log < 0) log = getenv("PERSONA_CAMERA_LOG") != NULL;
+    const int got = capture(out, log);
+    if (!log) return got;
+    const uint32_t d = psp_read32(DUNGEON_PTR);
+    cam c;
+    if (had && d && read_cam(d, &c)) {
+        float from[12], want[12], is[12], off = 0;
+        persona_camera_move(last, 1, from, want);
+        view_of(&c, is);
+        for (int i = 0; i < 12; i++) off = fmaxf(off, fabsf(want[i] - is[i]));
+        fprintf(stderr, "persona camera: a frame ahead, off by %g\n", (double)off);
+    }
+    had = got;
+    if (got) memcpy(last, out, sizeof(state));
+    return got;
 }
 
 /* Eye and target x and z at an angle, as the turn sets them: exact (cut to
@@ -213,6 +301,19 @@ int persona_camera_move(const void *in, float t, float from[12], float to[12]) {
         c.eye[2] = p[1];
         c.at[0] = p[2];
         c.at[2] = p[3];
+    } else if (s.steps) {
+        /* Along the measured path, a straight line between its frames. */
+        const int n = (int)fminf(floorf(t), (float)s.steps);
+        const float f = n < s.steps ? t - (float)n : 0;
+        float p[2];
+        for (int i = 0; i < 2; i++) {
+            const float a = n ? s.path[n - 1][i] : 0, b = n < s.steps ? s.path[n][i] : a;
+            p[i] = a + (b - a) * f;
+        }
+        c.eye[s.axis] += s.sign[0] * p[0];
+        c.at[s.axis] += s.sign[0] * p[0];
+        c.eye[1] += s.sign[1] * p[1];
+        c.at[1] += s.sign[1] * p[1];
     } else if (s.bump) {
         const float q = s.phase + t, out = q >= 2 * BUMP_OUT ? 0 : BUMP * (BUMP_OUT - fabsf(BUMP_OUT - q));
         const float d = s.to[s.axis] + s.way * out - c.eye[s.axis];
