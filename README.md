@@ -7,7 +7,8 @@ carries psprecomp fixes found with this game.
 
 > **Work in progress.** This is not a playable port yet. A new game runs through the opening into
 > the school, and the first battle runs from a save, but most of the game has not been tried, and
-> there is no installer or release. See [Status](#status).
+> there is no installer or release. See [Status](#status). A GPU renderer for higher resolutions
+> and frame rates is in development beside it; see [Renderer](#renderer-in-development).
 
 **No game data is in this repository.** You need your own dump of the game. There is no ISO,
 EBOOT, asset, decryption key or C generated from the game's code here: you generate the code
@@ -23,12 +24,33 @@ locally from your own copy.
 | The rest of the game | Not yet tested |
 | Saves | Saving at the Agastya Tree, loading and Suspend/CONTINUE work; saves are plain files in `extracted/ms/PSP/SAVEDATA/` |
 | System dialogs | The save/load slot list and Yes/No messages are drawn as a panel over the game, in a built-in pixel font (ASCII only; other characters show as `?`); the firmware's "Saving…" screens are skipped |
-| Graphics | psprecomp's software renderer at 480×272, with bilinear filtering; first-battle frames score 0.999–1.000 against the same frames in PPSSPP's software renderer ([research](docs/research.md), items 21–22). An optional GPU renderer (Direct3D 12 or Vulkan, also 480×272) matches the software one to a mean difference of about 0.01 (item 39) |
+| Graphics | psprecomp's software renderer at 480×272, with bilinear filtering; first-battle frames score 0.999–1.000 against the same frames in PPSSPP's software renderer ([research](docs/research.md), items 21–22). An optional GPU renderer (Direct3D 12 or Vulkan, also 480×272) matches the software one to a mean difference of about 0.01 (item 39); see [Renderer](#renderer-in-development) |
 | Music and sound effects | Play in window mode; headless runs can write them to a WAV file |
 | Movies | Play when built with FFmpeg; skipped without it |
 | PPSSPP saves | Not importable yet: PPSSPP stores Persona's saves encrypted |
 
 The bring-up log and open issues are in [docs/research.md](docs/research.md).
+
+## Renderer (in development)
+
+A GPU renderer, BaiserPortableRenderer, is being built as its own project, so that other PSP
+recomps on psprecomp can use it too. It is a separate repository, not public yet. The aim is
+a picture and frame rate beyond the PSP's 480×272. The game's logic already aims at 60 updates
+a second, which the port runs (item 33).
+
+| Step | State |
+|---|---|
+| SDL3 window, gamepads and audio | Done; sound and a gamepad work on Windows. Linux builds, its window is not yet tested |
+| GPU drawing at 480×272 (Direct3D 12 or Vulkan) | Done; matches the software renderer to a mean difference of about 0.01 (item 39) |
+| Higher resolutions (up to 8×), MSAA, no dithering | Done (item 40) |
+| Texture packs in PPSSPP's format | Done, PNG images only (item 41) |
+| Frames in between for displays above 60 Hz | Done; in the dungeon, walks and turns follow the game's own camera with no delay (item 42) |
+| Movie upscaling, the rest of the PSP's GPU features for other games | Planned |
+
+All of it is opt-in (the variables are under [Build](#build)). So far it has been checked headless,
+frame by frame against the software renderer and the game's own frames, but not yet in the
+window, and its speed is not yet measured. The software renderer stays the default and the
+reference.
 
 ## License
 
@@ -70,7 +92,7 @@ Movies need FFmpeg's H.264 decoder. `FFMPEG_DIR` points at a prebuilt FFmpeg wit
 its `Windows/x86_64`. Without `FFMPEG_DIR` the game still builds, and movies are skipped.
 
 `PERSONA_BAISER_DIR` (optional) points at a BaiserPortableRenderer checkout, a separate
-repository. With it, window mode uses an SDL3 window, SDL3 gamepads and SDL3 audio. The window
+repository (not public yet). With it, window mode uses an SDL3 window, SDL3 gamepads and SDL3 audio. The window
 draws through SDL's GPU API (Direct3D 12 or Vulkan), scaled with the PSP's aspect. It shows each
 new picture as the game presents it, with vsync, so a variable-refresh display follows the game's
 frame rate. SDL3 is downloaded on the first configure, so that needs internet. If
