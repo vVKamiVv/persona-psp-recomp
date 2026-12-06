@@ -861,6 +861,13 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       against the game's next frame: a mean of 0.1 to 0.8 for right and left turns, walks and
       both side steps; what is left is the HUD and minimap, which are not moved. Bumps are not
       predicted. Not yet tested in the window.
+    - Later fixes (2026-12-06, BaiserPortableRenderer): a frame is drawn again only when it
+      starts by covering the 480 shown columns (every Persona frame does: a clear sprite), and
+      texels or VRAM snapshots that change while smoothing go into a new GPU buffer, so a kept
+      frame keeps the texels it was drawn with (77 to 238 buffers a scene). The title, the
+      hospital, two more saved scenes and the dungeon all redraw bit-identically. psprecomp's software
+      backend now drops a sprite with a corner behind the eye, as PPSSPP does, and clips a
+      sprite's loops to the scissor.
 
 Open issues:
 - Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the
