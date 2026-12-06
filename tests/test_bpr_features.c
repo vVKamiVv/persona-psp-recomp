@@ -1,19 +1,19 @@
 /* The GPU renderer against psprecomp's software rasterizer on GE features
  * Persona's scenes don't reach: the colour test, the game's mip levels and
- * texture projection, which the GPU draws, and stencil, a logic op and a
- * partial write mask, which the software draws a primitive at a time while the
- * GPU draws the rest, and a frame that paints over only part of the last one,
+ * texture projection, stencil, a logic op and a partial write mask among other
+ * draws, and a frame that paints over only part of the last one,
  * drawn again from the picture before (BPR_REDRAW_CHECK); then the doubled-alpha
  * blend factors and strict depth tests between near-equal depths; every texture
  * format, the 16-bit framebuffers, every blend op, the texture functions, lines,
  * points and partial clears, transformed primitives (perspective, fog, the depth
- * range, MINZ and MAXZ, the near plane) and a target drawn as a texture. One frame
+ * range, MINZ and MAXZ, the near plane), a target drawn as a texture, a 512 x 512
+ * target, and the stencil from triangles that overlap each other. One frame
  * each; run with BPR_CHECK=1 and BPR_CHECK_DIR,
  * the renderer compares the two pictures at each present and writes the pair
  * of any frame that differs there; a frame fails on a pixel off by more than 8
  * (beyond its allowance) or a mean difference over its allowance (0.1), and the
- * run fails on a blend approximated, a texture not drawn or a primitive in
- * software no frame asks for. Skipped without a GPU. */
+ * run fails on a blend approximated, a texture not drawn or a primitive left to
+ * the software. Skipped without a GPU. */
 
 #include "bpr/bpr.h"
 #include "psprecomp/mem.h"
@@ -26,7 +26,7 @@
 #define FB     0x04000000u
 #define TEX    0x08900000u
 #define TEXF   0x08910000u      /* frame 8's textures, 0x2000 apart */
-#define FRAMES 18
+#define FRAMES 19
 #define ZBUF   0x04088000u
 #define FB16   0x04100000u      /* the 16-bit framebuffers */
 #define RTT    0x04150000u      /* a target drawn as a texture */
@@ -35,13 +35,11 @@
 /* Pixels off by more than 8 in a channel each frame may have, and its mean
  * difference per channel where not 0.1. Texture projection's u / q (frame 2) and
  * perspective's u / w (frame 15) land a float either side of a texel edge on a few
- * dozen. Known gaps, each to come down to 0 when the renderer draws it as the
- * software does: on 16-bit framebuffers (9-11) a blend isn't cut to 16 bits
- * before the next one reads it, and a blend on the destination's colour drops the
- * dither; the absolute-difference op is drawn as max (12, column 6). Measured, with
- * a tenth to spare. */
-static const int ALLOW_OFF[FRAMES] = { [2] = 100, [9] = 10600, [10] = 10700, [11] = 34000, [12] = 13600, [15] = 150 };
-static const double ALLOW_MAD[FRAMES] = { [9] = 1.2, [10] = 1.2, [11] = 2.1, [12] = 11.1 };
+ * dozen. On the 16-bit framebuffers (9-11) a gradient's colour lands on an exact
+ * half every 35 pixels, which the two round either way: one 16-bit step off, 8, 9
+ * or 17. Measured, with a tenth to spare. */
+static const int ALLOW_OFF[FRAMES] = { [2] = 100, [9] = 70, [10] = 80, [11] = 210, [15] = 150 };
+static const double ALLOW_MAD[FRAMES] = { 0 };
 
 /* The pair the renderer wrote for frame f: the pixels off by more than 8 in a
  * channel, and the mean difference per channel in *mad; -1 if unreadable. */
@@ -551,6 +549,62 @@ int main(void) {
         bpr_backend.present(TALL, 512, 3);
         bpr_backend.set_target(FB, 512, 3);
     }
+
+    /* 18: the stencil from triangles of one primitive that overlap each other: counted up
+     * where both tests pass, zeroed past 2 where the stencil test fails, inverted where
+     * depth fails (behind a wall on the left), each triangle blended with dither over the
+     * last; then a blended sprite for each stencil value shows where it ended. */
+    {
+        psp_draw_state c = base();
+        c.clear = c.clear_color = c.clear_alpha = c.clear_depth = 1;
+        c.zaddr = ZBUF;
+        c.zbw = 512;
+        psp_vertex cv[2] = { vx(0, 0, 0, 0, 0x00303030), vx(480, 272, 0, 0, 0x00303030) };
+        cv[0].z = cv[1].z = 40000.0f;
+        bpr_backend.draw(PSP_PRIM_SPRITES, cv, 2, &c);
+        psp_draw_state w = c;
+        w.clear = w.clear_color = w.clear_alpha = w.clear_depth = 0;
+        w.ztest = w.zwrite = 1;
+        w.zfunc = 1;
+        psp_vertex wall[4] = { vx(0, 0, 0, 0, 0xFF402010), vx(240, 0, 0, 0, 0xFF402010), vx(0, 272, 0, 0, 0xFF402010),
+                               vx(240, 272, 0, 0, 0xFF402010) };
+        for (int k = 0; k < 4; k++) wall[k].z = 20000.0f;
+        bpr_backend.draw(PSP_PRIM_TRIANGLE_STRIP, wall, 4, &w);
+        psp_draw_state s = w;
+        s.zwrite = 0;
+        s.zfunc = 4;                        /* less: fails behind the wall */
+        s.stest = 1;
+        s.stest_func = 7;                   /* passes while 2 >= the stencil */
+        s.stest_ref = 2;
+        s.stest_mask = 0xFF;
+        s.sop_fail = 1;                     /* zero */
+        s.sop_zfail = 3;                    /* invert */
+        s.sop_zpass = 4;                    /* increment */
+        s.blend = 1;
+        s.blend_src = 2;
+        s.blend_dst = 3;
+        dithered(&s);
+        psp_vertex t[12] = { vx(100, 40, 0, 0, 0x80F04020), vx(400, 60, 0, 0, 0x80F04020), vx(200, 230, 0, 0, 0x80F04020),
+                             vx(140, 20, 0, 0, 0x8020F040), vx(380, 200, 0, 0, 0x8020F040), vx(90, 180, 0, 0, 0x8020F040),
+                             vx(240, 30, 0, 0, 0x804020F0), vx(300, 250, 0, 0, 0x804020F0), vx(60, 120, 0, 0, 0x804020F0),
+                             vx(180, 100, 0, 0, 0x80F0F040), vx(460, 90, 0, 0, 0x80F0F040), vx(330, 260, 0, 0, 0x80F0F040) };
+        for (int k = 0; k < 12; k++) t[k].z = 30000.0f;
+        bpr_backend.draw(PSP_PRIM_TRIANGLES, t, 12, &s);
+        static const uint32_t SHOW[7][2] = { { 0, 0xA0000000 }, { 1, 0xA00000FF }, { 2, 0xA000FF00 }, { 3, 0xA0FF0000 },
+                                             { 0xFF, 0xA0FFFF00 }, { 0xFE, 0xA0FF00FF }, { 0xFD, 0xA000FFFF } };
+        psp_draw_state v = base();
+        v.stest = 1;
+        v.stest_func = 2;                   /* equal */
+        v.stest_mask = 0xFF;
+        v.blend = 1;
+        v.blend_src = 2;
+        v.blend_dst = 3;
+        for (int k = 0; k < 7; k++) {
+            v.stest_ref = (int)SHOW[k][0];
+            sprite(&v, 0, 0, 480, 272, 0, 0, 0, 0, SHOW[k][1]);
+        }
+    }
+    bpr_backend.present(FB, 512, 3);
     bpr_backend_report();
 
     /* The renderer writes the pair of every frame that differs at all (BPR_CHECK_MIN=0). */
@@ -577,17 +631,16 @@ int main(void) {
     while (lf && fgets(line, sizeof line, lf)) {
         const char *m = strstr(line, "drawn again: mad ");
         if (m && atof(m + 17) > 0) { printf("FAIL a redraw differs: %s", line); failures++; }
-        /* What the GPU didn't draw as the software does: no texture left out, one blend
-         * approximated (frame 12's absolute difference), and in software only frame 3's three
-         * primitives, frame 6's 2 * Ad strip and frame 14's clear through a partial mask. */
+        /* What the GPU didn't draw as the software does: nothing. No texture left out, no
+         * blend approximated, no primitive left to the software. */
         unsigned long long untextured, inexact, soft;
         if ((m = strstr(line, "not drawn: ")) != NULL &&
             sscanf(m, "not drawn: %llu textures; %llu blends approximated; %llu primitives", &untextured, &inexact,
                    &soft) == 3) {
             counted = 1;
-            if (untextured || inexact != 1 || soft != 5) {
+            if (untextured || inexact || soft) {
                 printf("FAIL %llu textures not drawn, %llu blends approximated, %llu primitives in software "
-                       "(want 0, 1, 5)\n", untextured, inexact, soft);
+                       "(want none)\n", untextured, inexact, soft);
                 failures++;
             }
         }
