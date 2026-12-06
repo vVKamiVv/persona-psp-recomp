@@ -30,6 +30,7 @@ void persona_atrac_register(void); /* src/atrac_persona.c */
 void persona_savedata_register(const char *root); /* src/savedata_persona.c */
 void persona_audio_register(int speakers);        /* src/audio_persona.c */
 #include "overlay_persona.h"                      /* src/overlay_persona.c */
+#include "camera_persona.h"                        /* src/camera_persona.c */
 
 /* Facts about ULUS-10432's EBOOT (see docs/research.md). */
 #define BASE        0x08804000u  /* where the PSP loader puts the module */
@@ -457,6 +458,9 @@ static int run(int argc, char **argv) {
         snprintf(pack, sizeof pack, "%s/ms/PSP/TEXTURES/ULUS10432", root);
         bpr_backend_textures(getenv("PERSONA_TEXTURES") ? getenv("PERSONA_TEXTURES") : pack,
                              getenv("PERSONA_TEXTURE_DUMP"));
+        /* PERSONA_SMOOTH=1: a new picture every display refresh, not only every game frame. */
+        bpr_backend_smooth(getenv("PERSONA_SMOOTH") && atoi(getenv("PERSONA_SMOOTH")) != 0);
+        bpr_backend_camera(persona_camera_capture, persona_camera_move);   /* the dungeon's walks and turns */
         if (bpr_backend.init(480, 272) == 0) psp_render_use(&bpr_backend);
         else fprintf(stderr, "persona: no GPU backend, drawing in software\n");
     }

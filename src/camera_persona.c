@@ -1,0 +1,204 @@
+/* See camera_persona.h. The dungeon struct (its address at 0x08CCBD5C) holds
+ * the camera as an eye at +0x00 and a point looked at at +0x0C, with the up
+ * vector at +0x18; the dungeon draw (0x08854448) sets VIEW to RotZ(roll) then
+ * sceGumLookAt on them, roll being the float at 0x08A5DD0C. */
+
+#include "camera_persona.h"
+
+#include <psprecomp/mem.h>
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define DUNGEON_PTR 0x08CCBD5Cu
+#define ROLL        0x08A5DD0Cu
+#define TURN_K      0x08A5DD40u /* two floats: the angle to radians is angle * k0 * 2 * k1 */
+#define TRIG_SCALE  0x08A66358u /* a double: sin and cos are scaled by it and cut to int */
+
+typedef struct {
+    float eye[3], at[3], up[3], roll;
+} cam;
+
+/* VIEW as the game builds it: RotZ(roll), then LookAt, in the GE's 4x3
+ * column order. */
+static void view_of(const cam *c, float m[12]) {
+    float f[3], s[3], u[3];
+    for (int i = 0; i < 3; i++) f[i] = c->at[i] - c->eye[i];
+    float l = sqrtf(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
+    for (int i = 0; i < 3; i++) f[i] /= l;
+    s[0] = f[1] * c->up[2] - f[2] * c->up[1];
+    s[1] = f[2] * c->up[0] - f[0] * c->up[2];
+    s[2] = f[0] * c->up[1] - f[1] * c->up[0];
+    l = sqrtf(s[0] * s[0] + s[1] * s[1] + s[2] * s[2]);
+    for (int i = 0; i < 3; i++) s[i] /= l;
+    u[0] = s[1] * f[2] - s[2] * f[1];
+    u[1] = s[2] * f[0] - s[0] * f[2];
+    u[2] = s[0] * f[1] - s[1] * f[0];
+    const float row[3][3] = { { s[0], s[1], s[2] }, { u[0], u[1], u[2] }, { -f[0], -f[1], -f[2] } };
+    float L[12];
+    for (int r = 0; r < 3; r++) {
+        for (int k = 0; k < 3; k++) L[k * 3 + r] = row[r][k];
+        L[9 + r] = -(row[r][0] * c->eye[0] + row[r][1] * c->eye[1] + row[r][2] * c->eye[2]);
+    }
+    const float cs = cosf(c->roll), sn = sinf(c->roll);
+    for (int k = 0; k < 4; k++) {       /* RotZ times L: rows 0 and 1 turn, row 2 stays */
+        const float x = L[k * 3], y = L[k * 3 + 1];
+        m[k * 3] = cs * x - sn * y;
+        m[k * 3 + 1] = sn * x + cs * y;
+        m[k * 3 + 2] = L[k * 3 + 2];
+    }
+}
+
+static int read_cam(uint32_t d, cam *c) {
+    for (int i = 0; i < 3; i++) {
+        c->eye[i] = psp_read_f32(d + 4u * (uint32_t)i);
+        c->at[i] = psp_read_f32(d + 0x0Cu + 4u * (uint32_t)i);
+        c->up[i] = psp_read_f32(d + 0x18u + 4u * (uint32_t)i);
+    }
+    c->roll = psp_read_f32(ROLL);
+    return c->eye[0] != c->at[0] || c->eye[2] != c->at[2];
+}
+
+/* What persona_camera_move needs: the camera as drawn and how it moves on. */
+typedef struct {
+    cam c;
+    int turn;                   /* 0: a walk, 1: a turn */
+    float to[3];                /* walk: where the eye stops */
+    int cell[2];                /* turn: the cell, x and y */
+    int angle, dir;             /* turn: the angle drawn (1024 a right angle) and its way, +1 or -1 */
+    float k[2];                 /* turn: TURN_K */
+    double scale;               /* turn: TRIG_SCALE */
+} state;
+_Static_assert(sizeof(state) <= 256, "BPR_CAMERA_STATE");
+
+#define CELL      300.0f        /* a cell's size; its centre is at (300 x, -300 y) */
+#define BEHIND    3.0f          /* the eye stands this far behind the centre */
+#define WALK      30.0f         /* walked per game frame: 10 frames a cell */
+#define TURN_STEP 126           /* turned per game frame, of 1024 a right angle */
+
+int persona_camera_capture(void *out) {
+    static int log = -1;
+    if (log < 0) log = getenv("PERSONA_CAMERA_LOG") != NULL;
+    const uint32_t d = psp_read32(DUNGEON_PTR);
+    if (!d) return 0;
+    const uint8_t *b = psp_mem_ptr(d + 0x24u, 0x14);
+    state s;
+    memset(&s, 0, sizeof s);
+    if (!b || !read_cam(d, &s.c)) return 0;
+    if (log) {
+        fprintf(stderr, "persona camera: eye %.3f %.3f %.3f at %.3f %.3f %.3f up %.2f %.2f %.2f roll %g |",
+                (double)s.c.eye[0], (double)s.c.eye[1], (double)s.c.eye[2], (double)s.c.at[0], (double)s.c.at[1],
+                (double)s.c.at[2], (double)s.c.up[0], (double)s.c.up[1], (double)s.c.up[2], (double)s.c.roll);
+        for (int i = 0; i < 0x14; i++) fprintf(stderr, "%s%02X", i % 2 ? "" : " ", b[i]);
+        fputc('\n', stderr);
+    }
+    /* +0x2A x and +0x2C y: the cell; +0x30 the facing, +0x31 the one a turn
+     * goes to; +0x32 the last step (1 a walk or a step right, 3 a step left,
+     * 2 a bump back; it stays after the step); +0x33 turning; +0x34 the angle. */
+    static float prev[3];
+    static int have;
+    float v[3];
+    for (int i = 0; i < 3; i++) v[i] = s.c.eye[i] - prev[i];
+    const int had = have;
+    memcpy(prev, s.c.eye, sizeof prev);
+    have = 1;
+    if (b[0x33 - 0x24] == 1) {
+        /* The turn (0x0885548C) sets +0x31 = (+0x30 - way) & 3 and adds 126 * way to the angle a frame. */
+        s.turn = 1;
+        s.dir = ((b[0x31 - 0x24] - b[0x30 - 0x24]) & 3) == 3 ? 1 : -1;
+        s.angle = (int32_t)psp_read32(d + 0x34u);
+        s.cell[0] = b[0x2A - 0x24];
+        s.cell[1] = b[0x2C - 0x24];
+        s.k[0] = psp_read_f32(TURN_K);
+        s.k[1] = psp_read_f32(TURN_K + 4u);
+        const uint64_t q = psp_read32(TRIG_SCALE) | (uint64_t)psp_read32(TRIG_SCALE + 4u) << 32;
+        memcpy(&s.scale, &q, sizeof q);
+    } else {
+        /* A walk or a side step: 30 a frame along x or z since the last frame,
+         * to where the eye rests in the next cell, 3 behind its centre. A bump
+         * turns back half way, so it is left to the frames as drawn. */
+        const int axis = fabsf(v[0]) > 0 ? 0 : 2, other = 2 - axis;
+        if (!had || b[0x32 - 0x24] == 2 || v[1] != 0 || v[other] != 0 || fabsf(v[axis]) > WALK + 0.5f || v[axis] == 0)
+            return 0;
+        const float f = s.c.at[axis] - s.c.eye[axis], l = sqrtf(f * f + (s.c.at[other] - s.c.eye[other]) * (s.c.at[other] - s.c.eye[other]));
+        const float rest = l > 0 ? -BEHIND * f / l : 0;     /* where the eye rests along the axis, within a cell */
+        const float n = (s.c.eye[axis] - rest) / CELL, stop = rest + CELL * (v[axis] > 0 ? ceilf(n) : floorf(n));
+        if (fabsf(stop - s.c.eye[axis]) < 0.5f) return 0;  /* arrived */
+        memcpy(s.to, s.c.eye, sizeof s.to);
+        s.to[axis] = stop;
+    }
+    memcpy(out, &s, sizeof s);
+    return 1;
+}
+
+/* Eye and target x and z at an angle, as the turn sets them: exact (cut to
+ * int, as the game does) or not, for smooth frames in between. */
+static void turned(const state *s, float angle, int exact, float out[4]) {
+    float th = angle * s->k[0];
+    th += th;
+    th *= s->k[1];
+    const double sn = sin((double)th) * s->scale, cs = cos((double)th) * s->scale;
+    const float cx = CELL * (float)s->cell[0], cz = -CELL * (float)s->cell[1];
+    if (exact) {
+        const int a = (int)sn, b = (int)cs;
+        out[0] = cx - (float)((150 * b) >> 12);
+        out[1] = cz - (float)((150 * a) >> 12);
+        out[2] = out[0] + (float)((5000 * b) >> 12);
+        out[3] = out[1] + (float)((5000 * a) >> 12);
+    } else {
+        out[0] = cx - (float)(150 * cs / 4096);
+        out[1] = cz - (float)(150 * sn / 4096);
+        out[2] = out[0] + (float)(5000 * cs / 4096);
+        out[3] = out[1] + (float)(5000 * sn / 4096);
+    }
+}
+
+/* The angle n game frames after s's: 126 a frame, and the rest in one when
+ * less than another 126 would be left (the seventh step is 142). */
+static float angle_after(const state *s, float n) {
+    const int m = ((s->angle % 1024) + 1024) % 1024;
+    int left = s->dir > 0 ? 1024 - m : (m ? m : 1024);
+    float done = 0;
+    for (; n > 0 && left > 0; n -= 1) {     /* a frame at a time: any step may be the last */
+        const int step = left - TURN_STEP < TURN_STEP ? left : TURN_STEP;
+        done += (float)step * fminf(n, 1.0f);
+        left -= step;
+    }
+    return (float)s->angle + (float)s->dir * done;
+}
+
+int persona_camera_move(const void *in, float t, float from[12], float to[12]) {
+    state s;
+    memcpy(&s, in, sizeof s);
+    view_of(&s.c, from);
+    cam c = s.c;
+    if (t < 0) t = 0;
+    if (s.turn) {
+        /* Smooth in between, exact at whole frames: the game's rounding blended across the frame. */
+        const float k = floorf(t), f = t - k;
+        float p[4], lo[4], lo_x[4], hi[4], hi_x[4];
+        turned(&s, angle_after(&s, t), 0, p);
+        turned(&s, angle_after(&s, k), 0, lo);
+        turned(&s, angle_after(&s, k), 1, lo_x);
+        turned(&s, angle_after(&s, k + 1), 0, hi);
+        turned(&s, angle_after(&s, k + 1), 1, hi_x);
+        for (int i = 0; i < 4; i++) p[i] += (1 - f) * (lo_x[i] - lo[i]) + f * (hi_x[i] - hi[i]);
+        c.eye[0] = p[0];
+        c.eye[2] = p[1];
+        c.at[0] = p[2];
+        c.at[2] = p[3];
+    } else {
+        float d[3], n = 0;
+        for (int i = 0; i < 3; i++) { d[i] = s.to[i] - c.eye[i]; n += d[i] * d[i]; }
+        n = sqrtf(n);
+        const float go = fminf(WALK * t, n);
+        for (int i = 0; n > 0 && i < 3; i++) {
+            c.eye[i] += d[i] / n * go;
+            c.at[i] += d[i] / n * go;
+        }
+    }
+    view_of(&c, to);
+    return 1;
+}

@@ -588,11 +588,13 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       units behind the cell's centre and the target about 120 units ahead of it.
     - Walking (0x08857758): the eye and the target move 30 units per game frame in a straight
       line, so a step takes 10 frames. The new cell (+0x2A/+0x2C) is set when the step starts;
-      +0x32 is 1 while it runs, and the step countdown (+0x38) drops when it ends.
-    - Turning (0x0885555C): +0x34 holds the angle still to turn, 1024 for 90 degrees. Each
-      frame adds a fixed amount to it (-126 for a right turn), then computes sin and cos in
-      double precision, rounds them to 4.12 fixed point and rebuilds the eye and the target
-      around the cell's centre. A turn takes about 8 frames, the last one shorter.
+      +0x32 is 1 for it and stays set after it (item 42), and the step countdown (+0x38) drops
+      when it ends.
+    - Turning (the loop at 0x0885555C in 0x0885548C): +0x34 holds the camera's angle, 1024 for
+      90 degrees, a multiple of 1024 at rest (item 42). Each frame adds a fixed amount to it (-126
+      for a right turn), then computes sin and cos in double precision, scales them by a constant
+      and cuts them to integers, and rebuilds the eye and the target around the cell's centre.
+      A turn takes 8 frames, the last one a step of 142 (item 42).
     - Both are loops that draw their own frames: each pass advances the state and calls the
       dungeon draw 0x08854448 (from 0x088556E8 in the turn, 0x08857820 and 0x0885793C in the
       walk). The draw function sets the camera with `sceGumMatrixMode(VIEW)`, identity, one
@@ -802,6 +804,64 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       hospital scene; the 1x hospital 2F run with no pack still compares at a mean of 0.010
       (`BPR_CHECK`, item 39). Not yet tested with a pack made with PPSSPP, or in the window.
 
+42. **Frames in between for the GPU renderer** (2026-12-05). With `PERSONA_RENDERER=baiser`,
+    `PERSONA_SMOOTH=1` draws frames between the game's, so a display faster than the game's frame
+    rate gets a new picture at every refresh. `run()` in `src/main.c` passes it to
+    BaiserPortableRenderer's `bpr_backend_smooth` and installs the dungeon camera hook from
+    `src/camera_persona.c` with `bpr_backend_camera(persona_camera_capture, persona_camera_move)`,
+    both before `bpr_backend.init`. Without the GPU renderer nothing changes.
+    - BaiserPortableRenderer records each frame the game shows (every primitive's draw state,
+      input vertices and matrices); the window thread draws the newest one again at every
+      refresh. While the host's camera hook reports a known move, 3D primitives drawn with the
+      captured view are drawn through the camera predicted for that moment, with no delay; 2D
+      stays as drawn, and a move that just ended holds the last frame. Otherwise primitives are
+      blended between the last two frames (one frame of delay): paired by vertex address, type and
+      vertex count, then order; matrices blend (rotation by quaternion slerp, scale and translation
+      linearly); 2D vertices move linearly unless one jumps more than 64 pixels; a move over 2000
+      units or a turn over 0.75 counts as a cut.
+    - psprecomp (`external/psprecomp`, `include/psprecomp/render.h` and `src/hle/ge.c`):
+      `psp_xform` now carries the fog terms (`fog_end`, `fog_slope`: FOG1, FOG2), so a primitive
+      drawn through other matrices gets its fog again. `psp_draw_state` gained `vaddr`, the
+      primitive's first vertex address (the index list's when indexed), for pairing primitives
+      across frames; it is not part of the state id.
+    - Persona presents twice per game frame. A present keeps a frame only when new primitives
+      were drawn into the target it shows, so the second present changes nothing.
+    - The dungeon camera: the dungeon draw (0x08854448, item 34) sets VIEW = RotZ(roll) ·
+      LookAt(eye, target, up), roll being the float at 0x08A5DD0C. The dungeon struct (its
+      address at 0x08CCBD5C): eye at +0x00, target at +0x0C, up at +0x18 (floats with whole
+      values); the cell's x byte at +0x2A and y byte at +0x2C (the cell's centre at (300x,
+      -300y) in x and z); +0x30 the facing; +0x31 the facing a turn goes to, (+0x30 - way) & 3;
+      +0x32 the last step's kind (1 a walk forward or a step right, 3 a step left, 2 a bump back;
+      it stays set after the step); +0x33 = 1 while turning; +0x34 the angle (s32, 1024 a right
+      angle, a multiple of 1024 at rest).
+    - The turn (0x0885548C) adds 126 · way to the angle for 7 frames, then a last frame sets it
+      to the start ± 1024 (a step of 142), drawing each frame. It computes θ = angle · k0 · 2 · k1
+      (k0, k1 the floats at 0x08A5DD40 and 0x08A5DD44), A = (int)(sin θ · s) and B = (int)(cos θ
+      · s) (s the double at 0x08A66358), then eye = (300x - (150B >> 12), -300y - (150A >> 12))
+      and target = eye + (5000B >> 12, 5000A >> 12) in x and z: the eye 3 behind the centre, the
+      target about 120 ahead.
+    - A walk or a side step moves the eye 30 units a frame along x or z, 10 frames a cell, and it
+      rests 3 behind the cell's centre. A walk sets the new cell on its first frame, a side step
+      on its last. A bump goes back 18 units a frame and returns.
+    - The hook (`src/camera_persona.c`): `persona_camera_capture` reads the struct as each frame
+      is shown. While turning it saves the cell, angle, way and the game's constants; between
+      whole frames it uses unrounded sin and cos, plus the game's rounding blended across the
+      frame, so whole frames match the game. For a walk or side step (the eye moved along one
+      axis since the last frame, at most 30 units) it saves where the eye stops. A bump (+0x32 =
+      2) is not predicted. `persona_camera_move` builds the VIEW the game drew with and the one t
+      game frames later. `PERSONA_CAMERA_LOG=1` logs the camera and the struct's bytes +0x24 to
+      +0x37 at each capture.
+    - BaiserPortableRenderer's checks: `BPR_REDRAW_CHECK=1` (headless) draws each shown frame
+      again and compares it with the game's picture, and compares a frame the camera hook moved
+      on by one game frame with the game's next. `BPR_REDRAW_DIR=<existing folder>` with
+      `BPR_CHECK_FROM=<frame>` saves 40 frames as PPM: `fNNNNNN_game`, `_half` (half a frame
+      later) and `_half_cam` (half a frame later, moved by the hook).
+    - Results (headless): frames drawn again were bit-identical to the game's
+      (mean absolute difference 0.0000) over about 2,400 frames. Frames moved on by the hook
+      against the game's next frame: a mean of 0.1 to 0.8 for right and left turns, walks and
+      both side steps; what is left is the HUD and minimap, which are not moved. Bumps are not
+      predicted. Not yet tested in the window.
+
 Open issues:
 - Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the
   end of a movie, and only one movie at a time is modelled.
@@ -823,6 +883,9 @@ Open issues:
   yet measured. VRAM the CPU wrote stays at 480x272 detail when scaled.
 - Texture packs (item 41): PNG only, level 0 only, no `textures.zip` or `[games]`; not yet
   tested with a pack made with PPSSPP.
+- Frames in between (item 42): not yet tested in the window. Dungeon bumps are not predicted, the
+  HUD and minimap stay put during a predicted camera move, and outside the dungeon the blended
+  picture runs one game frame late.
 
 ## Tool notes
 
