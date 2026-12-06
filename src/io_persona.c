@@ -8,6 +8,7 @@
 #include <psprecomp/cpu.h>
 #include <psprecomp/hle.h>
 #include <psprecomp/mem.h>
+#include <psprecomp/render.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -113,6 +114,7 @@ static void hle_Read(void) {
     if (len > o->size - o->pos) len = (uint32_t)(o->size - o->pos);
     void *dst = len ? psp_mem_ptr(buf, len) : NULL;
     if (len && !dst) { psp_ret(ERR_INVAL); return; }
+    if (len) psp_render_vram_access(buf, len, 1);    /* a read into VRAM: a GPU renderer's copy goes stale */
     fseeko(o->f, (long long)(o->base + o->pos), SEEK_SET);
     size_t n = len ? fread(dst, 1, len, o->f) : 0;
     o->pos += n;
