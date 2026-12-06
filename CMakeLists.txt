@@ -70,12 +70,12 @@ add_executable(test_savedata tests/test_savedata.c src/savedata_persona.c src/hl
 target_link_libraries(test_savedata PRIVATE psprecomp allegrex_core)
 add_test(NAME savedata COMMAND test_savedata)
 # The GPU renderer against the software on GE features Persona's scenes don't
-# use; it writes the two pictures of a frame that differs to the build folder
-# (texel edges a float apart round differently: a few dozen pixels a frame).
+# use; it writes the two pictures of every frame that differs at all to the
+# build folder, and the test counts the pixels off in each.
 if(PERSONA_BAISER_DIR)
     add_executable(test_bpr_features tests/test_bpr_features.c)
     target_link_libraries(test_bpr_features PRIVATE baiser psprecomp)
     add_test(NAME bpr_features COMMAND test_bpr_features)
     set_tests_properties(bpr_features PROPERTIES ENVIRONMENT
-        "BPR_CHECK=1;BPR_REDRAW_CHECK=1;BPR_CHECK_DIR=${CMAKE_CURRENT_BINARY_DIR};BPR_CHECK_MIN=0.1")
+        "BPR_CHECK=1;BPR_REDRAW_CHECK=1;BPR_CHECK_DIR=${CMAKE_CURRENT_BINARY_DIR};BPR_CHECK_MIN=0")
 endif()

@@ -1081,9 +1081,12 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - `BPR_REDRAW_CHECK` draws into a picture of its own, so the window no longer shows its
       redraws.
     - `test_bpr_features` (with `PERSONA_BAISER_DIR`, skipped without a GPU) draws one frame of
-      each of these features on the GPU and in software and compares them, allowing a mean of
-      0.1 (texel edges a float apart round differently), and checks that a partial frame is
-      drawn again from the picture before.
+      each of these features on the GPU and in software and compares them, and checks that a
+      partial frame is drawn again from the picture before. A frame fails on a pixel off by more
+      than 8 in a channel (texture projection may have 100: texel edges a float apart round
+      differently) or a mean over 0.1; the run fails on a blend approximated, a texture not
+      drawn or a primitive in software no frame asks for. Later frames: the doubled-alpha blend
+      factors and strict depth tests between near-equal depths.
     - Copy-backs: in a headless dungeon walk, all 980 GPU-to-VRAM copy-backs came from the
       script reading the screen (`settle` and `shot`), none from the game.
 
