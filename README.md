@@ -45,7 +45,7 @@ the PSP (item 46).
 | GPU drawing at 480×272 (Direct3D 12 or Vulkan) | Done; matches the software renderer to a mean difference of about 0.01 (item 39) |
 | Higher resolutions (up to 8×), MSAA, no dithering | Done (item 40) |
 | Texture packs in PPSSPP's format | Done, PNG images only (item 41) |
-| Frames in between for displays above 60 Hz | Done; in the dungeon, walks and turns follow the game's own camera with no delay (item 42) |
+| Frames in between for displays above 60 Hz | Done; in the dungeon, walks, turns and stairs follow the game's own camera with no delay (items 42, 49) |
 | Movie upscaling, the rest of the PSP's GPU features for other games | Planned |
 
 All of it is opt-in (the variables are under [Build](#build)). So far it has been checked headless,
@@ -129,7 +129,7 @@ with a bicubic filter. The software renderer ignores packs:
 
 `PERSONA_SMOOTH=1` (GPU renderer only) draws frames in between the game's, so a display faster than
 the game's frame rate gets a new picture at every refresh (docs/research.md, item 42). In the dungeon,
-walks, side steps and turns follow the game's own camera with no delay; elsewhere the picture is
+walks, side steps, turns and stairs follow the game's own camera with no delay; elsewhere the picture is
 blended between the last two frames, one frame late. On a 144 Hz display it presents at every refresh
 (docs/research.md, item 43).
 
