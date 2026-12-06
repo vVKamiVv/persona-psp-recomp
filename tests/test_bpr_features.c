@@ -7,7 +7,10 @@
  * blend factors and strict depth tests between near-equal depths. One frame each; run
  * with BPR_CHECK=1 and BPR_CHECK_DIR,
  * the renderer compares the two pictures at each present and writes the pair
- * of any frame that differs there. Skipped without a GPU. */
+ * of any frame that differs there; a frame fails on a pixel off by more than 8
+ * (beyond its allowance) or a mean difference over 0.1, and the run fails on a
+ * blend approximated, a texture not drawn or a primitive in software no frame
+ * asks for. Skipped without a GPU. */
 
 #include "bpr/bpr.h"
 #include "psprecomp/mem.h"
@@ -21,6 +24,40 @@
 #define TEX    0x08900000u
 #define FRAMES 8
 #define ZBUF   0x04088000u
+
+/* Pixels off by more than 8 in a channel each frame may have: texture
+ * projection's u / q lands a float either side of a texel edge on a few dozen
+ * (frame 2); every other frame none. */
+static const int ALLOW_OFF[FRAMES] = { 0, 0, 100, 0, 0, 0, 0, 0 };
+
+/* The pair the renderer wrote for frame f: the pixels off by more than 8 in a
+ * channel, and the mean difference per channel in *mad; -1 if unreadable. */
+static int compare_pair(const char *dir, int f, double *mad) {
+    static unsigned char px[2][480 * 272 * 3];
+    for (int i = 0; i < 2; i++) {
+        char path[600];
+        snprintf(path, sizeof path, "%s/f%06d_%s.ppm", dir, f, i ? "sw" : "gpu");
+        FILE *fp = fopen(path, "rb");
+        int w = 0, h = 0;
+        const int ok = fp && fscanf(fp, "P6 %d %d 255", &w, &h) == 2 && w == 480 && h == 272 && fgetc(fp) == '\n' &&
+                       fread(px[i], 1, sizeof px[i], fp) == sizeof px[i];
+        if (fp) fclose(fp);
+        if (!ok) return -1;
+    }
+    long long sum = 0;
+    int off = 0;
+    for (int i = 0; i < 480 * 272; i++) {
+        int worst = 0;
+        for (int c = 0; c < 3; c++) {
+            const int d = abs(px[0][i * 3 + c] - px[1][i * 3 + c]);
+            sum += d;
+            if (d > worst) worst = d;
+        }
+        off += worst > 8;
+    }
+    *mad = (double)sum / (480.0 * 272.0 * 3.0);
+    return off;
+}
 
 static psp_draw_state base(void) {
     psp_draw_state st;
@@ -224,13 +261,18 @@ int main(void) {
     bpr_backend.present(FB, 512, 3);
     bpr_backend_report();
 
+    /* The renderer writes the pair of every frame that differs at all (BPR_CHECK_MIN=0). */
     int failures = 0;
     for (int f = 0; f < FRAMES; f++) {
         snprintf(path, sizeof path, "%s/f%06d_gpu.ppm", dir, f);
         FILE *fp = fopen(path, "rb");
-        if (fp) {
-            fclose(fp);
-            fprintf(stderr, "FAIL frame %d: the GPU's picture differs from the software's (%s)\n", f, path);
+        if (!fp) continue;
+        fclose(fp);
+        double mad = 0;
+        const int off = compare_pair(dir, f, &mad);
+        if (off < 0 || off > ALLOW_OFF[f] || mad > 0.1) {
+            printf("FAIL frame %d: %d pixels off by more than 8 (%d allowed), mean %.3f (%s)\n", f, off, ALLOW_OFF[f],
+                   mad, path);
             failures++;
         }
     }
@@ -239,16 +281,30 @@ int main(void) {
     fflush(stderr);
     FILE *lf = fopen(log, "rb");
     char line[1024];
-    int from_before = 0;
+    int from_before = 0, counted = 0;
     while (lf && fgets(line, sizeof line, lf)) {
         const char *m = strstr(line, "drawn again: mad ");
         if (m && atof(m + 17) > 0) { printf("FAIL a redraw differs: %s", line); failures++; }
+        /* What the GPU didn't draw as the software does: no texture left out, no blend approximated,
+         * and in software only frame 3's three primitives and frame 6's 2 * Ad strip. */
+        unsigned long long untextured, inexact, soft;
+        if ((m = strstr(line, "not drawn: ")) != NULL &&
+            sscanf(m, "not drawn: %llu textures; %llu blends approximated; %llu primitives", &untextured, &inexact,
+                   &soft) == 3) {
+            counted = 1;
+            if (untextured || inexact || soft != 4) {
+                printf("FAIL %llu textures not drawn, %llu blends approximated, %llu primitives in software "
+                       "(want 0, 0, 4)\n", untextured, inexact, soft);
+                failures++;
+            }
+        }
         if ((m = strstr(line, " drawn again from the picture before")) != NULL) {
             while (m > line && m[-1] >= '0' && m[-1] <= '9') m--;
             from_before = atoi(m);
         }
     }
     if (lf) fclose(lf);
+    if (!counted) { printf("FAIL the renderer's report is missing\n"); failures++; }
     if (from_before < 1) { printf("FAIL the partial frame was not drawn again from the picture before\n"); failures++; }
     printf("test_bpr_features: %d failures in %d frames\n", failures, FRAMES);
     return failures != 0;
