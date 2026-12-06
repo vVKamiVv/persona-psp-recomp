@@ -458,6 +458,7 @@ static int run(int argc, char **argv) {
         snprintf(pack, sizeof pack, "%s/ms/PSP/TEXTURES/ULUS10432", root);
         bpr_backend_textures(getenv("PERSONA_TEXTURES") ? getenv("PERSONA_TEXTURES") : pack,
                              getenv("PERSONA_TEXTURE_DUMP"));
+        bpr_backend_game("ULUS10432");
         /* PERSONA_SMOOTH=1: a new picture every display refresh, not only every game frame. */
         bpr_backend_smooth(getenv("PERSONA_SMOOTH") && atoi(getenv("PERSONA_SMOOTH")) != 0);
         bpr_backend_camera(persona_camera_capture, persona_camera_move);   /* the dungeon's walks and turns */

@@ -115,9 +115,11 @@ only so far, not yet tried in the window, performance not yet measured):
   Default off.
 - `PERSONA_FULL_COLOUR=1` leaves out the PSP's dithering, so gradients are smooth.
 
-The GPU renderer also loads texture packs made for PPSSPP for this game, unchanged (docs/research.md, item 41;
-PNG images only, not yet checked with a real pack). The software renderer ignores them:
-- `PERSONA_TEXTURES=<folder>` is the pack: `textures.ini` and/or images named by hash. Default
+The GPU renderer also loads texture packs made for PPSSPP for this game, unchanged (docs/research.md, item 41):
+PNG, DDS, KTX2 and ZIM images, mip levels, `textures.zip` and the `[games]` entry for ULUS10432. An HD UI
+pack draws correctly at 2x. Movie frames are left alone unless the pack asks, and above 1x they are drawn
+with a bicubic filter. The software renderer ignores packs:
+- `PERSONA_TEXTURES=<folder>` is the pack: `textures.ini` (or `textures.zip`) and images. Default
   `<root>/ms/PSP/TEXTURES/ULUS10432` (`<root>` as below, so `extracted/...`), where PPSSPP keeps it on
   its memory stick.
 - `PERSONA_TEXTURE_DUMP=<folder>` saves each texture the game uses as a PNG under its pack name, for

@@ -309,6 +309,7 @@ static void hle_AvcCsc(void) {
         if (o) memcpy(o, g_mv.rgba + ((size_t)(y + r) * g_mv.width + x) * 4, (size_t)w * 4);
     }
     psp_render_vram_access(dest, (uint32_t)h * stride * 4, 1);   /* host writes: a GPU backend's copy is stale */
+    psp_render_video(dest, (uint32_t)h * stride * 4);           /* and it is a video: filtered as one */
     psp_ret(0);
 }
 

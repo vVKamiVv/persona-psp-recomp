@@ -64,8 +64,10 @@ static int read_cam(uint32_t d, cam *c) {
 /* What persona_camera_move needs: the camera as drawn and how it moves on. */
 typedef struct {
     cam c;
-    int turn;                   /* 0: a walk, 1: a turn */
-    float to[3];                /* walk: where the eye stops */
+    int turn;                   /* 0: a walk or a bump, 1: a turn */
+    float to[3];                /* walk: where the eye stops; bump: where it rests */
+    int bump, axis;             /* bump: 1, and the axis it moves along */
+    float phase, way;           /* bump: frames into it (of 2 * BUMP_OUT), and +1 or -1 out */
     int cell[2];                /* turn: the cell, x and y */
     int angle, dir;             /* turn: the angle drawn (1024 a right angle) and its way, +1 or -1 */
     float k[2];                 /* turn: TURN_K */
@@ -74,9 +76,10 @@ typedef struct {
 _Static_assert(sizeof(state) <= 256, "BPR_CAMERA_STATE");
 
 #define CELL      300.0f        /* a cell's size; its centre is at (300 x, -300 y) */
-#define BEHIND    3.0f          /* the eye stands this far behind the centre */
 #define WALK      30.0f         /* walked per game frame: 10 frames a cell */
 #define TURN_STEP 126           /* turned per game frame, of 1024 a right angle */
+#define BUMP      18.0f         /* a bump moves the eye this much per game frame... */
+#define BUMP_OUT  3             /* ...for 3 frames out, then 3 back (measured: RAM at each flip) */
 
 int persona_camera_capture(void *out) {
     static int log = -1;
@@ -116,18 +119,37 @@ int persona_camera_capture(void *out) {
         const uint64_t q = psp_read32(TRIG_SCALE) | (uint64_t)psp_read32(TRIG_SCALE + 4u) << 32;
         memcpy(&s.scale, &q, sizeof q);
     } else {
-        /* A walk or a side step: 30 a frame along x or z since the last frame,
-         * to where the eye rests in the next cell, 3 behind its centre. A bump
-         * turns back half way, so it is left to the frames as drawn. */
-        const int axis = fabsf(v[0]) > 0 ? 0 : 2, other = 2 - axis;
-        if (!had || b[0x32 - 0x24] == 2 || v[1] != 0 || v[other] != 0 || fabsf(v[axis]) > WALK + 0.5f || v[axis] == 0)
+        /* Where the eye rests in its cell, learnt while it stands still: the game cuts sin
+         * and cos to integers, so it is 3 or 4 units behind the centre depending on the
+         * facing. A walk or a side step sets the new cell on its first frame and moves 30
+         * a frame towards that rest; a bump (into a wall, forward or back) keeps the cell
+         * and moves 18 a frame away from it and back. */
+        static float rest_off[4][3];        /* per facing; learnt[f] once one was seen */
+        static int learnt[4];
+        const float centre[3] = { CELL * b[0x2A - 0x24], 0, -CELL * b[0x2C - 0x24] };
+        const int face = b[0x30 - 0x24] & 3;
+        if (had && v[0] == 0 && v[1] == 0 && v[2] == 0) {
+            const float ox = s.c.eye[0] - centre[0], oz = s.c.eye[2] - centre[2];
+            if (fabsf(ox) < 10 && fabsf(oz) < 10) {     /* a rest, not a struct frozen mid-step or garbage */
+                rest_off[face][0] = ox;
+                rest_off[face][2] = oz;
+                learnt[face] = 1;
+            }
             return 0;
-        const float f = s.c.at[axis] - s.c.eye[axis], l = sqrtf(f * f + (s.c.at[other] - s.c.eye[other]) * (s.c.at[other] - s.c.eye[other]));
-        const float rest = l > 0 ? -BEHIND * f / l : 0;     /* where the eye rests along the axis, within a cell */
-        const float n = (s.c.eye[axis] - rest) / CELL, stop = rest + CELL * (v[axis] > 0 ? ceilf(n) : floorf(n));
-        if (fabsf(stop - s.c.eye[axis]) < 0.5f) return 0;  /* arrived */
+        }
+        const int axis = fabsf(v[0]) > 0 ? 0 : 2, other = 2 - axis;
+        if (!had || !learnt[face] || v[1] != 0 || v[other] != 0) return 0;
+        const float rest = centre[axis] + rest_off[face][axis], off = s.c.eye[axis] - rest, speed = fabsf(v[axis]);
         memcpy(s.to, s.c.eye, sizeof s.to);
-        s.to[axis] = stop;
+        s.to[axis] = rest;
+        if (fabsf(speed - BUMP) < 0.5f && fabsf(off) <= BUMP * BUMP_OUT + 0.5f && fabsf(off) > 0.5f) {
+            s.bump = 1;
+            s.axis = axis;
+            s.way = off > 0 ? 1.0f : -1.0f;
+            s.phase = off * v[axis] > 0 ? fabsf(off) / BUMP : 2 * BUMP_OUT - fabsf(off) / BUMP;
+        } else if (!(fabsf(speed - WALK) < 0.5f && off * v[axis] < 0 && fabsf(off) >= 0.5f)) {
+            return 0;                                       /* not a step's motion, arrived, or not finite */
+        }
     }
     memcpy(out, &s, sizeof s);
     return 1;
@@ -189,6 +211,11 @@ int persona_camera_move(const void *in, float t, float from[12], float to[12]) {
         c.eye[2] = p[1];
         c.at[0] = p[2];
         c.at[2] = p[3];
+    } else if (s.bump) {
+        const float q = s.phase + t, out = q >= 2 * BUMP_OUT ? 0 : BUMP * (BUMP_OUT - fabsf(BUMP_OUT - q));
+        const float d = s.to[s.axis] + s.way * out - c.eye[s.axis];
+        c.eye[s.axis] += d;
+        c.at[s.axis] += d;
     } else {
         float d[3], n = 0;
         for (int i = 0; i < 3; i++) { d[i] = s.to[i] - c.eye[i]; n += d[i] * d[i]; }
