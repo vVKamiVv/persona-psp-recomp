@@ -451,6 +451,12 @@ static int run(int argc, char **argv) {
         bpr_backend_options(sc && (atoi(sc) > 0 || strcmp(sc, "0") == 0) ? atoi(sc) : 1,   /* junk: 1, not 0 */
                             getenv("PERSONA_MSAA") ? atoi(getenv("PERSONA_MSAA")) : 1,
                             getenv("PERSONA_FULL_COLOUR") && atoi(getenv("PERSONA_FULL_COLOUR")) != 0);
+        /* A PPSSPP texture pack where PPSSPP keeps it (or PERSONA_TEXTURES);
+         * PERSONA_TEXTURE_DUMP=<dir> saves each new texture under its pack name. */
+        char pack[1024];
+        snprintf(pack, sizeof pack, "%s/ms/PSP/TEXTURES/ULUS10432", root);
+        bpr_backend_textures(getenv("PERSONA_TEXTURES") ? getenv("PERSONA_TEXTURES") : pack,
+                             getenv("PERSONA_TEXTURE_DUMP"));
         if (bpr_backend.init(480, 272) == 0) psp_render_use(&bpr_backend);
         else fprintf(stderr, "persona: no GPU backend, drawing in software\n");
     }

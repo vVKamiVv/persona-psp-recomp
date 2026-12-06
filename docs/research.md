@@ -753,8 +753,8 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - The software rasterizer still draws into VRAM at 1x, for the game's own reads. VRAM the CPU
       wrote (the dialog overlay) is drawn into the scaled picture nearest-neighbour,
       so it keeps the PSP's detail. Lines (the minimap) are one PSP pixel thick at every scale, and
-      the dither matrix steps by PSP pixels. Textures are the PSP's own (no replacement yet);
-      bilinear-filtered textures look smoother when scaled, as in an emulator.
+      the dither matrix steps by PSP pixels. Textures are the PSP's own (replacement came in
+      item 41); bilinear-filtered textures look smoother when scaled, as in an emulator.
     - `BPR_CHECK` still works when scaled: each scale x scale block's mean is compared with the
       software's pixel, so scaled runs differ on edges. Hospital 2F: a mean absolute difference of
       about 0.7 at 2x and at 4x, 0.77 at 4x with 4x MSAA, against 0.010 at 1x (unchanged by this
@@ -765,6 +765,42 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - Checked headless only: Direct3D 12 at 2x, 4x, 4x with 4x MSAA, 8x (through scale 0), and
       full colour at 2x; Vulkan (the Linux build, in WSL) at 3x with 4x MSAA. Not yet tested in
       the window. Performance is not yet measured.
+
+41. **Texture packs in PPSSPP's format** (2026-12-05). With `PERSONA_RENDERER=baiser`, the GPU
+    renderer loads texture replacement packs as PPSSPP does, so a pack made for PPSSPP for this
+    game works unchanged. `run()` in `src/main.c` passes the pack folder and a dump folder to
+    BaiserPortableRenderer's `bpr_backend_textures(pack, dump)` before `bpr_backend.init`. The
+    software renderer ignores packs.
+    - `PERSONA_TEXTURES=<folder>`: the pack. Default `<root>/ms/PSP/TEXTURES/ULUS10432`, `<root>`
+      being the command line's root folder (default `extracted`; `PERSONA_SAVE_ROOT` does not move
+      it), the same place PPSSPP keeps it under its memory stick. A pack is a folder with
+      `textures.ini` and/or images named by hash: 24 hex digits, optionally `_N` for a mip level.
+    - `PERSONA_TEXTURE_DUMP=<folder>`: each decoded texture is saved as a PNG under the name a pack
+      uses, for making packs. Dumps are full size, as PPSSPP's, cropped only by a pack's
+      `[hashranges]`.
+    - Read from `textures.ini`: `[options]` `hash` = `quick`, `xxh32` or `xxh64` (required),
+      `ignoreAddress` and `reduceHash` (both forced off with `quick`, as in PPSSPP); `[hashes]`,
+      including wildcard keys and empty values (leave that texture alone); `[hashranges]`;
+      `[filtering]` (nearest, linear, auto); `[reducehashranges]`.
+    - The key's palette part needs to know how much of the CLUT the game loaded. psprecomp's
+      `psp_draw_state` (`include/psprecomp/render.h` in the fork) gained `clut_cmode` (CMODE's
+      24 bits as written), `clut_load_bytes` (the bytes the last CLOAD with a nonzero size copied)
+      and `clut_max_bytes` (the most any CLOAD has copied), set in `src/hle/ge.c`. Its CLUT cache
+      grew from 1 KB to 2 KB, since a CLOAD can copy up to 2016 bytes; textures still read the
+      first 1 KB.
+    - The hashing and lookup rules were learned by reading PPSSPP's texture replacer source; the
+      code is written fresh, nothing copied. xxHash is implemented from its published
+      specification.
+    - Limits: PNG images only (no DDS, KTX2 or ZIM); no `textures.zip`; the `[games]` per-game
+      override is not read; level 0 only, no mip levels; videos are not told apart from other
+      textures; a replaced texture that wraps repeats the whole image rather than the part the
+      original covered; the through-mode V reach is taken per draw, not grown over time as PPSSPP
+      does.
+    - Checked: the hashes match PPSSPP's quick hash and xxHash's reference on 95 test inputs;
+      BaiserPortableRenderer's unit tests cover keys, wildcards, ignore markers, `[hashranges]` and
+      filtering; a test pack replaced a palette texture and a portrait in a headless run of the
+      hospital scene; the 1x hospital 2F run with no pack still compares at a mean of 0.010
+      (`BPR_CHECK`, item 39). Not yet tested with a pack made with PPSSPP, or in the window.
 
 Open issues:
 - Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the
@@ -784,8 +820,9 @@ Open issues:
 - Renderer differences from PPSSPP (item 31): one filter choice per primitive and no mip levels
   (dithering added in item 36).
 - GPU renderer (items 39, 40): run headless only, not yet in the window; its performance is not
-  yet measured. Textures are the PSP's own (no replacement), and VRAM the CPU wrote stays at
-  480x272 detail when scaled.
+  yet measured. VRAM the CPU wrote stays at 480x272 detail when scaled.
+- Texture packs (item 41): PNG only, level 0 only, no `textures.zip` or `[games]`; not yet
+  tested with a pack made with PPSSPP.
 
 ## Tool notes
 
