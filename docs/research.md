@@ -768,8 +768,9 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - The SDL3 window presents the scaled picture; its sharp-bilinear filter (item 38) now takes
       the whole multiple from the scaled picture.
     - Checked headless only: Direct3D 12 at 2x, 4x, 4x with 4x MSAA, 8x (through scale 0), and
-      full colour at 2x; Vulkan (the Linux build, in WSL) at 3x with 4x MSAA. Not yet tested in
-      the window. Performance is not yet measured.
+      full colour at 2x; Vulkan (the Linux build, in WSL) at 3x with 4x MSAA. In the window
+      (item 43), 8x with 4x MSAA on Direct3D 12 keeps the game's 59.94 frames a second through the
+      intro and title.
 
 41. **Texture packs in PPSSPP's format** (2026-12-05). With `PERSONA_RENDERER=baiser`, the GPU
     renderer loads texture replacement packs as PPSSPP does, so a pack made for PPSSPP for this
@@ -811,8 +812,13 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       filtering, zip packs, `[games]`, levels, DDS and ZIM; a zipped BC1 DDS with a full mip chain
       replaced the title's background; an HD UI pack of 693 PNGs (xxh64, `reduceHash`) draws the
       field menu correctly at 2x, from the folder and as `textures.zip` alike; with no pack the
-      title, hospital and dungeon scenes stay byte-identical. Not yet tested with a pack dumped
-      by PPSSPP, or in the window.
+      title, hospital and dungeon scenes stay byte-identical.
+    - Against PPSSPP's own dump (2026-12-06; PPSSPP with `SaveNewTextures`, quick hash, the
+      title scene): all 25 textures PPSSPP saved have the same names in the port's dump, and one
+      of them, recoloured under PPSSPP's file name, replaced the title's background. The port
+      dumps 4 more, 512x512 at 0x0910xxxx: an image file still being read in by 0x08964600, saved
+      half-loaded. PPSSPP re-hashes a texture that keeps changing less often, so it never saves
+      those in-between states. They are harmless for a pack.
 
 42. **Frames in between for the GPU renderer** (2026-12-05). With `PERSONA_RENDERER=baiser`,
     `PERSONA_SMOOTH=1` draws frames between the game's, so a display faster than the game's frame
@@ -858,6 +864,11 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - A door in the dungeon's wall (Underground Passage B1F, (7,19) going south) cuts straight
       to the room's isometric view: the camera does not move first. Inside, the dungeon struct
       holds other data (non-finite floats), which the hook reads as no known move.
+    - Stairs (Underground Passage B1F, 2026-12-06): on the ramp at (14,2) the eye's height
+      follows the floor's steps, 25, 5, 25, 5, 15... units a frame, with no rule to carry on;
+      predicted, those frames were off by a mean of 4 to 18. The hook leaves a height change to
+      the frames as drawn (blended). Going up to 1F, the first frame moves the eye from height
+      -300 to 0 and changes the floor byte at +0x26; the rest is a plain walk.
     - The hook (`src/camera_persona.c`): `persona_camera_capture` reads the struct as each frame
       is shown. While turning it saves the cell, angle, way and the game's constants; between
       whole frames it uses unrounded sin and cos, plus the game's rounding blended across the
@@ -876,7 +887,8 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       (mean absolute difference 0.0000) over about 2,400 frames. Frames moved on by the hook
       against the game's next frame: a mean of 0.1 to 0.8 for right and left turns, walks and
       both side steps; what is left is the HUD and minimap, which are not moved. Bumps forward
-      and back: 0.38 to 0.53 (2026-12-06). Not yet tested in the window.
+      and back: 0.38 to 0.53 (2026-12-06). In the window on a 144 Hz display (item 43), a
+      picture went out at every refresh: 6,166 of 6,364 presents 7 ms apart.
     - Later fixes (2026-12-06, BaiserPortableRenderer): a frame is drawn again only when it
       starts by covering the 480 shown columns (every Persona frame does: a clear sprite), and
       texels or VRAM snapshots that change while smoothing go into a new GPU buffer, so a kept
@@ -884,6 +896,32 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       hospital, two more saved scenes and the dungeon all redraw bit-identically. psprecomp's software
       backend now drops a sprite with a corner behind the eye, as PPSSPP does, and clips a
       sprite's loops to the scissor.
+
+43. **The window's frame rate, and the software rasterizer's cost** (2026-12-06).
+    - BaiserPortableRenderer's `BPR_PACING=1` prints, when the window closes, the time between
+      presents (a count for each whole millisecond) and the vblanks that passed with no picture
+      of their own. The window is closed with a close message, so no input is needed.
+    - The first window run (GPU renderer, 1x, 144 Hz display, intro and title, 45 s) presented
+      every 12 to 14 ms: the game ran at 73 to 77 frames a second. Headless, a game frame is one
+      vblank wait (`sceDisplayWaitVblankCB` in the end-frame routine, item 33), and without the
+      fixed clock psprecomp's vblank wait advanced virtual time by a frame but spent at most
+      about 1 ms of real time, so nothing held the game to the display's rate.
+    - psprecomp's `psp_threadman_frame_wait` (the fork) now, without the fixed clock, parks a
+      tick at a time until the next vblank of a 59.94 Hz grid on the host clock, as the PSP's
+      display does. A frame that takes longer than a vblank waits for the next one, as on
+      hardware. The wait still counts as one frame of virtual time, so the game's system time
+      keeps step with real time. With the fixed clock (headless) nothing changes: the 16 reference screenshots
+      are the same. After the fix the presents sit at 16 to 17 ms; at 8x with 4x MSAA too; with
+      `PERSONA_SMOOTH=1` a picture goes out at every refresh (7 ms).
+    - The software rasterizer still draws every frame into VRAM beside the GPU renderer. Timed
+      around its draw entry, it took about 37 of 40 s of a headless hospital run (about 16 ms a
+      game frame), with or without the GPU renderer; with texturing stubbed out the run took
+      about half as long. psprecomp's `src/render.c` now takes the framebuffer and depth buffer
+      as host pointers once per draw rather than through the checked accessors per pixel,
+      clamps a triangle's box to the scissor and steps its edge functions a pixel at a time.
+      The hospital run went from 44 to 46 s to 35 s of wall time, with byte-identical
+      screenshots. A per-thread pointer cache for texel reads made it slower (45 s) and was
+      dropped.
 
 Open issues:
 - Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the
@@ -902,13 +940,14 @@ Open issues:
   stall report (item 27) in a `-DPERSONA_TRACE=ON` build shows where the code loops.
 - Renderer differences from PPSSPP (item 31): one filter choice per primitive and no mip levels
   (dithering added in item 36).
-- GPU renderer (items 39, 40): run headless only, not yet in the window; its performance is not
-  yet measured. VRAM the CPU wrote stays at 480x272 detail when scaled.
-- Texture packs (item 41): PNG only, level 0 only, no `textures.zip` or `[games]`; not yet
-  tested with a pack made with PPSSPP.
-- Frames in between (item 42): not yet tested in the window. Dungeon bumps are not predicted, the
-  HUD and minimap stay put during a predicted camera move, and outside the dungeon the blended
-  picture runs one game frame late.
+- GPU renderer (items 39, 40, 43): VRAM the CPU wrote stays at 480x272 detail when scaled. The
+  software rasterizer beside it still costs most of a frame's CPU time (item 43); texel reads
+  and the per-sample copy of the draw state for mip levels above 0 are the next places to look.
+- Texture packs (item 41): the dump also saves images caught half-loaded, which PPSSPP's dump
+  skips (it re-hashes a changing texture less often).
+- Frames in between (item 42): ramps and floor changes in the dungeon are not predicted
+  (blended), the HUD and minimap stay put during a predicted camera move, and outside the
+  dungeon the blended picture runs one game frame late.
 
 ## Tool notes
 
