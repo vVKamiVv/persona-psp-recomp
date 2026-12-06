@@ -956,9 +956,35 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - Limits, none reached by Persona (counted in the five scenes): separate CPU writes to one
       target merge into one rectangle, so VRAM between them goes back too; depth is never copied
       back; a copy-back writes the target's whole 272 rows; VRAM written without a report (a
-      disc read into VRAM) would be replaced by the GPU's picture at the next copy-back.
+      disc read into VRAM) would be replaced by the GPU's picture at the next copy-back. Item 45
+      removes all but depth.
     - BPR_PACING's report is now printed when the close is asked for, before the game's thread can
       end the process; it was sometimes lost.
+
+45. **The copy-back's limits, and the window's idle core** (2026-12-06).
+    - A copy-back writes only the box the GPU drew into since the last one (the scissor-clipped
+      bounds of its primitives), so VRAM elsewhere keeps what the CPU put there.
+    - Reports of CPU writes now come before the write (render.h's contract): GE block transfers,
+      `psp_mem_write_block`, the host's disc reads (`src/io_persona.c`, newly reported), movie
+      frames (a row at a time, `src/mpeg_persona.c`) and the save/load panel. Guest stores were
+      already reported first.
+    - Two CPU writes are kept as one box only when together they are one; otherwise the first
+      goes back to the GPU before the second is noted. A write whose box would be larger than it
+      (part of a pixel, or several rows begun or ended part way, which widen to whole rows) first
+      gets the GPU's picture into VRAM, and so does a change of a framebuffer's stride or format.
+      A snapshot so never takes pixels VRAM has stale.
+    - Depth is still not copied back. The game's CPU reads depth only in the battle start's copy
+      (item 33): from the second buffer, 0x04088000, its last 0x37400 bytes are the depth
+      buffer's at 0x04110000. The battle's frames match without it. SDL's GPU API can neither
+      download nor sample a multisampled depth buffer, so it would take a resolve pass of its own.
+    - In the window, the SDL loop waited for events with `SDL_WaitEventTimeout(1)`, which came back
+      at once on Windows: about 300,000 passes a second, one core busy. It now polls and sleeps a
+      millisecond when there is nothing new to show. Over 45 s at 1x the process used 46.4 s of
+      CPU before and 5.6 s after; presents still land at 16 to 17 ms.
+    - Checked as in item 44: the five scenes' shots against software drawing differ by the same
+      0.000 to 0.080, the load panel by 0.000; the battle start's 71 frames by a mean of 0.013.
+      The scripts' `settle` waits read the screen every frame, so a scene run copies back
+      900 to 2,200 times; play without them copies back at a battle start and for screenshots.
 
 Open issues:
 - Movies: the last 1–2 frames held back by the H.264 decoder's reordering are not flushed at the
@@ -977,7 +1003,8 @@ Open issues:
   stall report (item 27) in a `-DPERSONA_TRACE=ON` build shows where the code loops.
 - Renderer differences from PPSSPP (item 31): one filter choice per primitive and no mip levels
   (dithering added in item 36).
-- GPU renderer (items 39, 40, 43, 44): VRAM the CPU wrote stays at 480x272 detail when scaled.
+- GPU renderer (items 39, 40, 43, 44, 45): VRAM the CPU wrote stays at 480x272 detail when scaled,
+  and depth is never copied back to VRAM.
   Game mip levels and the other software-drawn features turn software drawing back on for the
   rest of the run (item 44); drawing them on the GPU would keep it off. With software drawing
   on, texel reads are most of its cost.
