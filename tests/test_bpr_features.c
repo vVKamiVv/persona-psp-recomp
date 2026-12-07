@@ -1,19 +1,22 @@
 /* The GPU renderer against psprecomp's software rasterizer on GE features
  * Persona's scenes don't reach: the colour test, the game's mip levels and
  * texture projection, stencil, a logic op and a partial write mask among other
- * draws, and a frame that paints over only part of the last one,
- * drawn again from the picture before (BPR_REDRAW_CHECK); then the doubled-alpha
- * blend factors and strict depth tests between near-equal depths; every texture
- * format, the 16-bit framebuffers, every blend op, the texture functions, lines,
- * points and partial clears, transformed primitives (perspective, fog, the depth
- * range, MINZ and MAXZ, the near plane), a target drawn as a texture, a 512 x 512
- * target, and the stencil from triangles that overlap each other. One frame
- * each; run with BPR_CHECK=1 and BPR_CHECK_DIR,
- * the renderer compares the two pictures at each present and writes the pair
- * of any frame that differs there; a frame fails on a pixel off by more than 8
- * (beyond its allowance) or a mean difference over its allowance (0.1), and the
- * run fails on a blend approximated, a texture not drawn or a primitive left to
- * the software. Skipped without a GPU. */
+ * draws, and a frame that paints over only part of the last one, drawn again
+ * from the picture before (BPR_REDRAW_CHECK); then the doubled-alpha blend
+ * factors, strict depth tests between near-equal depths, every texture format,
+ * the 16-bit framebuffers, every blend op, the texture functions, lines, points
+ * and partial clears, transformed primitives, a target drawn as a texture,
+ * targets 512 and 1024 rows tall, the stencil from triangles that overlap each
+ * other, depth and a palette the GPU drew read back, mip levels of their own
+ * sizes, slope mode, q <= 0 and a target drawn past its stride (the software's).
+ * One frame each. Run with BPR_CHECK=1 and BPR_CHECK_DIR, the renderer compares
+ * the two pictures at each present and writes the pair of any frame that
+ * differs; a frame fails on any pixel that differs, and the run on a texture not
+ * drawn or a primitive left to the software but frames 23 and 25's. Without
+ * BPR_CHECK the GPU draws alone and VRAM read back must hash as the software's
+ * did (BPR_FEATURES_READS). BPR_FEATURES_OPTIONS=scale,msaa draws larger or with
+ * MSAA, where edges can't be the software's: a frame fails on a mean over 8, and
+ * the copy-backs past 100,000 pixels unlike the software's. Skipped without a GPU. */
 
 #include "bpr/bpr.h"
 #include "psprecomp/mem.h"
@@ -27,8 +30,8 @@
 #define TEX    0x08900000u
 #define TEXF   0x08910000u      /* frame 8's textures, 0x2000 apart */
 #define TEXM   0x08940000u      /* frame 21's levels, 0x1000 apart */
-#define FRAMES 25
-#define SOFT   1                /* primitives left to the software: frame 23's */
+#define FRAMES 26
+#define SOFT   2                /* primitives left to the software: frames 23 and 25's */
 #define ZBUF   0x04088000u
 #define FB16   0x04100000u      /* the 16-bit framebuffers */
 #define RTT    0x04150000u      /* a target drawn as a texture */
@@ -224,6 +227,10 @@ static psp_draw_state textured(int levels) {
 int main(void) {
     const char *dir = getenv("BPR_CHECK_DIR"), *reads = getenv("BPR_FEATURES_READS");
     const int written = !getenv("BPR_CHECK");   /* the GPU alone: its copy-backs written to VRAM */
+    const char *opts = getenv("BPR_FEATURES_OPTIONS");
+    int scale = 1, msaa = 1;
+    if (opts && sscanf(opts, "%d,%d", &scale, &msaa) != 2) { fprintf(stderr, "test_bpr_features: options scale,msaa\n"); return 1; }
+    const int approx = scale != 1 || msaa != 1;     /* edges not the software's: within a tolerance */
     if (!dir || !reads) { fprintf(stderr, "test_bpr_features: wants BPR_CHECK_DIR and BPR_FEATURES_READS\n"); return 1; }
     char path[600];
     for (int f = 0; !written && f < FRAMES; f++) {      /* an earlier run's pairs */
@@ -236,6 +243,7 @@ int main(void) {
     snprintf(log, sizeof log, "%s/test_bpr_features%s.log", dir, written ? "_written" : "");
     if (!freopen(log, "w", stderr)) return 1;
     if (psp_mem_init() != 0) return 1;
+    bpr_backend_options(scale, msaa, 0);
     if (bpr_backend.init(480, 272) != 0) { printf("test_bpr_features: no GPU, skipped\n"); return 0; }
     psp_render_use(&bpr_backend);
     static const uint32_t colours[4][2] = { { 0xFF0000FF, 0xFF00FFFF }, { 0xFF00FF00, 0xFFFFFF00 },
@@ -833,11 +841,31 @@ int main(void) {
         read_back(ZDEEP, 256 * 1024 * 2);
         bpr_backend.set_target(FB, 512, 3);
     }
+
+    /* 25: a 256-wide target drawn past its stride: the PSP and the software go on into the
+     * next rows, so the software draws it (the GPU's columns past 256 map to no VRAM), between
+     * GPU draws. */
+    {
+        bpr_backend.set_target(PAL, 256, 3);
+        psp_draw_state g = base();
+        g.sc_x1 = 511;
+        g.sc_y1 = 63;
+        psp_draw_state c = base();          /* cleared within it: clear() is 480 wide, and would wrap */
+        c.sc_x1 = 255;
+        c.clear = c.clear_color = c.clear_alpha = 1;
+        sprite(&c, 0, 0, 256, 64, 0, 0, 0, 0, 0xFF302010);
+        quad(&g, 20, 4, 120, 60, 0xFF20F040, 0xFFF04020);
+        quad(&g, 150, 10, 330, 40, 0xFF2040F0, 0xFFF0F020);
+        quad(&g, 60, 30, 200, 50, 0xFFF020F0, 0xFF20F0F0);
+        bpr_backend.present(PAL, 256, 3);
+        read_back(PAL, 256 * 64 * 4);
+        bpr_backend.set_target(FB, 512, 3);
+    }
     bpr_backend_report();
 
     /* What the test read back: recorded, or against the record. */
     int failures = 0;
-    FILE *rf = fopen(reads, written ? "r" : "w");
+    FILE *rf = approx ? NULL : fopen(reads, written ? "r" : "w");
     for (int i = 0; i < g_nhash; i++) {
         unsigned long long want = 0;
         if (!written) { if (rf) fprintf(rf, "%llu\n", (unsigned long long)g_hash[i]); }
@@ -847,7 +875,7 @@ int main(void) {
         }
     }
     if (rf) fclose(rf);
-    if (!rf) { printf("FAIL %s unreadable\n", reads); failures++; }
+    if (!rf && !approx) { printf("FAIL %s unreadable\n", reads); failures++; }
 
     /* The renderer writes the pair of every frame that differs at all (BPR_CHECK_MIN=0). */
     for (int f = 0; !written && f < FRAMES; f++) {
@@ -858,7 +886,11 @@ int main(void) {
         double mad = 0;
         int far = 0;
         const int off = compare_pair(dir, f, &far, &mad);
-        if (off) {      /* -1: unreadable; a pair alike in colour (alpha differs) passes */
+        /* Larger or with MSAA, the GPU samples elsewhere in each PSP pixel: edges, texel
+         * steps and filtered textures differ (mean up to 7.3), so only a frame far off fails.
+         * Frame 7's depths are set for the PSP's sample points alone, and left out. */
+        if (approx && f == 7) continue;
+        if (approx ? off < 0 || mad > 8.0 : off != 0) {     /* -1: unreadable */
             printf("FAIL frame %d: %d pixels differ, %d by more than 8, mean %.3f (%s)\n", f, off, far, mad, path);
             failures++;
         }
@@ -872,16 +904,15 @@ int main(void) {
     while (lf && fgets(line, sizeof line, lf)) {
         const char *m = strstr(line, "drawn again: mad ");
         if (m && atof(m + 17) > 0) { printf("FAIL a redraw differs: %s", line); failures++; }
-        /* What the GPU didn't draw as the software does: nothing. No texture left out, no
-         * blend approximated, no primitive left to the software but frame 23's. */
-        unsigned long long untextured, inexact, soft;
+        /* What the GPU didn't draw: no texture left out, no primitive left to the software but
+         * frames 23 and 25's. */
+        unsigned long long untextured, soft;
         if ((m = strstr(line, "not drawn: ")) != NULL &&
-            sscanf(m, "not drawn: %llu textures; %llu blends approximated; %llu primitives", &untextured, &inexact,
-                   &soft) == 3) {
+            sscanf(m, "not drawn: %llu textures; %llu primitives", &untextured, &soft) == 2) {
             counted = 1;
-            if (untextured || inexact || soft != SOFT) {
-                printf("FAIL %llu textures not drawn, %llu blends approximated, %llu primitives in software "
-                       "(want none, none, %d)\n", untextured, inexact, soft, SOFT);
+            if (untextured || soft != SOFT) {
+                printf("FAIL %llu textures not drawn, %llu primitives in software (want none, %d)\n",
+                       untextured, soft, SOFT);
                 failures++;
             }
         }
@@ -892,7 +923,11 @@ int main(void) {
             sscanf(m, "runs read their target; %llu pictures copied back to VRAM (%llu pixels unlike the software's); "
                       "%llu depth buffers copied back (%llu pixels", &copies, &cmiss, &zcopies, &zmiss) == 4) {
             zcounted = 1;
-            if (!copies || cmiss || !zcopies || zmiss) {
+            /* Larger or with MSAA: colour within a bound (24420 pixels at 2x, 51025 with MSAA;
+             * one reading the wrong pixels is over a million off). Depth is left out: MSAA reads
+             * none back, and at 2x a sample a quarter pixel from the software's is a steep
+             * slope's whole buffer off. */
+            if (!copies || (approx ? cmiss > 100000 : cmiss || !zcopies || zmiss)) {
                 printf("FAIL copied back: %llu pictures, %llu pixels unlike the software's; %llu depth buffers, "
                        "%llu pixels unlike (want some, none)\n", copies, cmiss, zcopies, zmiss);
                 failures++;
@@ -905,7 +940,7 @@ int main(void) {
     }
     if (lf) fclose(lf);
     if (!counted || !zcounted) { printf("FAIL the renderer's report is missing\n"); failures++; }
-    if (from_before < 1) { printf("FAIL the partial frame was not drawn again from the picture before\n"); failures++; }
+    if (from_before < 1 && msaa == 1) {     /* MSAA keeps no picture before (its samples aren't copied) */ printf("FAIL the partial frame was not drawn again from the picture before\n"); failures++; }
     printf("test_bpr_features: %d failures in %d frames\n", failures, FRAMES);
     return failures != 0;
 }

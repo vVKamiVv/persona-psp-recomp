@@ -718,9 +718,8 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       20 frames above `BPR_CHECK_MIN` (default 1), from frame `BPR_CHECK_FROM` on, as
       `fNNNNNN_gpu.ppm` and `fNNNNNN_sw.ppm` pairs.
     - The headless report ends with a `bpr:` line: render targets, pipelines, textures not drawn,
-      blends approximated and primitives drawn in software (stencil, logic op, colour test, a
-      write mask keeping part of a channel, mip levels or texture projection; Persona's scenes
-      send none). (A primitive too long for one batch, over 10,920 vertices, was
+      primitives drawn in software (a mip level past 1024 texels, a projected vertex at q <= 0,
+      a primitive past its target's stride; Persona's scenes send none). (A primitive too long for one batch, over 10,920 vertices, was
       once skipped and counted there; since 2026-12-06 it is split into pieces.)
     - Rules the GPU path had to follow to match the software rasterizer:
       - The GE samples a pixel 7/16 into it (item 35), so triangles are shifted by 1/16 pixel.
@@ -1118,8 +1117,8 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       each of these features on the GPU and in software and compares them, and checks that a
       partial frame is drawn again from the picture before. A frame fails on any pixel that
       differs (the renderer takes the software's barycentrics at the PSP's size, see below); the
-      run fails on a blend approximated, a texture not
-      drawn or a primitive left to the software but frame 23's. Later frames: the doubled-alpha blend
+      run fails on a texture not drawn or a primitive left to the software but frames 23 and
+      25's. Later frames: the doubled-alpha blend
       factors, strict depth tests between near-equal depths, and what Persona never draws (every
       texture format, 16-bit framebuffers, every blend op, the texture functions, lines and
       points, partial clears, transformed primitives, a target drawn as a texture, a 512 x 512
@@ -1131,14 +1130,21 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       shader now takes per pixel from w; a projected texture with a corner at q <= 0, the one
       primitive left to the software, between GPU draws with depth, so its picture and depth
       must come back to the GPU; a 256 x 1024 target drawn down in steps, its textures and
-      depth growing from 272 rows to 512 and 1024 while keeping what VRAM had). Under
+      depth growing from 272 rows to 512 and 1024 while keeping what VRAM had; a 256-wide target
+      drawn past its stride, which the software draws as the PSP does, into the next rows). Under
       `BPR_CHECK` every copy-back is compared with the software's VRAM instead of written, and the
       run fails on one unlike it; a second run (`bpr_features_written`) draws with the GPU alone,
-      its copy-backs written, and the VRAM the test reads back after eight frames (a 16-bit
+      its copy-backs written, and the VRAM the test reads back after nine frames (a 16-bit
       target, a target drawn as a texture, the 512 x 512 and 256 x 1024 targets, depth three
-      times, the palette, the screen) must hash the same as the software's in the first. Since the renderer reads its target in the shader for what the GPU's blending
+      times, the palette twice, the screen) must hash the same as the software's in the first. Since the renderer reads its target in the shader for what the GPU's blending
       can't do, blends on 16-bit framebuffers, the absolute-difference op, the stencil, logic
       ops and partial write masks match the software; Persona's own scenes draw none of these.
+      Two more runs draw the same frames twice as large (`bpr_features_2x`) and with 4x MSAA
+      (`bpr_features_msaa`), where the GPU samples elsewhere in each PSP pixel: a frame fails
+      past a mean of 8 (the worst, filtered noise textures, is 7.3; frame 7, whose depths are
+      set for the PSP's sample points, is left out), and the copy-backs past 100,000 pixels
+      unlike the software's (24,420 at 2x, 51,025 with MSAA). With MSAA what reads the target
+      reads the resolved samples, so no primitive goes to the software there either.
     - Every pixel the software's: at the PSP's size without MSAA each triangle's vertices carry
       the triangle as `sw_tri` takes it, and the shader computes its barycentrics the same way
       (integer edge functions at the 7/16 sample point, times 1 / area) and colour, depth, fog,
@@ -1166,9 +1172,10 @@ Open issues:
 - Renderer differences from PPSSPP (item 31): one filter choice per primitive and no mip levels
   (dithering added in item 36).
 - GPU renderer (items 39, 40, 43, 44, 45): VRAM the CPU wrote stays at 480x272 detail when scaled.
-  A projected vertex with q <= 0, and with MSAA the stencil, logic ops, partial write masks and
-  doubled destination alpha, are drawn by the software a primitive at a time (item 50), and a
-  frame with one isn't drawn again by smoothing. With MSAA, depth isn't copied back to VRAM. With
+  A projected vertex with q <= 0, a mip level past 1024 texels and a primitive past its target's
+  stride are drawn by the software a primitive at a time (item 50), and a frame with one isn't
+  drawn again by smoothing. With MSAA, depth isn't copied back to VRAM, and what reads the target
+  reads its samples' mean at an edge. With
   software drawing on (`BPR_SOFTWARE`), texel reads are most of its cost.
 - Texture packs (item 41): the dump also saves images caught half-loaded, which PPSSPP's dump
   skips (it re-hashes a changing texture less often).
