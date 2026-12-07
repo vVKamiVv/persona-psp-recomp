@@ -242,6 +242,7 @@ int main(void) {
     char log[600];                          /* the renderer's report, read back at the end */
     snprintf(log, sizeof log, "%s/test_bpr_features%s.log", dir, written ? "_written" : "");
     if (!freopen(log, "w", stderr)) return 1;
+    setvbuf(stderr, NULL, _IONBF, 0);       /* what a crash leaves in the log */
     if (psp_mem_init() != 0) return 1;
     bpr_backend_options(scale, msaa, 0);
     if (bpr_backend.init(480, 272) != 0) { printf("test_bpr_features: no GPU, skipped\n"); return 0; }
@@ -924,10 +925,10 @@ int main(void) {
                       "%llu depth buffers copied back (%llu pixels", &copies, &cmiss, &zcopies, &zmiss) == 4) {
             zcounted = 1;
             /* Larger or with MSAA: colour within a bound (24420 pixels at 2x, 51025 with MSAA;
-             * one reading the wrong pixels is over a million off). Depth is left out: MSAA reads
-             * none back, and at 2x a sample a quarter pixel from the software's is a steep
-             * slope's whole buffer off. */
-            if (!copies || (approx ? cmiss > 100000 : cmiss || !zcopies || zmiss)) {
+             * one reading the wrong pixels is over a million off). Depth with MSAA is the
+             * software's at each pixel's centre, as at 1x; at 2x it is read a quarter pixel from
+             * the software's point, a steep slope's whole buffer off, so only counted. */
+            if (!copies || !zcopies || (approx ? cmiss > 100000 || (msaa > 1 && zmiss) : cmiss || zmiss)) {
                 printf("FAIL copied back: %llu pictures, %llu pixels unlike the software's; %llu depth buffers, "
                        "%llu pixels unlike (want some, none)\n", copies, cmiss, zcopies, zmiss);
                 failures++;

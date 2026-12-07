@@ -1144,7 +1144,17 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       past a mean of 8 (the worst, filtered noise textures, is 7.3; frame 7, whose depths are
       set for the PSP's sample points, is left out), and the copy-backs past 100,000 pixels
       unlike the software's (24,420 at 2x, 51,025 with MSAA). With MSAA what reads the target
-      reads the resolved samples, so no primitive goes to the software there either.
+      reads the resolved samples, so no primitive goes to the software there either, and depth
+      is read back from a colour target every pass writes beside the picture: the run fails on
+      any depth pixel unlike the software's.
+    - On a second vendor's GPU (an AMD integrated Radeon, through `BPR_LOW_POWER=1`) every
+      textured frame read one texel: SDL's Direct3D 12 backend views a storage buffer as raw,
+      and the shader had declared it a `StructuredBuffer`, which NVIDIA's driver let pass; it is
+      a `ByteAddressBuffer` now. Frames 6, 12 and 13 were then a step off on a few pixels on both
+      APIs: AMD's blend unit rounds the product of a factor (1 - As) unlike `mul8`. The renderer
+      now draws two such blends at init and, where they differ, blends those in the shader too
+      (on NVIDIA they match: blending them in the shader everywhere made the dungeon walk read
+      its target 298,333 times and take 28% longer). All four runs pass on both GPUs and APIs.
     - Every pixel the software's: at the PSP's size without MSAA each triangle's vertices carry
       the triangle as `sw_tri` takes it, and the shader computes its barycentrics the same way
       (integer edge functions at the 7/16 sample point, times 1 / area) and colour, depth, fog,
@@ -1174,8 +1184,8 @@ Open issues:
 - GPU renderer (items 39, 40, 43, 44, 45): VRAM the CPU wrote stays at 480x272 detail when scaled.
   A projected vertex with q <= 0, a mip level past 1024 texels and a primitive past its target's
   stride are drawn by the software a primitive at a time (item 50), and a frame with one isn't
-  drawn again by smoothing. With MSAA, depth isn't copied back to VRAM, and what reads the target
-  reads its samples' mean at an edge. With
+  drawn again by smoothing. With MSAA, what reads the target or depth reads their samples' mean
+  at an edge. With
   software drawing on (`BPR_SOFTWARE`), texel reads are most of its cost.
 - Texture packs (item 41): the dump also saves images caught half-loaded, which PPSSPP's dump
   skips (it re-hashes a changing texture less often).
