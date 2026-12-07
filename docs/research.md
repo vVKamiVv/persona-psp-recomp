@@ -1173,6 +1173,16 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - Copy-backs: in a headless dungeon walk, all 980 GPU-to-VRAM copy-backs came from the
       script reading the screen (`settle` and `shot`), none from the game.
 
+51. **Play-testing to SEBEC 4F** (2026-12-06). A live run from the SEBEC 1F save went up
+    through SEBEC's floors to the save room on 4F, with random battles and menus on the way,
+    and saved there. The run's presses, replayed as a scene (game-time waits from the live log, not
+    `settle`), reach the same place.
+    - Once in the live run, a battle opened with noise and streaks on its floor; the same
+      battle in the replayed scene drew correctly. At a battle's start the routine at
+      0x0886665C copies a framebuffer, picked by a counter's parity, to RAM for the floor and
+      the opening effect. The guess is that the parity can point at the buffer not shown;
+      not confirmed.
+
 Open issues:
 - Movies: only one movie at a time is modelled. (The decoder is drained at the end since item 47.)
 - `sceAudioChangeChannelVolume` is ignored, and ATRAC streaming (`AddStreamData` into a
@@ -1195,6 +1205,8 @@ Open issues:
   software drawing on (`BPR_SOFTWARE`), texel reads are most of its cost.
 - Texture packs (item 41): the dump also saves images caught half-loaded, which PPSSPP's dump
   skips (it re-hashes a changing texture less often).
+- A battle's floor once opened with noise and streaks in a live run (item 51); not
+  reproduced in a scripted run.
 - Frames in between (item 42): a floor change in the dungeon (the first frame going up to 1F)
   is not predicted (blended; stairs are, since item 49), the HUD and minimap stay put during a
   predicted camera move, and outside the
