@@ -26,7 +26,8 @@
 #define FB     0x04000000u
 #define TEX    0x08900000u
 #define TEXF   0x08910000u      /* frame 8's textures, 0x2000 apart */
-#define FRAMES 21
+#define TEXM   0x08940000u      /* frame 21's levels, 0x1000 apart */
+#define FRAMES 23
 #define ZBUF   0x04088000u
 #define FB16   0x04100000u      /* the 16-bit framebuffers */
 #define RTT    0x04150000u      /* a target drawn as a texture */
@@ -35,11 +36,12 @@
 
 /* Pixels off by more than 8 in a channel each frame may have, and its mean
  * difference per channel where not 0.1. Texture projection's u / q (frame 2) and
- * perspective's u / w (frame 15) land a float either side of a texel edge on a few
- * dozen. On the 16-bit framebuffers (9-11) a gradient's colour lands on an exact
- * half every 35 pixels, which the two round either way: one 16-bit step off, 8, 9
- * or 17. Measured, with a tenth to spare. */
-static const int ALLOW_OFF[FRAMES] = { [2] = 100, [9] = 70, [10] = 80, [11] = 210, [15] = 150 };
+ * perspective's u / w (frames 15, 22: a whole row of the floor) land a float either side
+ * of a texel edge on a few dozen, as does u past 4000 (frame 21), where the GPU's sum is
+ * further off than the shader's snap to a sixteenth. On the 16-bit framebuffers (9-11) a
+ * gradient's colour lands on an exact half every 35 pixels, which the two round either
+ * way: one 16-bit step off, 8, 9 or 17. Measured, with a tenth to spare. */
+static const int ALLOW_OFF[FRAMES] = { [2] = 100, [9] = 70, [10] = 80, [11] = 210, [15] = 150, [21] = 12, [22] = 230 };
 static const double ALLOW_MAD[FRAMES] = { 0 };
 
 /* The pair the renderer wrote for frame f: the pixels off by more than 8 in a
@@ -661,6 +663,80 @@ int main(void) {
         t.clut = pal;
         t.clut_fmt = 3;
         sprite(&t, 0, 0, 480, 272, 0, 0, 32, 32, 0xFFFFFFFF);
+    }
+    bpr_backend.present(FB, 512, 3);
+
+    /* 21: levels of their own sizes (32 x 32, 32 x 8, 16 x 16, 8 x 2), CLUT4 with a palette per
+     * level: shrinking sprites (auto mode), then each level and the blend between two by
+     * TEXLEVEL's bias (constant mode). */
+    {
+        clear(0xFF404040);
+        static const int LW[4] = { 32, 32, 16, 8 }, LH[4] = { 32, 8, 16, 2 };
+        static uint8_t pal[1024];
+        noise(pal, 64 * 4, 7);
+        for (int i = 0; i < 64; i++) pal[i * 4 + 3] = 0xFF;
+        psp_draw_state m = base();
+        m.tex_enable = 1;
+        m.tex_fmt = PSP_TPSM_T4;
+        m.tex_func = 3;
+        m.tex_alpha = 1;
+        m.clut = pal;
+        m.clut_fmt = 3;
+        m.clut_mask = 0xFF;
+        m.clut_per_level = 1;
+        m.tex_levels = 3;
+        m.tex_min_linear = 1;
+        for (int l = 0; l <= 3; l++) {
+            m.tex_mip_addr[l] = TEXM + (uint32_t)l * 0x1000;
+            m.tex_mip_w[l] = LW[l];
+            m.tex_mip_h[l] = LH[l];
+            m.tex_mip_bw[l] = 32;
+            noise(psp_mem_ptr(m.tex_mip_addr[l], 16 * 32), 16 * 32, 100u + (uint32_t)l);
+        }
+        m.tex_addr = m.tex_mip_addr[0];
+        m.tex_w = m.tex_h = m.tex_bw = 32;
+        static const float shrink[4] = { 1.5f, 2.5f, 4.5f, 9.0f };
+        for (int i = 0; i < 4; i++) {
+            m.tex_mip_linear = i & 1;
+            sprite(&m, 10, 10 + i * 32, 470, 38 + i * 32, 0, 0, 460 * shrink[i], 28 * shrink[i], 0xFFFFFFFF);
+        }
+        m.tex_level_mode = 1;
+        m.tex_mip_linear = 1;
+        for (int i = 0; i < 6; i++) {
+            m.tex_level_bias = i * 10;
+            sprite(&m, 10 + i * 77, 150, 82 + i * 77, 262, 0, 0, 36, 56, 0xFFFFFFFF);
+        }
+    }
+    bpr_backend.present(FB, 512, 3);
+
+    /* 22: slope mode: a floor going back from w 1.2 to 8, its level from each pixel's w (one
+     * half blending levels with bilinear minify, the other nearest); a triangle and a sprite
+     * at one w, whose level the primitive takes. */
+    {
+        clear(0xFF404040);
+        psp_draw_state d = textured(3);
+        d.xf = &XF;
+        d.tex_level_mode = 2;
+        d.tex_lod_slope = 0.4f;
+        d.tex_mag_linear = 1;
+        d.tex_min_linear = 1;
+        d.tex_mip_linear = 1;
+        const psp_vertex left[4] = { xv(-0.9f, -0.9f, 1.2f, 0, 256, ~0u), xv(0.0f, -0.9f, 1.2f, 64, 256, ~0u),
+                                     xv(-0.5f, 0.9f, 8, 0, 0, ~0u), xv(0.0f, 0.9f, 8, 64, 0, ~0u) };
+        bpr_backend.draw(PSP_PRIM_TRIANGLE_STRIP, left, 4, &d);
+        d.tex_min_linear = d.tex_mip_linear = 0;
+        d.tex_level_bias = -4;
+        const psp_vertex right[4] = { xv(0.0f, -0.9f, 1.2f, 64, 256, ~0u), xv(0.9f, -0.9f, 1.2f, 128, 256, ~0u),
+                                      xv(0.0f, 0.9f, 8, 64, 0, ~0u), xv(0.5f, 0.9f, 8, 128, 0, ~0u) };
+        bpr_backend.draw(PSP_PRIM_TRIANGLE_STRIP, right, 4, &d);
+        d.tex_level_bias = 0;
+        d.tex_mip_linear = 1;
+        const psp_vertex flat[3] = { xv(0.55f, 0.9f, 2.5f, 0, 0, ~0u), xv(0.95f, 0.9f, 2.5f, 32, 0, ~0u),
+                                     xv(0.75f, 0.5f, 2.5f, 16, 32, ~0u) };
+        bpr_backend.draw(PSP_PRIM_TRIANGLES, flat, 3, &d);
+        d.tex_lod_slope = 0.9f;
+        const psp_vertex sp[2] = { xv(-0.95f, 0.95f, 3, 0, 0, ~0u), xv(-0.6f, 0.6f, 3, 64, 64, ~0u) };
+        bpr_backend.draw(PSP_PRIM_SPRITES, sp, 2, &d);
     }
     bpr_backend.present(FB, 512, 3);
     bpr_backend_report();

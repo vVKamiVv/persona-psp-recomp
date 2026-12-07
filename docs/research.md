@@ -1126,7 +1126,9 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       target past the 480 x 272 a screen shows, the stencil from triangles that overlap each
       other, depth the GPU wrote read as a texture through VRAM's mirror at 0x04600000: the
       renderer copies its depth back first, and the run fails unless that matches the software's;
-      a palette the GPU drew, loaded as the GE's CLOAD now reports it, through a T8 texture). Under
+      a palette the GPU drew, loaded as the GE's CLOAD now reports it, through a T8 texture; mip
+      levels of their own sizes with a CLUT4 palette per level, and slope mode, whose level the
+      shader now takes per pixel from w). Under
       `BPR_CHECK` every copy-back is compared with the software's VRAM instead of written, and the
       run fails on one unlike it. Since the renderer reads its target in the shader for what the GPU's blending
       can't do, blends on 16-bit framebuffers, the absolute-difference op, the stencil, logic
@@ -1149,10 +1151,10 @@ Open issues:
   stall report (item 27) in a `-DPERSONA_TRACE=ON` build shows where the code loops.
 - Renderer differences from PPSSPP (item 31): one filter choice per primitive and no mip levels
   (dithering added in item 36).
-- GPU renderer (items 39, 40, 43, 44, 45): VRAM the CPU wrote stays at 480x272 detail when scaled,
-  and depth is never copied back to VRAM.
-  Stencil, logic ops, partial write masks, slope-mode levels and q <= 0 are drawn by the software
-  a primitive at a time (item 50), and a frame with one isn't drawn again by smoothing. With
+- GPU renderer (items 39, 40, 43, 44, 45): VRAM the CPU wrote stays at 480x272 detail when scaled.
+  A projected vertex with q <= 0, and with MSAA the stencil, logic ops, partial write masks and
+  doubled destination alpha, are drawn by the software a primitive at a time (item 50), and a
+  frame with one isn't drawn again by smoothing. With MSAA, depth isn't copied back to VRAM. With
   software drawing on (`BPR_SOFTWARE`), texel reads are most of its cost.
 - Texture packs (item 41): the dump also saves images caught half-loaded, which PPSSPP's dump
   skips (it re-hashes a changing texture less often).
