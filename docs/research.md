@@ -1116,9 +1116,9 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       redraws.
     - `test_bpr_features` (with `PERSONA_BAISER_DIR`, skipped without a GPU) draws one frame of
       each of these features on the GPU and in software and compares them, and checks that a
-      partial frame is drawn again from the picture before. A frame fails on a pixel off by more
-      than 8 in a channel (texture projection may have 100: texel edges a float apart round
-      differently) or a mean over 0.1; the run fails on a blend approximated, a texture not
+      partial frame is drawn again from the picture before. A frame fails on any pixel that
+      differs (the renderer takes the software's barycentrics at the PSP's size, see below); the
+      run fails on a blend approximated, a texture not
       drawn or a primitive left to the software but frame 23's. Later frames: the doubled-alpha blend
       factors, strict depth tests between near-equal depths, and what Persona never draws (every
       texture format, 16-bit framebuffers, every blend op, the texture functions, lines and
@@ -1132,11 +1132,22 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       primitive left to the software, between GPU draws with depth, so its picture and depth
       must come back to the GPU). Under
       `BPR_CHECK` every copy-back is compared with the software's VRAM instead of written, and the
-      run fails on one unlike it. Since the renderer reads its target in the shader for what the GPU's blending
+      run fails on one unlike it; a second run (`bpr_features_written`) draws with the GPU alone,
+      its copy-backs written, and the VRAM the test reads back after seven frames (a 16-bit
+      target, a target drawn as a texture, the 512 x 512 target, depth twice, the palette, the
+      screen) must hash the same as the software's in the first. Since the renderer reads its target in the shader for what the GPU's blending
       can't do, blends on 16-bit framebuffers, the absolute-difference op, the stencil, logic
       ops and partial write masks match the software; Persona's own scenes draw none of these.
-      What is left on 16-bit framebuffers is a gradient's colour landing on an exact half,
-      which the two round either way (one 16-bit step on under 200 pixels, allowed).
+    - Every pixel the software's: at the PSP's size without MSAA each triangle's vertices carry
+      the triangle as `sw_tri` takes it, and the shader computes its barycentrics the same way
+      (integer edge functions at the 7/16 sample point, times 1 / area) and colour, depth, fog,
+      u, v and w from them in the same order; sprites take their u and v from the corner as
+      the software does, and a division is rounded to nearest (the GPU's is only within 2.5
+      ulp). What frames 9-11 (a colour on an exact half), 2, 15, 21 and 22 (texel edges a float
+      apart) had left went, and every frame of the test is now the software's to the bit, on
+      Direct3D 12 and Vulkan. Persona's scenes too: under `BPR_CHECK` the title, the hospital and
+      a dungeon walk differ on no pixel, nor do their 1899 copy-backs (about 13 pixels each
+      before).
     - Copy-backs: in a headless dungeon walk, all 980 GPU-to-VRAM copy-backs came from the
       script reading the screen (`settle` and `shot`), none from the game.
 

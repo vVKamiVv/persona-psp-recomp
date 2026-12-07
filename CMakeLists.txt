@@ -71,11 +71,15 @@ target_link_libraries(test_savedata PRIVATE psprecomp allegrex_core)
 add_test(NAME savedata COMMAND test_savedata)
 # The GPU renderer against the software on GE features Persona's scenes don't
 # use; it writes the two pictures of every frame that differs at all to the
-# build folder, and the test counts the pixels off in each.
+# build folder, and the test fails on any. The second run draws with the GPU
+# alone, and VRAM read back must be what the software left there in the first.
 if(PERSONA_BAISER_DIR)
     add_executable(test_bpr_features tests/test_bpr_features.c)
     target_link_libraries(test_bpr_features PRIVATE baiser psprecomp)
     add_test(NAME bpr_features COMMAND test_bpr_features)
-    set_tests_properties(bpr_features PROPERTIES ENVIRONMENT
-        "BPR_CHECK=1;BPR_REDRAW_CHECK=1;BPR_CHECK_DIR=${CMAKE_CURRENT_BINARY_DIR};BPR_CHECK_MIN=0")
+    set_tests_properties(bpr_features PROPERTIES FIXTURES_SETUP bpr_reads ENVIRONMENT
+        "BPR_CHECK=1;BPR_REDRAW_CHECK=1;BPR_CHECK_DIR=${CMAKE_CURRENT_BINARY_DIR};BPR_CHECK_MIN=0;BPR_FEATURES_READS=${CMAKE_CURRENT_BINARY_DIR}/bpr_reads.txt")
+    add_test(NAME bpr_features_written COMMAND test_bpr_features)
+    set_tests_properties(bpr_features_written PROPERTIES FIXTURES_REQUIRED bpr_reads ENVIRONMENT
+        "BPR_REDRAW_CHECK=1;BPR_CHECK_DIR=${CMAKE_CURRENT_BINARY_DIR};BPR_FEATURES_READS=${CMAKE_CURRENT_BINARY_DIR}/bpr_reads.txt")
 endif()

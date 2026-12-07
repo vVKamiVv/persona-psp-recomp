@@ -35,19 +35,12 @@
 #define PAL    0x041C0000u      /* a palette drawn as a 256 x 1 target */
 #define TALL   0x04100000u      /* a 512 x 512 8888 target: VRAM's last megabyte */
 
-/* Pixels off by more than 8 in a channel each frame may have, and its mean
- * difference per channel where not 0.1. Texture projection's u / q (frame 2) and
- * perspective's u / w (frames 15, 22: a whole row of the floor) land a float either side
- * of a texel edge on a few dozen, as does u past 4000 (frame 21), where the GPU's sum is
- * further off than the shader's snap to a sixteenth. On the 16-bit framebuffers (9-11) a
- * gradient's colour lands on an exact half every 35 pixels, which the two round either
- * way: one 16-bit step off, 8, 9 or 17. Measured, with a tenth to spare. */
-static const int ALLOW_OFF[FRAMES] = { [2] = 100, [9] = 70, [10] = 80, [11] = 210, [15] = 150, [21] = 12, [22] = 230 };
-static const double ALLOW_MAD[FRAMES] = { 0 };
+/* Every frame is the software's to the bit: the renderer takes the software's barycentrics,
+ * sprite sums and divisions at the PSP's size, so a frame that differs at all fails. */
 
-/* The pair the renderer wrote for frame f: the pixels off by more than 8 in a
- * channel, and the mean difference per channel in *mad; -1 if unreadable. */
-static int compare_pair(const char *dir, int f, double *mad) {
+/* The pair the renderer wrote for frame f: the pixels that differ, those off by more than 8
+ * in a channel in *far, and the mean difference per channel in *mad; -1 if unreadable. */
+static int compare_pair(const char *dir, int f, int *far, double *mad) {
     static unsigned char px[2][1024 * 1024 * 3];   /* a target's stride by its rows */
     int w[2] = { 0, 0 }, h[2] = { 0, 0 };
     for (int i = 0; i < 2; i++) {
@@ -63,6 +56,7 @@ static int compare_pair(const char *dir, int f, double *mad) {
     if (w[0] != w[1] || h[0] != h[1]) return -1;
     long long sum = 0;
     int off = 0;
+    *far = 0;
     for (int i = 0; i < w[0] * h[0]; i++) {
         int worst = 0;
         for (int c = 0; c < 3; c++) {
@@ -70,10 +64,24 @@ static int compare_pair(const char *dir, int f, double *mad) {
             sum += d;
             if (d > worst) worst = d;
         }
-        off += worst > 8;
+        off += worst > 0;
+        *far += worst > 8;
     }
     *mad = (double)sum / ((double)w[0] * h[0] * 3.0);
     return off;
+}
+
+/* VRAM the test reads back itself after some frames, hashed (FNV-1a): under BPR_CHECK the
+ * software's bytes, recorded in BPR_FEATURES_READS; drawn by the GPU alone (no BPR_CHECK), the
+ * bytes the renderer copied back, which must be the same. */
+static uint64_t g_hash[16];
+static int g_nhash;
+static void read_back(uint32_t addr, uint32_t size) {
+    psp_render_vram_access(addr, size, 0);
+    const uint8_t *p = psp_mem_ptr(addr, size);
+    uint64_t h = 0xCBF29CE484222325ull;
+    for (uint32_t i = 0; p && i < size; i++) h = (h ^ p[i]) * 0x100000001B3ull;
+    if (g_nhash < 16) g_hash[g_nhash++] = h;
 }
 
 static psp_draw_state base(void) {
@@ -212,17 +220,18 @@ static psp_draw_state textured(int levels) {
 }
 
 int main(void) {
-    const char *dir = getenv("BPR_CHECK_DIR");
-    if (!getenv("BPR_CHECK") || !dir) { fprintf(stderr, "test_bpr_features: wants BPR_CHECK and BPR_CHECK_DIR\n"); return 1; }
+    const char *dir = getenv("BPR_CHECK_DIR"), *reads = getenv("BPR_FEATURES_READS");
+    const int written = !getenv("BPR_CHECK");   /* the GPU alone: its copy-backs written to VRAM */
+    if (!dir || !reads) { fprintf(stderr, "test_bpr_features: wants BPR_CHECK_DIR and BPR_FEATURES_READS\n"); return 1; }
     char path[600];
-    for (int f = 0; f < FRAMES; f++) {      /* an earlier run's pairs */
+    for (int f = 0; !written && f < FRAMES; f++) {      /* an earlier run's pairs */
         snprintf(path, sizeof path, "%s/f%06d_gpu.ppm", dir, f);
         remove(path);
         snprintf(path, sizeof path, "%s/f%06d_sw.ppm", dir, f);
         remove(path);
     }
     char log[600];                          /* the renderer's report, read back at the end */
-    snprintf(log, sizeof log, "%s/test_bpr_features.log", dir);
+    snprintf(log, sizeof log, "%s/test_bpr_features%s.log", dir, written ? "_written" : "");
     if (!freopen(log, "w", stderr)) return 1;
     if (psp_mem_init() != 0) return 1;
     if (bpr_backend.init(480, 272) != 0) { printf("test_bpr_features: no GPU, skipped\n"); return 0; }
@@ -387,6 +396,7 @@ int main(void) {
         quad(&g, 260, 150, 460, 260, 0xFF40F0F0, 0xFFF04040);
         bpr_backend.present(FB16, 512, fmt);
     }
+    read_back(FB16, 512 * 272 * 2);
     bpr_backend.set_target(FB, 512, 3);
 
     /* 12: every blend op, then min and add with two fixed colours, and a blend on the
@@ -527,6 +537,8 @@ int main(void) {
     }
     bpr_backend.present(FB, 512, 3);
 
+    read_back(RTT, 512 * 128 * 4);
+
     /* 17: a 512 x 512 target, past the 480 x 272 a screen shows (shown whole, so the check
      * compares all of it): a gradient, a texture across column 480 and row 272, a fan and
      * lines down the rows below 272. */
@@ -551,6 +563,7 @@ int main(void) {
         }
         bpr_backend.draw(PSP_PRIM_LINES, l, 8, &c);
         bpr_backend.present(TALL, 512, 3);
+        read_back(TALL, 512 * 512 * 4);
         bpr_backend.set_target(FB, 512, 3);
     }
 
@@ -646,6 +659,8 @@ int main(void) {
     }
     bpr_backend.present(FB, 512, 3);
 
+    read_back(ZBUF, 512 * 272 * 2);
+
     /* 20: a palette the GPU drew (a gradient row on a 256-wide target) loaded as the GE's
      * CLOAD does: reported as a read, so the renderer copies its picture to VRAM first,
      * then copied out; a T8 texture through it. */
@@ -666,6 +681,8 @@ int main(void) {
         sprite(&t, 0, 0, 480, 272, 0, 0, 32, 32, 0xFFFFFFFF);
     }
     bpr_backend.present(FB, 512, 3);
+
+    read_back(PAL, 1024);
 
     /* 21: levels of their own sizes (32 x 32, 32 x 8, 16 x 16, 8 x 2), CLUT4 with a palette per
      * level: shrinking sprites (auto mode), then each level and the blend between two by
@@ -775,20 +792,35 @@ int main(void) {
         bpr_backend.draw(PSP_PRIM_TRIANGLE_STRIP, front, 4, &g);
     }
     bpr_backend.present(FB, 512, 3);
+    read_back(FB, 512 * 272 * 4);
+    read_back(ZBUF, 512 * 272 * 2);
     bpr_backend_report();
 
-    /* The renderer writes the pair of every frame that differs at all (BPR_CHECK_MIN=0). */
+    /* What the test read back: recorded, or against the record. */
     int failures = 0;
-    for (int f = 0; f < FRAMES; f++) {
+    FILE *rf = fopen(reads, written ? "r" : "w");
+    for (int i = 0; i < g_nhash; i++) {
+        unsigned long long want = 0;
+        if (!written) { if (rf) fprintf(rf, "%llu\n", (unsigned long long)g_hash[i]); }
+        else if (!rf || fscanf(rf, "%llu", &want) != 1 || want != g_hash[i]) {
+            printf("FAIL read back %d: VRAM unlike the software's\n", i);
+            failures++;
+        }
+    }
+    if (rf) fclose(rf);
+    if (!rf) { printf("FAIL %s unreadable\n", reads); failures++; }
+
+    /* The renderer writes the pair of every frame that differs at all (BPR_CHECK_MIN=0). */
+    for (int f = 0; !written && f < FRAMES; f++) {
         snprintf(path, sizeof path, "%s/f%06d_gpu.ppm", dir, f);
         FILE *fp = fopen(path, "rb");
         if (!fp) continue;
         fclose(fp);
         double mad = 0;
-        const int off = compare_pair(dir, f, &mad);
-        if (off < 0 || off > ALLOW_OFF[f] || mad > (ALLOW_MAD[f] > 0 ? ALLOW_MAD[f] : 0.1)) {
-            printf("FAIL frame %d: %d pixels off by more than 8 (%d allowed), mean %.3f (%s)\n", f, off, ALLOW_OFF[f],
-                   mad, path);
+        int far = 0;
+        const int off = compare_pair(dir, f, &far, &mad);
+        if (off) {      /* -1: unreadable; a pair alike in colour (alpha differs) passes */
+            printf("FAIL frame %d: %d pixels differ, %d by more than 8, mean %.3f (%s)\n", f, off, far, mad, path);
             failures++;
         }
     }
