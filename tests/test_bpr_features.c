@@ -27,7 +27,8 @@
 #define TEX    0x08900000u
 #define TEXF   0x08910000u      /* frame 8's textures, 0x2000 apart */
 #define TEXM   0x08940000u      /* frame 21's levels, 0x1000 apart */
-#define FRAMES 23
+#define FRAMES 24
+#define SOFT   1                /* primitives left to the software: frame 23's */
 #define ZBUF   0x04088000u
 #define FB16   0x04100000u      /* the 16-bit framebuffers */
 #define RTT    0x04150000u      /* a target drawn as a texture */
@@ -739,6 +740,41 @@ int main(void) {
         bpr_backend.draw(PSP_PRIM_SPRITES, sp, 2, &d);
     }
     bpr_backend.present(FB, 512, 3);
+
+    /* 23: a projected texture with a corner at q <= 0, left to the software (u / q has no GPU
+     * form past the horizon), between GPU draws with depth: the picture and depth go to VRAM
+     * before it and come back after, so the last quad tests against the depth it wrote. */
+    {
+        psp_draw_state c = base();
+        c.clear = c.clear_color = c.clear_alpha = c.clear_depth = 1;
+        c.zaddr = ZBUF;
+        c.zbw = 512;
+        sprite(&c, 0, 0, 480, 272, 0, 0, 0, 0, 0xFF203040);
+        psp_draw_state g = base();
+        g.zaddr = ZBUF;
+        g.zbw = 512;
+        g.ztest = g.zwrite = 1;
+        g.zfunc = 7;
+        psp_vertex back[4] = { vx(20, 20, 0, 0, 0xFF4080C0), vx(460, 20, 0, 0, 0xFF80C040),
+                               vx(20, 252, 0, 0, 0xFFC04080), vx(460, 252, 0, 0, 0xFF40C080) };
+        for (int i = 0; i < 4; i++) back[i].z = 20000;
+        bpr_backend.draw(PSP_PRIM_TRIANGLE_STRIP, back, 4, &g);
+        psp_draw_state t = textured(0);
+        t.tex_proj = 1;
+        t.zaddr = ZBUF;
+        t.zbw = 512;
+        t.ztest = t.zwrite = 1;
+        t.zfunc = 7;
+        psp_vertex tri[3] = { vx(40, 30, 0, 0, ~0u), vx(440, 60, 64, 0, ~0u), vx(200, 250, 0, 48, ~0u) };
+        static const float q[3] = { 1.0f, -0.5f, 2.0f };
+        for (int i = 0; i < 3; i++) { tri[i].q = q[i]; tri[i].u *= q[i]; tri[i].v *= q[i]; tri[i].z = 30000; }
+        bpr_backend.draw(PSP_PRIM_TRIANGLES, tri, 3, &t);
+        psp_vertex front[4] = { vx(100, 80, 0, 0, 0xFFFFFFFF), vx(380, 80, 0, 0, 0xFF808080),
+                                vx(100, 200, 0, 0, 0xFF808080), vx(380, 200, 0, 0, 0xFFFFFFFF) };
+        for (int i = 0; i < 4; i++) front[i].z = 25000;
+        bpr_backend.draw(PSP_PRIM_TRIANGLE_STRIP, front, 4, &g);
+    }
+    bpr_backend.present(FB, 512, 3);
     bpr_backend_report();
 
     /* The renderer writes the pair of every frame that differs at all (BPR_CHECK_MIN=0). */
@@ -766,15 +802,15 @@ int main(void) {
         const char *m = strstr(line, "drawn again: mad ");
         if (m && atof(m + 17) > 0) { printf("FAIL a redraw differs: %s", line); failures++; }
         /* What the GPU didn't draw as the software does: nothing. No texture left out, no
-         * blend approximated, no primitive left to the software. */
+         * blend approximated, no primitive left to the software but frame 23's. */
         unsigned long long untextured, inexact, soft;
         if ((m = strstr(line, "not drawn: ")) != NULL &&
             sscanf(m, "not drawn: %llu textures; %llu blends approximated; %llu primitives", &untextured, &inexact,
                    &soft) == 3) {
             counted = 1;
-            if (untextured || inexact || soft) {
+            if (untextured || inexact || soft != SOFT) {
                 printf("FAIL %llu textures not drawn, %llu blends approximated, %llu primitives in software "
-                       "(want none)\n", untextured, inexact, soft);
+                       "(want none, none, %d)\n", untextured, inexact, soft, SOFT);
                 failures++;
             }
         }
