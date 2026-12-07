@@ -161,7 +161,9 @@ build/game/Release/persona.exe extracted/EBOOT.reloc.prx extracted 0
 
 Tests (host code only): `ctest --test-dir build/game -C Release`. With `PERSONA_BAISER_DIR`,
 `test_bpr_features` also draws graphics features Persona's scenes don't use on the GPU and in software
-and compares the pictures (skipped without a GPU).
+and compares the pictures, in four runs: `bpr_features`, `bpr_features_written` (the GPU alone,
+its VRAM read back), `bpr_features_2x` and `bpr_features_msaa` (skipped without a GPU).
+`BPR_LOW_POWER=1` runs them on the low-power GPU where there are two.
 
 Controls: arrows = d-pad, Z = ✕, X = ○, A = □, S = △, Q/W = L/R, Enter = Start,
 Backspace = Select, or an XInput controller.

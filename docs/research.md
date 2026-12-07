@@ -719,7 +719,9 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       `fNNNNNN_gpu.ppm` and `fNNNNNN_sw.ppm` pairs.
     - The headless report ends with a `bpr:` line: render targets, pipelines, textures not drawn,
       primitives drawn in software (a mip level past 1024 texels, a projected vertex at q <= 0,
-      a primitive past its target's stride; Persona's scenes send none). (A primitive too long for one batch, over 10,920 vertices, was
+      a primitive past its target's stride; Persona's scenes send none), runs that read their
+      target, pictures and depth buffers copied back to VRAM (with the pixels unlike the
+      software's under `BPR_CHECK`) and texture-pack images let go for the budget. (A primitive too long for one batch, over 10,920 vertices, was
       once skipped and counted there; since 2026-12-06 it is split into pieces.)
     - Rules the GPU path had to follow to match the software rasterizer:
       - The GE samples a pixel 7/16 into it (item 35), so triangles are shifted by 1/16 pixel.
@@ -1142,11 +1144,14 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       Two more runs draw the same frames twice as large (`bpr_features_2x`) and with 4x MSAA
       (`bpr_features_msaa`), where the GPU samples elsewhere in each PSP pixel: a frame fails
       past a mean of 8 (the worst, filtered noise textures, is 7.3; frame 7, whose depths are
-      set for the PSP's sample points, is left out), and the copy-backs past 100,000 pixels
-      unlike the software's (24,420 at 2x, 51,025 with MSAA). With MSAA what reads the target
-      reads the resolved samples, so no primitive goes to the software there either, and depth
-      is read back from a colour target every pass writes beside the picture: the run fails on
-      any depth pixel unlike the software's.
+      set for the PSP's sample points, is left out), and the pictures copied back past 100,000
+      pixels unlike the software's (24,420 at 2x, 51,025 with MSAA); VRAM read back isn't hashed
+      there. With MSAA what reads the target reads the resolved samples, so there too no
+      primitive goes to the software but frames 23 and 25's, and depth is read back from a colour
+      target every pass writes beside the picture: the MSAA run fails on any depth pixel unlike
+      the software's. At 2x depth is only counted: read a quarter pixel from the software's
+      sample point, a steep slope's whole buffer is off. With MSAA no picture before is kept, so
+      the redraw of the partial frame is not checked there.
     - On a second vendor's GPU (an AMD integrated Radeon, through `BPR_LOW_POWER=1`) every
       textured frame read one texel: SDL's Direct3D 12 backend views a storage buffer as raw,
       and the shader had declared it a `StructuredBuffer`, which NVIDIA's driver let pass; it is
@@ -1185,7 +1190,8 @@ Open issues:
   A projected vertex with q <= 0, a mip level past 1024 texels and a primitive past its target's
   stride are drawn by the software a primitive at a time (item 50), and a frame with one isn't
   drawn again by smoothing. With MSAA, what reads the target or depth reads their samples' mean
-  at an edge. With
+  at an edge, and a frame that repaints only part of its buffer isn't drawn again by smoothing
+  (no copy of the picture before is kept). With
   software drawing on (`BPR_SOFTWARE`), texel reads are most of its cost.
 - Texture packs (item 41): the dump also saves images caught half-loaded, which PPSSPP's dump
   skips (it re-hashes a changing texture less often).
