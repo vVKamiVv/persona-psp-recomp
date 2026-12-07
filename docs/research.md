@@ -1119,7 +1119,7 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       partial frame is drawn again from the picture before. A frame fails on a pixel off by more
       than 8 in a channel (texture projection may have 100: texel edges a float apart round
       differently) or a mean over 0.1; the run fails on a blend approximated, a texture not
-      drawn or a primitive left to the software. Later frames: the doubled-alpha blend
+      drawn or a primitive left to the software but frame 23's. Later frames: the doubled-alpha blend
       factors, strict depth tests between near-equal depths, and what Persona never draws (every
       texture format, 16-bit framebuffers, every blend op, the texture functions, lines and
       points, partial clears, transformed primitives, a target drawn as a texture, a 512 x 512
@@ -1128,7 +1128,9 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       renderer copies its depth back first, and the run fails unless that matches the software's;
       a palette the GPU drew, loaded as the GE's CLOAD now reports it, through a T8 texture; mip
       levels of their own sizes with a CLUT4 palette per level, and slope mode, whose level the
-      shader now takes per pixel from w). Under
+      shader now takes per pixel from w; a projected texture with a corner at q <= 0, the one
+      primitive left to the software, between GPU draws with depth, so its picture and depth
+      must come back to the GPU). Under
       `BPR_CHECK` every copy-back is compared with the software's VRAM instead of written, and the
       run fails on one unlike it. Since the renderer reads its target in the shader for what the GPU's blending
       can't do, blends on 16-bit framebuffers, the absolute-difference op, the stencil, logic
