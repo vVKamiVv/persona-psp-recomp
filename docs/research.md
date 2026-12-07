@@ -1130,12 +1130,13 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       levels of their own sizes with a CLUT4 palette per level, and slope mode, whose level the
       shader now takes per pixel from w; a projected texture with a corner at q <= 0, the one
       primitive left to the software, between GPU draws with depth, so its picture and depth
-      must come back to the GPU). Under
+      must come back to the GPU; a 256 x 1024 target drawn down in steps, its textures and
+      depth growing from 272 rows to 512 and 1024 while keeping what VRAM had). Under
       `BPR_CHECK` every copy-back is compared with the software's VRAM instead of written, and the
       run fails on one unlike it; a second run (`bpr_features_written`) draws with the GPU alone,
-      its copy-backs written, and the VRAM the test reads back after seven frames (a 16-bit
-      target, a target drawn as a texture, the 512 x 512 target, depth twice, the palette, the
-      screen) must hash the same as the software's in the first. Since the renderer reads its target in the shader for what the GPU's blending
+      its copy-backs written, and the VRAM the test reads back after eight frames (a 16-bit
+      target, a target drawn as a texture, the 512 x 512 and 256 x 1024 targets, depth three
+      times, the palette, the screen) must hash the same as the software's in the first. Since the renderer reads its target in the shader for what the GPU's blending
       can't do, blends on 16-bit framebuffers, the absolute-difference op, the stencil, logic
       ops and partial write masks match the software; Persona's own scenes draw none of these.
     - Every pixel the software's: at the PSP's size without MSAA each triangle's vertices carry

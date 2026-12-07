@@ -27,13 +27,15 @@
 #define TEX    0x08900000u
 #define TEXF   0x08910000u      /* frame 8's textures, 0x2000 apart */
 #define TEXM   0x08940000u      /* frame 21's levels, 0x1000 apart */
-#define FRAMES 24
+#define FRAMES 25
 #define SOFT   1                /* primitives left to the software: frame 23's */
 #define ZBUF   0x04088000u
 #define FB16   0x04100000u      /* the 16-bit framebuffers */
 #define RTT    0x04150000u      /* a target drawn as a texture */
 #define PAL    0x041C0000u      /* a palette drawn as a 256 x 1 target */
 #define TALL   0x04100000u      /* a 512 x 512 8888 target: VRAM's last megabyte */
+#define DEEP   0x04180000u      /* a 256 x 1024 565 target: VRAM's last 512 KB, a target of its own */
+#define ZDEEP  0x04080000u      /* its depth, 256 wide (over FB's last rows and ZBUF) */
 
 /* Every frame is the software's to the bit: the renderer takes the software's barycentrics,
  * sprite sums and divisions at the PSP's size, so a frame that differs at all fails. */
@@ -794,6 +796,43 @@ int main(void) {
     bpr_backend.present(FB, 512, 3);
     read_back(FB, 512 * 272 * 4);
     read_back(ZBUF, 512 * 272 * 2);
+
+    /* 24: a target 1024 rows tall (256 x 1024, 565) drawn down in steps, so its textures grow
+     * twice (272, 512, 1024 rows), with depth: the rows grown into take what VRAM has there.
+     * Its depth lies over ZBUF, so the software tests against frame 23's there. */
+    {
+        bpr_backend.set_target(DEEP, 256, 0);
+        psp_draw_state c = base();
+        c.sc_x1 = 255;
+        c.sc_y1 = 1023;
+        c.clear = c.clear_color = c.clear_alpha = c.clear_depth = 1;
+        c.zaddr = ZDEEP;
+        c.zbw = 256;
+        sprite(&c, 0, 0, 256, 200, 0, 0, 0, 0, 0xFF102030);
+        psp_draw_state g = base();
+        g.sc_x1 = 255;
+        g.sc_y1 = 1023;
+        g.zaddr = ZDEEP;
+        g.zbw = 256;
+        g.ztest = g.zwrite = 1;
+        g.zfunc = 7;
+        /* Down to 300 (512 rows), 480 (the rows covered grow, the texture doesn't: depth there is
+         * VRAM's, what frame 23 left in ZBUF), then 1000 (1024 rows). */
+        static const int band[4][3] = { { 0, 300, 20000 }, { 200, 480, 25000 }, { 300, 1000, 30000 },
+                                        { 100, 900, 25000 } };
+        static const uint32_t col[4][2] = { { 0xFF2040F0, 0xFF40F020 }, { 0xFF40A0F0, 0xFFA02040 },
+                                            { 0xFFF02040, 0xFF20F0F0 }, { 0xFFF0F0F0, 0xFF808080 } };
+        for (int i = 0; i < 4; i++) {
+            psp_vertex q[4] = { vx(10 + i * 20, band[i][0], 0, 0, col[i][0]), vx(246 - i * 20, band[i][0], 0, 0, col[i][1]),
+                                vx(10 + i * 20, band[i][1], 0, 0, col[i][1]), vx(246 - i * 20, band[i][1], 0, 0, col[i][0]) };
+            for (int k = 0; k < 4; k++) q[k].z = (float)band[i][2];
+            bpr_backend.draw(PSP_PRIM_TRIANGLE_STRIP, q, 4, &g);
+        }
+        bpr_backend.present(DEEP, 256, 0);
+        read_back(DEEP, 256 * 1024 * 2);
+        read_back(ZDEEP, 256 * 1024 * 2);
+        bpr_backend.set_target(FB, 512, 3);
+    }
     bpr_backend_report();
 
     /* What the test read back: recorded, or against the record. */
