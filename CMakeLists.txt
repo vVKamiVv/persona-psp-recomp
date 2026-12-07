@@ -82,4 +82,14 @@ if(PERSONA_BAISER_DIR)
     add_test(NAME bpr_features_written COMMAND test_bpr_features)
     set_tests_properties(bpr_features_written PROPERTIES FIXTURES_REQUIRED bpr_reads ENVIRONMENT
         "BPR_REDRAW_CHECK=1;BPR_CHECK_DIR=${CMAKE_CURRENT_BINARY_DIR};BPR_FEATURES_READS=${CMAKE_CURRENT_BINARY_DIR}/bpr_reads.txt")
+    # Drawn twice as large, and with 4x MSAA: the GPU's own interpolation and edges, within a tolerance.
+    foreach(opt 2x:2,1 msaa:1,4)
+        string(REPLACE ":" ";" opt "${opt}")
+        list(GET opt 0 name)
+        list(GET opt 1 value)
+        file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/bpr_${name})
+        add_test(NAME bpr_features_${name} COMMAND test_bpr_features)
+        set_tests_properties(bpr_features_${name} PROPERTIES DEPENDS bpr_features_written ENVIRONMENT
+            "BPR_CHECK=1;BPR_REDRAW_CHECK=1;BPR_CHECK_DIR=${CMAKE_CURRENT_BINARY_DIR}/bpr_${name};BPR_CHECK_MIN=0;BPR_FEATURES_READS=-;BPR_FEATURES_OPTIONS=${value}")
+    endforeach()
 endif()
