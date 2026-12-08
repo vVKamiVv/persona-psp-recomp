@@ -1187,6 +1187,14 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       infirmary, the Velvet Room's first visit and a suspend that CONTINUE restored. Nothing
       was drawn wrong on the way, and the boss battle's floor was right. In a window the live
       input sets the pad every frame, so the keyboard does nothing until the run ends.
+    - The Velvet Room (2026-12-08, same setup): Contact in battle got a Dribbler spell card;
+      Manual Fusion's chart and key, the result preview, the "add an item?" step, the fusion
+      scene and Take on Persona (stock to a character's slot) all worked and drew correctly.
+      Igor refused a result above the Persona level, as the game should. Facts for scripted
+      runs: spell cards are one byte each from 0x08CC6608 (Dribbler 123, Ghost 124; 0 is
+      empty, 12 slots); a demon gives its card only when the one asking is at its level or
+      above; in a battle record, +0x94 is the EXP the battle gives and +0x98 the Persona EXP,
+      and both can be set before the battle ends.
 
 Open issues:
 - Movies: only one movie at a time is modelled. (The decoder is drained at the end since item 47.)
