@@ -2,8 +2,12 @@
  *
  * Loads the relocated module image, sets up the psprecomp runtime and calls
  * module_start. Usage: persona [image] [root] [seconds] [iso]
- *   image  flat image from `allegrexrecomp relocate` (default extracted/EBOOT.reloc.prx)
- *   root   folder holding disc/ (the extracted ISO) and ms/ (default extracted) */
+ *   image    flat image from `allegrexrecomp relocate` (default extracted/EBOOT.reloc.prx)
+ *   root     folder holding disc/ (the extracted ISO) and ms/ (default extracted)
+ *   seconds  0 opens a window until it is closed; above 0 runs headless for that
+ *            much wall time (default 30)
+ *   iso      the disc image raw sector reads come from (default
+ *            "Shin Megami Tensei - Persona.iso") */
 #include <psprecomp/cpu.h>
 #include <psprecomp/dispatch.h>
 #include <psprecomp/hle.h>

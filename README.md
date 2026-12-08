@@ -9,7 +9,7 @@ psprecomp fixes found with this game. Those fixes are offered upstream in
 [#46](https://github.com/sp00nznet/psprecomp/pull/46).
 
 > **Work in progress.** This is not a playable release yet. The game has been played from a new
-> game up to SEBEC 4F, but the rest of the story has not been tried, and there is no installer
+> game through SEBEC into the other world's St. Hermelin, but the rest of the story has not been tried, and there is no installer
 > or release. See [Status](#status). A GPU renderer for higher resolutions and frame rates is in
 > development beside it; see [Renderer](#renderer-in-development).
 
