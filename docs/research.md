@@ -1182,6 +1182,11 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       0x0886665C copies a framebuffer, picked by a counter's parity, to RAM for the floor and
       the opening effect. The guess is that the parity can point at the buffer not shown;
       not confirmed.
+    - A second live run (2026-12-07, in a window, GPU renderer) went on from 4F through the
+      SEBEC boss, the Deva System scene and the shift to the other world, to St. Hermelin's
+      infirmary, the Velvet Room's first visit and a suspend that CONTINUE restored. Nothing
+      was drawn wrong on the way, and the boss battle's floor was right. In a window the live
+      input sets the pad every frame, so the keyboard does nothing until the run ends.
 
 Open issues:
 - Movies: only one movie at a time is modelled. (The decoder is drained at the end since item 47.)
