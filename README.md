@@ -22,7 +22,7 @@ locally from your own copy.
 | Area | State |
 |---|---|
 | Boot, title screen, menus | Run in a window and headless |
-| Story | Played from a new game through St. Hermelin, Mikage Hospital, the city map, the Underground Passage and SEBEC to its boss, then into the other world's St. Hermelin, with their battles, menus and saves (item 51) |
+| Story | Played from a new game through St. Hermelin, Mikage Hospital, the city map, the Underground Passage and SEBEC to its boss, then into the other world's St. Hermelin, with their battles, menus and saves; the Velvet Room has been tested (item 51) |
 | The rest of the game | Not yet tested |
 | Saves | Saving at the Agastya Tree, loading and Suspend/CONTINUE work; saves are plain files in `extracted/ms/PSP/SAVEDATA/` |
 | PPSSPP saves | Imported on request with `PERSONA_IMPORT_PPSSPP` (see [Running](#running)) |
