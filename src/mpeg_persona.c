@@ -2,8 +2,10 @@
  * decoder in third_party/at3_standalone.
  *
  * The ring buffer is real: sceMpegRingbufferPut calls the game's own read
- * callback, and each batch it reads is copied out to a host buffer at once, so
- * the ring always reads as empty. A small MPEG-PS demuxer walks that buffer one
+ * callback, and each batch it reads is copied out to a host buffer at once; the
+ * ring reports the packets put and not yet demuxed as its fill level (an empty
+ * ring made the game stream the whole file and end the movie unseen). A small
+ * MPEG-PS demuxer walks that buffer one
  * 2048-byte pack at a time: video PES payloads go through FFmpeg's H.264 parser
  * into whole access units, and private-stream-1 payloads (ATRAC3+, frames with
  * an 8-byte 0x0FD0 header) into a byte queue. Timestamps come from the PES

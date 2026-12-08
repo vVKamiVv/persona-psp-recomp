@@ -1,9 +1,9 @@
-"""Steer a headless game through PERSONA_LIVE (see README, "Testing").
+"""Steer a game through PERSONA_LIVE, headless or in a window with --seconds 0 (see README, "Testing").
 
 usage: python -I tools/live.py start [--save DIR] [--exe EXE] [--seconds N] [--replay FILE]
        python -I tools/live.py send ENTRY [ENTRY ...]     e.g. send "cross" "wait 1.5" "shot"
        python -I tools/live.py walk FACING MOVES          e.g. walk E NNWWS  (first-person dungeons)
-       python -I tools/live.py state                      party HP/SP and money
+       python -I tools/live.py state                      party HP/SP, money, dungeon cell and facing
        python -I tools/live.py map                        the dungeon floor, the party and explored cells
        python -I tools/live.py heal                       fill the party's HP and SP (field only)
        python -I tools/live.py noencounters               no random battles (city map and dungeons)

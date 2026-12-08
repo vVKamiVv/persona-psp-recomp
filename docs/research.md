@@ -233,7 +233,7 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       converts the date. Fixed; the clock advances (0:01 after a minute).
 19. **Frame-by-frame capture** (2026-12-03). The window showed lines across the screen during
     fades and black boxes around sprites (the Agastya Tree). Scripts, captures and GE traces now
-    count presented frames instead of wall time, so runs repeat exactly (README: Build). Load
+    count presented frames instead of wall time, so runs repeat exactly (README: Scripted runs). Load
     Data from the title reaches the Infirmary at frame ~3565 with
     `PERSONA_INPUT="35:start,44:cross,50:cross,54:cross"`.
     - **Seams**: screens are drawn as tiles of triangle strips, and the rasterizer took every
@@ -579,7 +579,7 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - Tools: `PSPRECOMP_VRAM_LOG=1` logs each new draw target, depth buffer, VRAM texture or
       CLUT, display buffer, movie destination and, per flip, the guest CPU's reads and writes
       of VRAM, once each with the flip number. `PERSONA_FRAME_LOG=1` (trace build) logs each
-      distinct caller of the frame step and of `sceDisplaySetFrameBuf` (README: Build).
+      distinct caller of the frame step and of `sceDisplaySetFrameBuf` (README: Debugging).
 34. **Dungeon walking and turning** (2026-12-05). Measured on B1F of the Underground Passage
     by dumping RAM at every flip during one turn and one step (a deterministic run with `@`
     entries, item 24), then finding the writers with `watch` in a trace build.
@@ -742,8 +742,8 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       about 0.01, a worst frame of 0.081, and under 0.05% of pixels off by more than 8. Before the
       rules above, the means were 0.5 to 0.9 and the worst frame 4.6. The title screen on Vulkan
       (the Linux build, in WSL): 0.001.
-    - Drawing above 480x272 came in item 40. Performance is not yet measured, and the GPU path has
-      been run headless only, not yet in the window.
+    - Drawing above 480x272 came in item 40. Performance was not measured here, and the GPU path
+      had been run headless only; item 43 runs it in the window.
 40. **The GPU renderer beyond the PSP's picture** (2026-12-05). With `PERSONA_RENDERER=baiser`,
     `run()` in `src/main.c` reads three variables and passes them to BaiserPortableRenderer's
     `bpr_backend_options(scale, msaa, full_colour)` before `bpr_backend.init`. Without the GPU
@@ -947,7 +947,8 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       write mask, game mip levels, texture projection) turns software drawing on for the rest of
       the run, after every target's picture is copied to VRAM, and says so once. Depth in VRAM is
       then as it was, so until the game next clears it, depth-tested primitives there may be off.
-      None of the scenes below has one.
+      None of the scenes below has one. Item 50 replaces this with software drawing one
+      primitive at a time.
     - Headless (fixed clock), the same scripts with software drawing on and off: title 17 s to 2 s,
       hospital 44 s to 7 s, dungeon 46 s to 8 s, a battle 84 s to 13 s, the load panel 89 s to 16 s,
       with the same frame counts. The screenshots differ by a mean of 0.000 to 0.080 (the GPU's
@@ -982,6 +983,8 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       (item 33): from the second buffer, 0x04088000, its last 0x37400 bytes are the depth
       buffer's at 0x04110000. The battle's frames match without it. SDL's GPU API can neither
       download nor sample a multisampled depth buffer, so it would take a resolve pass of its own.
+      Item 50 copies depth back when it is read, with MSAA from a colour target every pass
+      writes beside the picture.
     - In the window, the SDL loop waited for events with `SDL_WaitEventTimeout(1)`, which came back
       at once on Windows: about 300,000 passes a second, one core busy. It now polls and sleeps a
       millisecond when there is nothing new to show. Over 45 s at 1x the process used 46.4 s of
@@ -1020,7 +1023,7 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - With it on, the hospital field runs at 40 frames a second headless and about 37 in the
       window, where host noise adds to the measured work. Off (the default), frames keep a
       steady pace.
-    - `PERSONA_LIVE` (README: Build) now also works in window mode, its presses replacing the
+    - `PERSONA_LIVE` (README: Scripted runs) now also works in window mode, its presses replacing the
       keyboard's, so a script can be timed at real speed.
 
 47. **The last frames of a movie** (2026-12-06). At the end of a movie's stream,
@@ -1103,7 +1106,9 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       q <= 0. These are now drawn one primitive at a time: the target's picture goes to VRAM,
       the software draws the primitive there, and the box it can cover goes back to the GPU
       before the next GPU draw. Item 44's switch to software drawing for the rest of the run is
-      gone. A frame with such a primitive isn't drawn again by smoothing.
+      gone. A frame with such a primitive isn't drawn again by smoothing. Later in this item
+      the GPU took over all of these but three: a projected vertex with q <= 0, a mip level past
+      1024 texels and a primitive past its target's stride.
     - Smoothing (item 42) now draws a frame that repaints only part of its buffer again, from a
       copy of the buffer taken before its first primitive (not with MSAA).
     - With MSAA the samples are resolved into the picture once, when something reads it.
@@ -1201,8 +1206,9 @@ Open issues:
   again in four more tries. It may have been the lost-shot limit (item 28), which looks the same
   from outside; that run's log was overwritten, so this is not confirmed. If it comes back, the
   stall report (item 27) in a `-DPERSONA_TRACE=ON` build shows where the code loops.
-- Renderer differences from PPSSPP (item 31): one filter choice per primitive and no mip levels
-  (dithering added in item 36).
+- Renderer differences from PPSSPP (item 31): the filter and the mip level are chosen once per
+  primitive, where PPSSPP chooses per 2x2 pixels (dithering added in item 36; mip levels are in
+  psprecomp's `docs/RENDERER.md`, "Later GE features").
 - GPU renderer (items 39, 40, 43, 44, 45): VRAM the CPU wrote stays at 480x272 detail when scaled.
   A projected vertex with q <= 0, a mip level past 1024 texels and a primitive past its target's
   stride are drawn by the software a primitive at a time (item 50), and a frame with one isn't
@@ -1241,8 +1247,8 @@ Open issues:
    then boot the ISO once. Easiest route, and gives a known-good ELF. From PPSSPP's source
    (`Core/System.cpp`, `DumpFileIfEnabled`): the file goes to the sys `DUMP` directory, named
    `<discID>_<name>`, likely `ULUS10432_EBOOT.BIN`. It is **not rewritten if the file already
-   exists**. It is the decrypted image before relocation, which is what the recompiler needs. Not verified:
-   the exact folder (probably `PSP/SYSTEM/DUMP` under the memstick).
+   exists**. It is the decrypted image before relocation, which is what the recompiler needs. The
+   folder is `PSP/SYSTEM/DUMP` under the memstick (README: Setup).
 2. **pspdecrypt** ([John-K/pspdecrypt](https://github.com/John-K/pspdecrypt)): build it from source
    and run it on `EBOOT.BIN`. Fully scriptable, but needs a working C++ toolchain first.
 
@@ -1258,3 +1264,7 @@ VFPU/FPU share, indirect jumps. That sizes the job before committing to a framew
    audio output) are where most of the work will go. psprism has them but is GPL-3.0: its code can
    be reused only if this project is GPL-3.0 too. Decide that before copying anything.
 4. First milestone: boot to the title screen (`pack/title/title.bin`), with PPSSPP as the reference.
+
+All four steps are done: the title screen came in item 10. The project is MIT-licensed and uses
+no code from psprism. ATRAC3, PSMF and audio output are in `src/` (items 15-16), the GPU
+renderer is BaiserPortableRenderer (item 39).
