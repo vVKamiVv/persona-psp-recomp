@@ -193,6 +193,27 @@ main { position: relative; z-index: 1; flex: 1 1 auto; min-height: 0; }
 .rise2 { animation: rise .9s ease-out .25s both; }
 .rise3 { animation: rise .9s ease-out .4s both; }
 .fadein { animation: fade .3s ease-out both; }
+/* installer and uninstaller: the moon and the butterfly, in a panel of their own */
+.screen.rite { display: grid; grid-template-columns: 420px 1fr; align-items: center; }
+.rite-art { position: relative; height: 100%; overflow: hidden; border-right: 2px solid var(--steel);
+  background: radial-gradient(90% 55% at 50% 32%, #3a2a8a 0%, transparent 70%), linear-gradient(#0c0724, #1d1148); }
+.rite-moon { position: absolute; top: 70px; left: 50%; margin-left: -125px; width: 250px; height: 250px; background: var(--lilac);
+  box-shadow: 0 0 0 6px #2a1d66, 0 0 0 7px #4a3a8f, 0 0 120px 30px rgba(208,160,230,.3); }
+.rite-moon .shade { background: #0f0a2c; }
+.fly { position: absolute; width: 84px; overflow: visible; filter: drop-shadow(0 0 10px rgba(240,176,48,.65)); animation: hover 8s ease-in-out infinite alternate; }
+.fly path { fill: var(--gold); stroke: #fff3c4; stroke-width: 1.2; }
+.fly .body { fill: #2a1a10; }
+.fly .feel { fill: none; stroke: #f8d880; stroke-width: 1.4; }
+.fly .wl, .fly .wr { transform-box: view-box; transform-origin: 50% 50%; animation: flap .32s ease-in-out infinite alternate; }
+.f1 { top: 300px; left: 70px; }
+.f2 { top: 120px; right: 40px; width: 52px; animation-duration: 10s; animation-delay: -4s; }
+.f3 { top: 420px; right: 70px; width: 40px; animation-duration: 7s; animation-delay: -2s; opacity: .8; }
+.rite-word { position: absolute; left: 0; right: 0; bottom: 128px; text-align: center; font: 300 52px/1 var(--display); letter-spacing: .34em; padding-left: .34em; }
+.rite-sub { position: absolute; left: 0; right: 0; bottom: 92px; text-align: center; font: 600 17px var(--cond); color: var(--pink); letter-spacing: .28em; text-transform: uppercase; }
+.rite .setup { justify-self: center; width: min(640px, calc(100% - 80px)); }
+@keyframes flap { to { transform: scaleX(.28); } }
+@keyframes hover { from { transform: translate(0, 0) rotate(-8deg); } to { transform: translate(34px, -46px) rotate(7deg); } }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

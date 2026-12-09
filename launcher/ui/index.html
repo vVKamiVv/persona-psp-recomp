@@ -97,6 +97,7 @@
         <div class="btnrow">
           <button type="button" class="btn" id="gfx-reset">Restore defaults</button>
           <button type="button" class="btn" id="pack-pick">Choose texture pack</button>
+          <button type="button" class="btn" id="pack-clear" hidden>No texture pack</button>
         </div>
         <p class="small" id="pack-path"></p>
         <p class="small">Changes are saved at once and used from the next start.</p>
@@ -185,7 +186,15 @@
     </section>
 
     <!-- Install: a downloaded Setup (src/install.rs) -->
-    <section class="screen center" id="screen-install" hidden>
+    <section class="screen rite" id="screen-install" hidden>
+      <aside class="rite-art" aria-hidden="true">
+        <div class="moon rite-moon"><div class="shade lunar"></div></div>
+        <svg class="fly f1" viewBox="-50 -40 100 80"><g class="wl"><path d="M0 0C-8-26-42-38-44-14C-45 0-22 4 0 0Z"/><path d="M0 3C-16 6-34 18-26 31C-16 41-4 22 0 3Z"/></g><g class="wr"><g transform="scale(-1 1)"><path d="M0 0C-8-26-42-38-44-14C-45 0-22 4 0 0Z"/><path d="M0 3C-16 6-34 18-26 31C-16 41-4 22 0 3Z"/></g></g><ellipse class="body" cx="0" cy="5" rx="2.6" ry="15"/><path class="feel" d="M-1-9C-4-20-9-26-13-28M1-9C4-20 9-26 13-28"/></svg>
+        <svg class="fly f2" viewBox="-50 -40 100 80"><g class="wl"><path d="M0 0C-8-26-42-38-44-14C-45 0-22 4 0 0Z"/><path d="M0 3C-16 6-34 18-26 31C-16 41-4 22 0 3Z"/></g><g class="wr"><g transform="scale(-1 1)"><path d="M0 0C-8-26-42-38-44-14C-45 0-22 4 0 0Z"/><path d="M0 3C-16 6-34 18-26 31C-16 41-4 22 0 3Z"/></g></g><ellipse class="body" cx="0" cy="5" rx="2.6" ry="15"/><path class="feel" d="M-1-9C-4-20-9-26-13-28M1-9C4-20 9-26 13-28"/></svg>
+        <svg class="fly f3" viewBox="-50 -40 100 80"><g class="wl"><path d="M0 0C-8-26-42-38-44-14C-45 0-22 4 0 0Z"/><path d="M0 3C-16 6-34 18-26 31C-16 41-4 22 0 3Z"/></g><g class="wr"><g transform="scale(-1 1)"><path d="M0 0C-8-26-42-38-44-14C-45 0-22 4 0 0Z"/><path d="M0 3C-16 6-34 18-26 31C-16 41-4 22 0 3Z"/></g></g><ellipse class="body" cx="0" cy="5" rx="2.6" ry="15"/><path class="feel" d="M-1-9C-4-20-9-26-13-28M1-9C4-20 9-26 13-28"/></svg>
+        <div class="rite-word">PERSONA</div>
+        <div class="rite-sub">Revelations, rebuilt for PC</div>
+      </aside>
       <div class="setup">
         <div class="rise">
           <h1 class="h1">Install Persona</h1>
@@ -216,7 +225,13 @@
     </section>
 
     <!-- Uninstall: from Installed apps, or About -->
-    <section class="screen center" id="screen-uninstall" hidden>
+    <section class="screen rite" id="screen-uninstall" hidden>
+      <aside class="rite-art" aria-hidden="true">
+        <div class="moon rite-moon"><div class="shade lunar"></div></div>
+        <svg class="fly f1" viewBox="-50 -40 100 80"><g class="wl"><path d="M0 0C-8-26-42-38-44-14C-45 0-22 4 0 0Z"/><path d="M0 3C-16 6-34 18-26 31C-16 41-4 22 0 3Z"/></g><g class="wr"><g transform="scale(-1 1)"><path d="M0 0C-8-26-42-38-44-14C-45 0-22 4 0 0Z"/><path d="M0 3C-16 6-34 18-26 31C-16 41-4 22 0 3Z"/></g></g><ellipse class="body" cx="0" cy="5" rx="2.6" ry="15"/><path class="feel" d="M-1-9C-4-20-9-26-13-28M1-9C4-20 9-26 13-28"/></svg>
+        <div class="rite-word">PERSONA</div>
+        <div class="rite-sub">Until the next awakening</div>
+      </aside>
       <div class="setup">
         <div class="rise">
           <h1 class="h1">Uninstall Persona</h1>
