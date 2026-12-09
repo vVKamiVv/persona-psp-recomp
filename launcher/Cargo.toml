@@ -31,6 +31,9 @@ aes = "0.8"
 cbc = "0.1"
 sha1 = "0.10"
 sha2 = "0.10"
+# mods added from their archives (src/mods.rs): GameBanana's come as .zip and .7z
+zip = { version = "2", default-features = false, features = ["deflate"] }
+sevenz-rust2 = "0.19"
 
 [target.'cfg(windows)'.dependencies]
 # the game ends with the launcher (src/play.rs)

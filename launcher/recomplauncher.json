@@ -39,19 +39,8 @@
   "config": [{ "id": "main", "format": "json", "file": [{ "path": "{data}/settings.json" }] }],
   "settings": [
     {
-      "id": "renderer",
-      "label": "Renderer",
-      "help": "Software matches the PSP. GPU (Direct3D 12 or Vulkan) draws sharper and unlocks the options below.",
-      "group": "Display",
-      "choices": [
-        { "label": "Software", "set": { "renderer": "\"software\"" } },
-        { "label": "GPU", "set": { "renderer": "\"gpu\"" } }
-      ],
-      "defaults": { "renderer": "\"software\"" }
-    },
-    {
       "id": "scale",
-      "label": "Resolution scale (GPU)",
+      "label": "Resolution scale",
       "help": "Times the PSP's 480×272. Auto covers your display.",
       "group": "Display",
       "choices": [
@@ -64,7 +53,7 @@
     },
     {
       "id": "msaa",
-      "label": "Anti-aliasing (GPU)",
+      "label": "Anti-aliasing",
       "group": "Display",
       "choices": [
         { "label": "Off", "set": { "msaa": "1" } },
@@ -76,7 +65,7 @@
     },
     {
       "id": "smooth_gradients",
-      "label": "Smooth gradients (GPU)",
+      "label": "Smooth gradients",
       "help": "Leaves out the PSP's dithering.",
       "group": "Display",
       "choices": [
@@ -87,7 +76,7 @@
     },
     {
       "id": "inbetween_frames",
-      "label": "In-between frames (GPU)",
+      "label": "In-between frames",
       "help": "Smoother motion on displays faster than 60 Hz.",
       "group": "Display",
       "choices": [

@@ -4,6 +4,7 @@
  * "disc0:/sce_lbn0xe020_size0x126b0" (logical block 0xE020, 0x126B0 bytes).
  * Those are served straight from the ISO; any other path maps to a host file
  * under the root, the way psprecomp maps it (disc0:/umd0: -> disc, ms0: -> ms).
+ * A window in a file a mod changes is served from the mod's version (src/mods_persona.c).
  * psprecomp keeps sceIoGetstat and sceIoRename, which take paths, not fds. */
 #include <psprecomp/cpu.h>
 #include <psprecomp/hle.h>
@@ -13,6 +14,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include "mods_persona.h"
 
 #ifdef _WIN32                      /* POSIX fseeko/ftello: 64-bit file offsets */
 #define fseeko _fseeki64
@@ -37,6 +40,9 @@ typedef struct {
     uint64_t base;   /* byte offset of the file inside f (an LBN window), else 0 */
     uint64_t size;   /* window size for LBN opens; UINT64_MAX for host files */
     uint64_t pos;
+    const uint8_t *mem;   /* a mod's patched file, instead of f */
+    uint64_t mem_size;
+    int      pad;         /* a mod's file: what it lacks of the window reads as zeros */
 } open_file;
 
 static open_file g_open[MAX_OPEN];
@@ -47,7 +53,7 @@ static uint64_t  g_bytes_read;
 uint64_t persona_io_bytes_read(void) { return g_bytes_read; }
 
 static open_file *get(uint32_t fd) {
-    if (fd < FD_BASE || fd >= FD_BASE + MAX_OPEN || !g_open[fd - FD_BASE].f) return NULL;
+    if (fd < FD_BASE || fd >= FD_BASE + MAX_OPEN || (!g_open[fd - FD_BASE].f && !g_open[fd - FD_BASE].mem)) return NULL;
     return &g_open[fd - FD_BASE];
 }
 
@@ -71,16 +77,20 @@ static void hle_Open(void) {
     psp_str(name, guest, sizeof guest);
 
     int slot = -1;
-    for (int i = 0; i < MAX_OPEN; i++) if (!g_open[i].f) { slot = i; break; }
+    for (int i = 0; i < MAX_OPEN; i++) if (!g_open[i].f && !g_open[i].mem) { slot = i; break; }
     if (slot < 0) { psp_ret(ERR_MFILE); return; }
 
     const char *sub, *rest = strip_device(guest, &sub);
     unsigned lbn = 0, size = 0;
-    open_file o = { NULL, 0, UINT64_MAX, 0 };
+    open_file o = { NULL, 0, UINT64_MAX, 0, NULL, 0, 0 };
     if (!strcmp(sub, "disc") && sscanf(rest, "sce_lbn%x_size%x", &lbn, &size) == 2) {
-        o.f = fopen(g_iso, "rb");
-        o.base = (uint64_t)lbn * SECTOR;
         o.size = size;
+        if (persona_mods_open(lbn, &o.mem, &o.mem_size, &o.f, &o.base)) {
+            o.pad = 1;
+        } else {
+            o.f = fopen(g_iso, "rb");
+            o.base = (uint64_t)lbn * SECTOR;
+        }
     } else if (rest[0]) {
         snprintf(host, sizeof host, "%s/%s/%s", g_root, sub, rest);
         const char *mode = "rb";
@@ -92,8 +102,8 @@ static void hle_Open(void) {
         if (!o.f && (flags & PSP_O_CREAT)) o.f = fopen(host, "w+b");
     }
     if (getenv("PSPRECOMP_TRACE_IO"))
-        fprintf(stderr, "io: open \"%s\" -> %s\n", guest, o.f ? "ok" : "not found");
-    if (!o.f) { psp_ret(ERR_NOENT); return; }
+        fprintf(stderr, "io: open \"%s\" -> %s\n", guest, o.pad ? "a mod's" : o.f ? "ok" : "not found");
+    if (!o.f && !o.mem) { psp_ret(ERR_NOENT); return; }
     g_open[slot] = o;
     psp_ret((uint32_t)(FD_BASE + slot));
 }
@@ -101,7 +111,7 @@ static void hle_Open(void) {
 static void hle_Close(void) {
     open_file *o = get(psp_arg(0));
     if (!o) { psp_ret(ERR_BADF); return; }
-    fclose(o->f);
+    if (o->f) fclose(o->f);
     memset(o, 0, sizeof *o);
     psp_ret(0);
 }
@@ -115,8 +125,19 @@ static void hle_Read(void) {
     void *dst = len ? psp_mem_ptr(buf, len) : NULL;
     if (len && !dst) { psp_ret(ERR_INVAL); return; }
     if (len) psp_render_vram_access(buf, len, 1);    /* a read into VRAM: a GPU renderer's copy goes stale */
-    fseeko(o->f, (long long)(o->base + o->pos), SEEK_SET);
-    size_t n = len ? fread(dst, 1, len, o->f) : 0;
+    size_t n = 0;
+    uint64_t at = o->base + o->pos;
+    if (o->mem) {
+        n = at < o->mem_size ? (size_t)(o->mem_size - at < len ? o->mem_size - at : len) : 0;
+        if (n) memcpy(dst, o->mem + at, n);
+    } else if (len) {
+        fseeko(o->f, (long long)at, SEEK_SET);
+        n = fread(dst, 1, len, o->f);
+    }
+    if (o->pad && n < len) {                         /* a mod's file shorter than the window the game reads */
+        memset((uint8_t *)dst + n, 0, len - n);
+        n = len;
+    }
     o->pos += n;
     g_bytes_read += n;
     psp_ret((uint32_t)n);

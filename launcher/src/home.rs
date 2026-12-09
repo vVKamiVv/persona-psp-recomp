@@ -27,7 +27,9 @@ pub fn dir() -> PathBuf {
     }
     #[cfg(windows)]
     let base = std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("Persona PSP Recomp"));
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    let base = std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Application Support/Persona PSP Recomp"));
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     let base = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
@@ -62,29 +64,28 @@ pub fn saved_iso(home: &Path) -> Option<std::path::PathBuf> {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct Settings {
-    /// "software" (the reference) or "gpu"
-    pub renderer: String,
-    /// 0 = fit the display, else 1 to 8 times 480×272 (GPU only)
+    /// 0 = fit the display, else 1 to 8 times 480×272
     pub scale: u32,
-    /// 1 = off, else 2, 4 or 8 (GPU only)
+    /// 1 = off, else 2, 4 or 8
     pub msaa: u32,
-    /// leave out the PSP's dithering (GPU only)
+    /// leave out the PSP's dithering
     pub smooth_gradients: bool,
-    /// frames in between the game's, for displays faster than 60 Hz (GPU only)
+    /// frames in between the game's, for displays faster than 60 Hz
     pub inbetween_frames: bool,
     /// each frame takes as long as on the PSP, slowdown included
     pub psp_timing: bool,
-    /// a PPSSPP texture pack folder; empty = none (GPU only)
+    /// a PPSSPP texture pack folder; empty = none
     pub texture_pack: String,
     pub fullscreen: bool,
     /// PPSSPP's memory stick or SAVEDATA folder, to import saves from at the next start; empty = none
     pub ppsspp_saves: String,
+    /// mods switched off, by folder name (src/mods.rs)
+    pub mods_off: Vec<String>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            renderer: "software".into(),
             scale: 0,
             msaa: 1,
             smooth_gradients: false,
@@ -93,6 +94,7 @@ impl Default for Settings {
             texture_pack: String::new(),
             fullscreen: false,
             ppsspp_saves: String::new(),
+            mods_off: Vec::new(),
         }
     }
 }
@@ -113,21 +115,20 @@ pub fn save(home: &Path, s: &Settings) -> std::io::Result<()> {
 }
 
 impl Settings {
-    /// The game's environment for these settings (the game reads its options from the environment).
+    /// The game's environment for these settings (the game reads its options from the environment). The GPU
+    /// renderer always: the game draws in software only when no GPU backend starts.
     pub fn env(&self) -> Vec<(&'static str, String)> {
         let mut env = Vec::new();
         let on = |b: bool| if b { "1" } else { "0" }.to_string();
-        if self.renderer == "gpu" {
-            env.push(("PERSONA_RENDERER", "baiser".into()));
-            env.push(("PERSONA_SCALE", self.scale.min(8).to_string()));
-            if self.msaa > 1 {
-                env.push(("PERSONA_MSAA", self.msaa.min(8).to_string()));
-            }
-            env.push(("PERSONA_FULL_COLOUR", on(self.smooth_gradients)));
-            env.push(("PERSONA_SMOOTH", on(self.inbetween_frames)));
-            if !self.texture_pack.is_empty() {
-                env.push(("PERSONA_TEXTURES", self.texture_pack.clone()));
-            }
+        env.push(("PERSONA_RENDERER", "baiser".into()));
+        env.push(("PERSONA_SCALE", self.scale.min(8).to_string()));
+        if self.msaa > 1 {
+            env.push(("PERSONA_MSAA", self.msaa.min(8).to_string()));
+        }
+        env.push(("PERSONA_FULL_COLOUR", on(self.smooth_gradients)));
+        env.push(("PERSONA_SMOOTH", on(self.inbetween_frames)));
+        if !self.texture_pack.is_empty() {
+            env.push(("PERSONA_TEXTURES", self.texture_pack.clone()));
         }
         env.push(("PERSONA_PSP_SPEED", on(self.psp_timing)));
         if self.fullscreen {
@@ -146,8 +147,8 @@ mod tests {
 
     #[test]
     fn partial_settings_keep_defaults() {
-        let s: Settings = serde_json::from_str(r#"{"renderer":"gpu","scale":4,"unknown":1}"#).unwrap();
-        assert_eq!(s.renderer, "gpu");
+        // "renderer" is a key from before the GPU renderer was the only choice: ignored
+        let s: Settings = serde_json::from_str(r#"{"renderer":"software","scale":4,"unknown":1}"#).unwrap();
         assert_eq!(s.scale, 4);
         assert_eq!(s.msaa, 1);
         let env = s.env();
@@ -157,8 +158,9 @@ mod tests {
     }
 
     #[test]
-    fn software_sets_no_gpu_options() {
+    fn the_defaults_draw_with_the_gpu() {
         let env = Settings::default().env();
-        assert!(!env.iter().any(|(k, _)| k.starts_with("PERSONA_RENDERER") || *k == "PERSONA_SCALE"));
+        assert!(env.contains(&("PERSONA_RENDERER", "baiser".into())));
+        assert!(env.contains(&("PERSONA_SCALE", "0".into())));
     }
 }

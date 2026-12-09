@@ -69,6 +69,7 @@ pub fn start(home: &Path, fullscreen: bool) -> Result<Child, String> {
     cmd.args(["game/EBOOT.reloc.prx", ".", "0", "game/Persona.iso"])
         .current_dir(home)
         .envs(settings.env())
+        .envs(crate::mods::env(home, &settings.mods_off).map(|m| ("PERSONA_MODS", m)))
         .stdin(Stdio::null())
         .stdout(log.try_clone().map_err(|e| e.to_string())?)
         .stderr(log);

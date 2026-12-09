@@ -1,4 +1,4 @@
-// The launcher page: six screens over one state from the launcher's Rust side (src/lib.rs).
+// The launcher page: seven screens over one state from the launcher's Rust side (src/lib.rs).
 'use strict';
 
 const T = window.__TAURI__;
@@ -23,7 +23,7 @@ const el = (tag, cls, text) => {
   return e;
 };
 
-const NAMES = { play: 'PSP recomp', saves: 'Saves', graphics: 'Graphics', controls: 'Controls', setup: 'Setup', about: 'About',
+const NAMES = { play: 'PSP recomp', saves: 'Saves', graphics: 'Graphics', mods: 'Mods', controls: 'Controls', setup: 'Setup', about: 'About',
   install: 'Install', uninstall: 'Uninstall' };
 // the install and uninstall screens stand alone: no tabs, no Esc
 const alone = () => screen === 'install' || screen === 'uninstall';
@@ -40,19 +40,16 @@ function show(name) {
 
 // --- Graphics rows: each maps to one setting (src/home.rs Settings) ---
 const ROWS = [
-  { key: 'renderer', name: 'Renderer', hint: 'Software is the reference; GPU is sharper',
-    opts: [['Software', 'software'], ['GPU', 'gpu']],
-    desc: 'The software renderer is the default and matches the PSP. The GPU renderer (Direct3D 12 or Vulkan) unlocks the options below it.' },
-  { key: 'scale', name: 'Resolution scale', hint: 'Times the PSP’s 480×272', gpu: true,
+  { key: 'scale', name: 'Resolution scale', hint: 'Times the PSP’s 480×272',
     opts: [['Auto', 0], ['2×', 2], ['4×', 4], ['8×', 8]],
     desc: 'Draws the game at several times the PSP’s 480×272. Auto picks the smallest scale that covers your display.' },
-  { key: 'msaa', name: 'Anti-aliasing', hint: 'MSAA, reduced to what your GPU supports', gpu: true,
+  { key: 'msaa', name: 'Anti-aliasing', hint: 'MSAA, reduced to what your GPU supports',
     opts: [['Off', 1], ['2×', 2], ['4×', 4], ['8×', 8]],
     desc: 'Smooths jagged edges. If your GPU can’t do the level you pick, the nearest one it supports is used.' },
-  { key: 'smooth_gradients', name: 'Smooth gradients', hint: 'Leaves out the PSP’s dithering', gpu: true,
+  { key: 'smooth_gradients', name: 'Smooth gradients', hint: 'Leaves out the PSP’s dithering',
     opts: [['Off', false], ['On', true]],
     desc: 'The PSP dithers colours to fake more of them. Turning this on draws smooth gradients instead.' },
-  { key: 'inbetween_frames', name: 'In-between frames', hint: 'For displays faster than 60 Hz', gpu: true,
+  { key: 'inbetween_frames', name: 'In-between frames', hint: 'For displays faster than 60 Hz',
     opts: [['Off', false], ['On', true]],
     desc: 'Draws frames between the game’s own, following its camera in dungeons, so walks and turns look smooth on 120 Hz and 144 Hz displays.' },
   { key: 'psp_timing', name: 'PSP timing', hint: 'Heavy rooms slow down as on the PSP',
@@ -62,7 +59,7 @@ const ROWS = [
     opts: [['Off', false], ['On', true]],
     desc: 'Starts the game in borderless fullscreen. F11 switches between window and fullscreen while you play.' },
 ];
-const DEFAULTS = { renderer: 'software', scale: 0, msaa: 1, smooth_gradients: false, inbetween_frames: false, psp_timing: false, fullscreen: false };
+const DEFAULTS = { scale: 0, msaa: 1, smooth_gradients: false, inbetween_frames: false, psp_timing: false, fullscreen: false };
 
 const KEYS = [
   ['✕', 'Confirm', 'Z'], ['○', 'Cancel', 'X'], ['□', 'Square', 'A'], ['△', 'Menu', 'S'],
@@ -91,7 +88,6 @@ function latestSlot() {
 function render() {
   if (!state) return;
   const s = state.settings;
-  const gpu = s.renderer === 'gpu';
 
   // Play
   const last = latestSlot();
@@ -102,9 +98,8 @@ function render() {
   facts.replaceChildren();
   const scale = s.scale === 0 ? 'Fits the display' : s.scale + '× · ' + 480 * s.scale + '×' + 272 * s.scale;
   for (const [k, v] of [
-    ['Renderer', gpu ? 'GPU' : 'Software (the reference)'],
-    ['Picture', gpu ? scale + (s.msaa > 1 ? ' · MSAA ' + s.msaa + '×' : '') : '480×272, as on the PSP'],
-    ['Motion', gpu && s.inbetween_frames ? 'In-between frames on' : 'The game’s own frames'],
+    ['Picture', scale + (s.msaa > 1 ? ' · MSAA ' + s.msaa + '×' : '')],
+    ['Motion', s.inbetween_frames ? 'In-between frames on' : 'The game’s own frames'],
     ['Window', s.fullscreen ? 'Fullscreen' : 'Windowed'],
   ]) {
     const row = el('div', 'fact');
@@ -139,20 +134,18 @@ function render() {
   const firstGfx = !gfx.childElementCount;  // rows rise in once, not on every click
   gfx.replaceChildren();
   ROWS.forEach((r, i) => {
-    const off = r.gpu && !gpu;
-    const row = el('div', 'row' + (firstGfx ? ' rise2' : '') + (i === sel ? ' sel' : '') + (off ? ' off' : ''));
+    const row = el('div', 'row' + (firstGfx ? ' rise2' : '') + (i === sel ? ' sel' : ''));
     const pick = el('button', 'row-pick');
     pick.type = 'button';
     pick.setAttribute('aria-pressed', String(i === sel));
     const names = el('span');
-    names.append(el('span', 'row-name', r.name), el('span', 'row-hint', off ? 'Needs the GPU renderer' : r.hint));
+    names.append(el('span', 'row-name', r.name), el('span', 'row-hint', r.hint));
     pick.append(el('span', 'cursor', i === sel ? '▸' : ''), names);
     pick.onclick = () => { sel = i; render(); };
     const chips = el('div', 'chips');
     for (const [label, value] of r.opts) {
       const c = el('button', 'chip', label);
       c.type = 'button';
-      c.disabled = off;
       c.setAttribute('aria-pressed', String(s[r.key] === value));
       c.onclick = () => { sel = i; s[r.key] = value; saveSettings(); render(); };
       chips.append(c);
@@ -162,9 +155,36 @@ function render() {
   });
   $('sel-name').textContent = ROWS[sel].name;
   $('sel-desc').textContent = ROWS[sel].desc;
-  $('pack-pick').disabled = !gpu;
   $('pack-clear').hidden = !s.texture_pack;
   $('pack-path').textContent = s.texture_pack ? 'Texture pack: ' + s.texture_pack : 'No texture pack (PPSSPP packs for this game work unchanged).';
+
+  // Mods
+  const mods = $('mods');
+  const firstMods = !mods.childElementCount;
+  mods.replaceChildren();
+  if (!state.mods.length) mods.append(el('div', 'empty', 'No mods yet. Add one from GameBanana, as its .zip or .7z.'));
+  for (const m of state.mods) {
+    const row = el('div', 'row' + (firstMods ? ' rise2' : ''));
+    const names = el('span');
+    names.append(el('span', 'row-name', m.name));
+    const label = el('span', 'row-pick');
+    label.append(el('span', 'cursor', ''), names);
+    const chips = el('div', 'chips');
+    for (const [text, on] of [['Off', false], ['On', true]]) {
+      const c = el('button', 'chip', text);
+      c.type = 'button';
+      c.setAttribute('aria-pressed', String(m.on === on));
+      c.onclick = () => {
+        s.mods_off = s.mods_off.filter((n) => n !== m.name).concat(on ? [] : [m.name]);
+        m.on = on;
+        saveSettings();
+        render();
+      };
+      chips.append(c);
+    }
+    row.append(label, chips);
+    mods.append(row);
+  }
 
   // Controls
   const keys = $('keys');
@@ -191,7 +211,8 @@ function render() {
   $('install-dir').textContent = installDir;
   $('install-pick').disabled = $('install-go').disabled = installing;
   $('uninstall-home').textContent = state.home;
-  $('program-row').hidden = !p.installed;
+  $('program-row').hidden = !p.updates;
+  $('uninstall-open').hidden = !p.installed;
 }
 
 function setStep(id, cls, label, detail) {
@@ -279,7 +300,6 @@ function wire() {
 
   $('play').onclick = async () => {
     $('launching').hidden = false;
-    $('launching-sub').textContent = state.settings.renderer === 'gpu' ? 'GPU renderer' : 'Software renderer';
     try {
       await invoke('play_game');
       $('launching-title').textContent = 'Playing Persona';
@@ -320,6 +340,12 @@ function wire() {
     render();
   };
 
+  const addMod = async (path) => {
+    if (!path) return;
+    try { await invoke('add_mod', { path }); await refresh(); } catch (e) { showError(e); }
+  };
+  $('mod-add').onclick = async () => !preview && addMod(await T.dialog.open({ title: 'A mod for Persona', filters: [{ name: 'Mod', extensions: ['zip', '7z'] }] }));
+  $('mod-add-folder').onclick = async () => addMod(await pickFolder('A mod’s folder'));
   $('iso-pick').onclick = async () => {
     if (preview) return;
     const f = await T.dialog.open({ title: 'Your disc image of Persona', filters: [{ name: 'Disc image', extensions: ['iso'] }] });
@@ -356,9 +382,9 @@ function say(text) {
   $('update-msg').textContent = text;
 }
 
-// Only the installed copy updates itself; RecompLauncher and portable copies are kept up to date by other means.
+// Only a self-updating copy checks: the installed one on Windows, the AppImage, the macOS app.
 async function checkUpdate(manual) {
-  if (!state.program.installed) return;
+  if (!state.program.updates) return;
   if (manual) say('Checking…');
   try {
     const u = await invoke('check_update');
@@ -381,9 +407,10 @@ function previewInvoke(cmd) {
   if (cmd === 'state') {
     return Promise.resolve({
       set_up: true, version: '0.1.0', home: '(preview)', recomplauncher: false,
-      program: { setup: location.hash === '#install', installed: true, folder: 'C:\\Users\\you\\AppData\\Local\\Programs\\Persona PSP Recomp',
+      program: { setup: location.hash === '#install', installed: true, updates: true, folder: 'C:\\Users\\you\\AppData\\Local\\Programs\\Persona PSP Recomp',
         uninstall: location.hash === '#uninstall', update_error: null },
-      settings: { ...DEFAULTS, texture_pack: '', ppsspp_saves: '' },
+      settings: { ...DEFAULTS, texture_pack: '', ppsspp_saves: '', mods_off: ['PSX echo'] },
+      mods: [{ name: 'HD UI', on: true }, { name: 'Mr Mew', on: true }, { name: 'PSX echo', on: false }],
       slots: [
         { folder: 'ULUS104320000', title: 'Game data', detail: ['A A Lv5', 'St. Hermelin 1F', '0:00 BEGINNER'], modified: 1765200000 },
         { folder: 'ULUS104320001', title: 'Game data', detail: ['A A Lv9', 'SEBEC B1', '6:41 BEGINNER'], modified: 1765290000 },
