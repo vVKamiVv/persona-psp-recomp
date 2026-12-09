@@ -36,6 +36,7 @@ void persona_savedata_register(const char *root); /* src/savedata_persona.c */
 void persona_audio_register(int speakers);        /* src/audio_persona.c */
 #include "overlay_persona.h"                      /* src/overlay_persona.c */
 #include "camera_persona.h"                        /* src/camera_persona.c */
+#include "mods_persona.h"                          /* src/mods_persona.c */
 
 /* Facts about ULUS-10432's EBOOT (see docs/research.md). */
 #define BASE        0x08804000u  /* where the PSP loader puts the module */
@@ -451,6 +452,7 @@ static int run(int argc, char **argv) {
     persona_hle_register();
     psp_io_set_root(root);               /* still used by psprecomp's sceIoGetstat/sceIoRename */
     persona_io_register(root, argc > 4 ? argv[4] : NULL);
+    persona_mods_load(argc > 4 ? argv[4] : "Shin Megami Tensei - Persona.iso");   /* PERSONA_MODS */
     persona_mpeg_register();
     persona_atrac_register();
     persona_overlay_register();
@@ -468,8 +470,13 @@ static int run(int argc, char **argv) {
          * PERSONA_TEXTURE_DUMP=<dir> saves each new texture under its pack name. */
         char pack[1024];
         snprintf(pack, sizeof pack, "%s/ms/PSP/TEXTURES/ULUS10432", root);
-        bpr_backend_textures(getenv("PERSONA_TEXTURES") ? getenv("PERSONA_TEXTURES") : pack,
-                             getenv("PERSONA_TEXTURE_DUMP"));
+        /* the mods' packs first, in their order, then that one */
+        const char *packs[40];
+        int npacks = 0;
+        for (const char *const *m = persona_mods_packs(); *m && npacks < 39; m++) packs[npacks++] = *m;
+        packs[npacks++] = getenv("PERSONA_TEXTURES") ? getenv("PERSONA_TEXTURES") : pack;
+        bpr_backend_textures(NULL, getenv("PERSONA_TEXTURE_DUMP"));
+        bpr_backend_texture_packs(packs, npacks);
         bpr_backend_game("ULUS10432");
         /* PERSONA_SMOOTH=1: a new picture every display refresh, not only every game frame. */
         bpr_backend_smooth(getenv("PERSONA_SMOOTH") && atoi(getenv("PERSONA_SMOOTH")) != 0);

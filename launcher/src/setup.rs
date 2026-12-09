@@ -66,10 +66,19 @@ fn io(context: &str) -> impl Fn(std::io::Error) -> Error + '_ {
 struct Build {
     compile: Vec<String>,
     link: Vec<String>,
+    /// files the game needs beside it (Linux and macOS: the kit's prebuilt runtime library)
+    #[serde(default)]
+    copy: Vec<String>,
 }
 
+/// The setup kit: beside the launcher, or with the resources of the AppImage (usr/lib/Persona) or the
+/// macOS app (Contents/Resources).
 pub fn setup_dir() -> PathBuf {
-    home::exe_dir().join("setup")
+    let exe = home::exe_dir();
+    [exe.join("setup"), exe.join("../lib/Persona/setup"), exe.join("../Resources/setup")]
+        .into_iter()
+        .find(|d| d.join("build.json").is_file())
+        .unwrap_or_else(|| exe.join("setup"))
 }
 
 /// The ISO's executable, read and checked: the disc ID first, so another game gets a plain answer.
@@ -350,6 +359,11 @@ fn build(home: &Path, stage: &Path, iso_path: &Path, eboot: Option<&Path>, progr
     let mut cmd = Command::new(setup.join(&args[0]));
     cmd.args(&args[1..]).env("ZIG_GLOBAL_CACHE_DIR", &zig_cache).env("ZIG_LOCAL_CACHE_DIR", &zig_cache);
     run(&mut cmd, "Linking")?;
+    for f in expand(&build.copy, &[("{setup}", &setup)]) {
+        let f = PathBuf::from(f);
+        let name = f.file_name().ok_or_else(|| err(Input::None, "The launcher's setup folder is damaged."))?;
+        std::fs::copy(&f, out.join(name)).map_err(io("Copying the game's libraries"))?;
+    }
 
     progress("Copying your disc image", 0.88);
     copy_with_progress(iso_path, &out.join("Persona.iso"), &|f| progress("Copying your disc image", 0.88 + 0.11 * f))

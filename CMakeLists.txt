@@ -9,6 +9,13 @@ if(MSVC)
     add_compile_options(/utf-8)
 endif()
 
+# Linux and macOS releases: the renderer, SDL3, FFmpeg and their C++ in one shared library, so the compiler
+# the launcher ships (zig) links only C on the player's PC, without Apple's SDK (launcher/scripts/setup-kit.sh).
+option(PERSONA_RUNTIME_SHARED "The renderer, SDL3 and FFmpeg as one shared library (Linux, macOS)" OFF)
+if(PERSONA_RUNTIME_SHARED)
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+endif()
+
 # Persona's threads wait on each other; psprecomp's inline mode stops at the first such wait.
 set(PSPRECOMP_REAL_THREADS ON CACHE BOOL "Cooperative host threads (required by Persona)")
 add_subdirectory(external/psprecomp)
@@ -16,7 +23,7 @@ add_subdirectory(third_party/at3_standalone)   # LGPL-2.1+: the music decoder
 
 # The port's own code, the host: everything but the game's. It builds without the game, so CI and
 # the release's setup kit (launcher/scripts/setup-kit.ps1) take it from here.
-add_library(persona_host OBJECT src/main.c src/hle_persona.c src/io_persona.c src/mpeg_persona.c src/atrac_persona.c src/savedata_persona.c src/audio_persona.c src/overlay_persona.c src/camera_persona.c src/ppsspp_save.c)
+add_library(persona_host OBJECT src/main.c src/hle_persona.c src/io_persona.c src/mpeg_persona.c src/atrac_persona.c src/savedata_persona.c src/audio_persona.c src/overlay_persona.c src/camera_persona.c src/ppsspp_save.c src/vcdiff.c src/mods_persona.c)
 target_link_libraries(persona_host PUBLIC psprecomp at3_standalone allegrex_core)
 if(WIN32)
     target_link_libraries(persona_host PUBLIC winmm)
@@ -30,7 +37,9 @@ if(FFMPEG_DIR)
     find_library(AVUTIL_LIB  NAMES avutil  PATHS ${FFMPEG_DIR}/lib NO_DEFAULT_PATH REQUIRED)
     target_include_directories(persona_host PRIVATE ${FFMPEG_DIR}/include)
     target_compile_definitions(persona_host PRIVATE PERSONA_HAVE_FFMPEG)
-    target_link_libraries(persona_host PUBLIC ${AVCODEC_LIB} ${AVUTIL_LIB})
+    if(NOT PERSONA_RUNTIME_SHARED)
+        target_link_libraries(persona_host PUBLIC ${AVCODEC_LIB} ${AVUTIL_LIB})
+    endif()
     if(WIN32)
         target_link_libraries(persona_host PUBLIC bcrypt)
     endif()
@@ -43,8 +52,27 @@ if(PERSONA_BAISER_DIR)
     set(BPR_PSPRECOMP_DIR ${CMAKE_SOURCE_DIR}/external/psprecomp CACHE PATH "" FORCE)
     set(BPR_BUILD_TESTS OFF CACHE BOOL "" FORCE)
     add_subdirectory(${PERSONA_BAISER_DIR} baiser)
-    target_link_libraries(persona_host PUBLIC baiser)
     target_compile_definitions(persona_host PRIVATE PERSONA_BAISER)
+    if(PERSONA_RUNTIME_SHARED)
+        # Every object of these libraries goes in, so the host finds all it calls. The renderer calls
+        # psprecomp, which stays in the game: those symbols come from the program that loads the library.
+        set(_whole $<TARGET_FILE:baiser> $<TARGET_FILE:baiser_prims> $<TARGET_FILE:baiser_deps> ${AVCODEC_LIB} ${AVUTIL_LIB})
+        add_library(persona_runtime SHARED cmake/persona_runtime.c)
+        add_dependencies(persona_runtime baiser baiser_prims baiser_deps)
+        if(APPLE)
+            list(TRANSFORM _whole PREPEND "-Wl,-force_load,")
+            target_link_options(persona_runtime PRIVATE -undefined dynamic_lookup)
+            set_target_properties(persona_runtime PROPERTIES INSTALL_NAME_DIR "@rpath")
+        else()
+            set(_whole -Wl,--whole-archive ${_whole} -Wl,--no-whole-archive)
+            target_link_options(persona_runtime PRIVATE -static-libstdc++ -static-libgcc)
+        endif()
+        target_link_libraries(persona_runtime PRIVATE ${_whole} SDL3::SDL3-static)
+        target_include_directories(persona_host PRIVATE $<TARGET_PROPERTY:baiser,INTERFACE_INCLUDE_DIRECTORIES>)
+        target_link_libraries(persona_host PUBLIC persona_runtime)
+    else()
+        target_link_libraries(persona_host PUBLIC baiser)
+    endif()
 endif()
 
 # The game: C generated from the player's own EBOOT by `allegrexrecomp emit` (see README), linked
@@ -75,6 +103,8 @@ enable_testing()
 add_executable(test_savedata tests/test_savedata.c src/savedata_persona.c src/hle_persona.c src/overlay_persona.c src/ppsspp_save.c)
 target_link_libraries(test_savedata PRIVATE psprecomp allegrex_core)
 add_test(NAME savedata COMMAND test_savedata)
+add_executable(test_vcdiff tests/test_vcdiff.c src/vcdiff.c)
+add_test(NAME vcdiff COMMAND test_vcdiff)
 # The GPU renderer against the software on GE features Persona's scenes don't
 # use; it writes the two pictures of every frame that differs at all to the
 # build folder, and the test fails on any. The second run draws with the GPU

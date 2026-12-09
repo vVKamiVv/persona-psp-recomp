@@ -8,6 +8,7 @@ pub mod home;
 #[cfg(windows)]
 pub mod install;
 pub mod iso;
+pub mod mods;
 pub mod play;
 pub mod recomp;
 pub mod saves;
@@ -32,6 +33,7 @@ struct State {
     program: Program,
     /// the copy of the disc image an earlier setup kept, to build again from after an update
     saved_iso: Option<PathBuf>,
+    mods: Vec<mods::Mod>,
 }
 
 /// The launcher itself: a Setup to install, the installed copy (which updates itself), or a portable copy.
@@ -41,6 +43,8 @@ struct Program {
     setup: bool,
     /// the copy in Installed apps
     installed: bool,
+    /// updates itself: the installed copy on Windows, the AppImage, the macOS app
+    updates: bool,
     /// where it is installed, or would be
     folder: PathBuf,
     /// started from Installed apps' Uninstall
@@ -58,6 +62,7 @@ fn program() -> Program {
     Program {
         setup,
         installed,
+        updates: installed,
         folder: if installed { home::exe_dir() } else { install::default_folder() },
         uninstall: installed && mode == install::Mode::Uninstall,
         update_error: match mode {
@@ -69,17 +74,31 @@ fn program() -> Program {
 
 #[cfg(not(windows))]
 fn program() -> Program {
-    Program::default()
+    Program { updates: self_updating(), ..Program::default() }
+}
+
+/// The copy the updater can replace: an AppImage, or the macOS app; not under RecompLauncher, which updates it.
+#[cfg(not(windows))]
+fn self_updating() -> bool {
+    let bundle = if cfg!(target_os = "macos") {
+        home::exe_dir().ends_with("Contents/MacOS")
+    } else {
+        std::env::var_os("APPIMAGE").is_some()
+    };
+    bundle && !recomp::active()
 }
 
 #[tauri::command]
 fn state() -> State {
     let home = home::dir();
+    let settings = home::load(&home);
+    let mods = mods::list(&home, &settings.mods_off);
     State {
         set_up: home::is_set_up(&home),
         version: env!("CARGO_PKG_VERSION"),
         slots: saves::list(&home::saves_dir(&home)),
-        settings: home::load(&home),
+        settings,
+        mods,
         home,
         recomplauncher: recomp::active(),
         program: program(),
@@ -140,12 +159,19 @@ fn play_game(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 /// Opens one of the home's folders in the file manager: "saves", "logs" or "home".
+/// Puts a mod (its folder, .zip or .7z) in the mods folder.
+#[tauri::command]
+async fn add_mod(path: PathBuf) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || mods::add(&home::dir(), &path)).await.map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 fn open_folder(which: String) -> Result<(), String> {
     let home = home::dir();
     let dir = match which.as_str() {
         "saves" => home::saves_dir(&home),
         "logs" => home.join("logs"),
+        "mods" => mods::dir(&home),
         _ => home,
     };
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -196,11 +222,10 @@ struct Update {
 }
 
 /// The newer release, if there is one; only the installed copy updates itself.
-#[cfg(windows)]
 #[tauri::command]
 async fn check_update(app: tauri::AppHandle) -> Result<Option<Update>, String> {
     use tauri_plugin_updater::UpdaterExt;
-    if !install::is_installed() || recomp::active() {
+    if !program().updates {
         return Ok(None);
     }
     let update = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
@@ -255,6 +280,44 @@ async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Replaces the AppImage or the macOS app with the new one, checked against its signature, and restarts.
+#[cfg(not(windows))]
+#[tauri::command]
+async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri_plugin_updater::UpdaterExt;
+    if !self_updating() {
+        return Err("This copy of Persona doesn't update itself.".into());
+    }
+    let update = app
+        .updater()
+        .map_err(|e| e.to_string())?
+        .check()
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or("You have the latest version.")?;
+    let mut done = 0usize;
+    let mut shown = u64::MAX;
+    update
+        .download_and_install(
+            |chunk, total| {
+                done += chunk;
+                if let Some(total) = total {
+                    // once per percent, not per chunk
+                    let percent = done as u64 * 100 / total.max(1);
+                    if percent != shown {
+                        shown = percent;
+                        let fraction = percent as f64 / 100.0;
+                        let _ = app.emit("update-progress", Progress { label: "Downloading".into(), fraction });
+                    }
+                }
+            },
+            || {},
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+    app.restart()
+}
+
 pub fn run() {
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     if let Some(code) = recomp::run(&args) {
@@ -273,15 +336,14 @@ pub fn run() {
             state,
             save_settings,
             start_setup,
+            add_mod,
             play_game,
             open_folder,
             #[cfg(windows)]
             install_program,
             #[cfg(windows)]
             uninstall_program,
-            #[cfg(windows)]
             check_update,
-            #[cfg(windows)]
             install_update
         ])
         .run(tauri::generate_context!())
