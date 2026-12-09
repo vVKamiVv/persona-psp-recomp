@@ -1,0 +1,45 @@
+[package]
+name = "persona-launcher"
+version = "0.1.0"
+edition = "2021"
+description = "Launcher and first-run setup for the Persona PSP recomp"
+license = "MIT"
+repository = "https://github.com/vVKamiVv/persona-psp-recomp"
+publish = false
+
+[lib]
+name = "persona_launcher_lib"
+path = "src/lib.rs"
+
+[[bin]]
+name = "Persona"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2.7", features = [] }
+
+[dependencies]
+tauri = { version = "2.12", features = [] }
+tauri-plugin-dialog = "2.8"
+tauri-plugin-opener = "2.7"
+# updates: a signed Setup from the GitHub release (src/lib.rs install_update)
+tauri-plugin-updater = "2.14"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# the disc's EBOOT.BIN (src/eboot.rs) and the checks on what it decrypts to (src/setup.rs)
+aes = "0.8"
+cbc = "0.1"
+sha1 = "0.10"
+sha2 = "0.10"
+
+[target.'cfg(windows)'.dependencies]
+# the game ends with the launcher (src/play.rs)
+# the installer's Installed apps entry (src/install.rs)
+windows-registry = "0.6"
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+
+[features]
+# Release builds (scripts/release.ps1): the page served from the embedded files, as `cargo tauri build` does.
+release = ["tauri/custom-protocol"]
+# Persona-Setup.exe: a release build with the setup kit inside (PERSONA_SETUP_KIT, a zip), which installs itself.
+installer = ["release"]

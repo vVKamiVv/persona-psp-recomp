@@ -1,26 +1,65 @@
 # Persona PSP recomp
 
-A static recompilation of *Shin Megami Tensei: Persona* (PSP, ULUS-10432) to a native Windows
-executable, which also builds on Linux. It is built on
-[psprecomp](https://github.com/sp00nznet/psprecomp). The submodule tracks a fork
-([vVKamiVv/psprecomp](https://github.com/vVKamiVv/psprecomp), branch `persona`) that carries the
-psprecomp fixes found with this game. Those fixes are offered upstream in
+**Persona, rebuilt to run natively on your PC.**
+
+*Shin Megami Tensei: Persona* (PSP, ULUS-10432), recompiled ahead of time into a native Windows
+program that also builds on Linux. There is no emulator in between, and an optional GPU renderer
+draws sharper pictures. It is built on [psprecomp](https://github.com/sp00nznet/psprecomp). The
+submodule tracks a fork ([vVKamiVv/psprecomp](https://github.com/vVKamiVv/psprecomp), branch
+`persona`) that carries the psprecomp fixes found with this game. Those fixes are offered upstream in
 [sp00nznet/psprecomp#43](https://github.com/sp00nznet/psprecomp/pull/43) to
 [#46](https://github.com/sp00nznet/psprecomp/pull/46).
 
-> **Work in progress.** This is not a playable release yet. The game has been played from a new
-> game through SEBEC into the other world's St. Hermelin, but the rest of the story has not been tried, and there is no installer
-> or release. See [Status](#status). A GPU renderer for higher resolutions and frame rates is in
-> development beside it; see [Renderer](#renderer-in-development).
+> **Work in progress.** The game has been played from a new game through SEBEC into the other
+> world's St. Hermelin; the rest of the story has not been tried yet (2026-12-09). See
+> [Status](#status).
 
-**No game data is in this repository.** You need your own dump of the game. There is no ISO,
-EBOOT, asset, decryption key or C generated from the game's code here: you generate the code
-locally from your own copy.
+**You bring the game.** No ISO, EBOOT, asset or code generated from the game is in this repository or
+its releases. The launcher builds the game on your PC from your own disc image; it decrypts the disc's
+executable itself, with the PSP system's own keys, which it carries.
+
+## Play
+
+1. Download `Persona-Setup.exe` from the [latest release](https://github.com/vVKamiVv/persona-psp-recomp/releases/latest)
+   and run it. It installs Persona for you alone, without administrator rights, and keeps itself up
+   to date. [RecompLauncher](https://recomplauncher.com) users can install it from there
+   instead; unzipped by hand, `Persona-<version>-windows-x64.zip` is a portable copy, which doesn't
+   update itself.
+2. On the launcher's **Setup** screen, choose your disc image: an `.iso` of the US release
+   (ULUS-10432) dumped from your own UMD. Compressed images (`.cso`, `.chd`) need decompressing first.
+   The launcher checks it, decrypts the game's executable, recompiles it to C and builds the game
+   with the compiler it ships ([zig](https://ziglang.org)), in about a minute.
+3. Press **Play**.
+
+Needs 64-bit Windows 10 or later and about 1.4 GB of disk space: the launcher and its compiler, the
+game it builds and a copy of your disc image, which the game reads from. After the launcher updates
+itself, the game is built again from that copy: the Setup screen has it chosen already, so press
+**Build** (through RecompLauncher this happens on its own). A rebuild needs room for a second copy of
+the disc image (about 0.8 GB more) while it runs. The launcher is installed in
+`%LOCALAPPDATA%\Programs\Persona PSP Recomp` unless you choose another folder; the game, saves,
+settings and logs are in `%APPDATA%\Persona PSP Recomp` (a `portable.txt` beside the launcher keeps
+them in `data\` there instead; through RecompLauncher they are in the folder it gives the game).
+Uninstalling from Installed apps removes the launcher, the game and the copy of the disc image;
+saves, settings and logs stay.
+
+## What the port adds
+
+| | |
+|---|---|
+| **8×** | The GPU renderer draws up to 8 times the PSP's 480×272, with MSAA and without dithering |
+| **60+** | In-between frames follow the game's own camera on displays above 60 Hz |
+| **0.997** | The software renderer, the default, matches PPSSPP across 78 scenes; title screens match exactly |
+| **Saves** | Saves from PPSSPP can be imported |
+
+Every change from the PSP is a setting, off by default: the original picture is always one setting away.
 
 ## Status
 
+Last tested 2026-12-09, on Windows 11.
+
 | Area | State |
 |---|---|
+| Launcher and setup | Setup from the disc image and starting the game through the launcher work; the installer's screens and the updater have not been tried on a published release yet |
 | Boot, title screen, menus | Run in a window and headless |
 | Story | Played from a new game through St. Hermelin, Mikage Hospital, the city map, the Underground Passage and SEBEC to its boss, then into the other world's St. Hermelin, with their battles, menus and saves; the Velvet Room has been tested (item 51) |
 | The rest of the game | Not yet tested |
@@ -34,9 +73,9 @@ locally from your own copy.
 The bring-up log and open issues are in [docs/research.md](docs/research.md). Its items are
 referred to below by number.
 
-## Renderer (in development)
+## Renderer
 
-A GPU renderer, [BaiserPortableRenderer](https://github.com/vVKamiVv/BaiserPortableRenderer), is
+Beside psprecomp's faithful software renderer, a GPU renderer, [BaiserPortableRenderer](https://github.com/vVKamiVv/BaiserPortableRenderer), is
 built as its own project, so that other PSP recomps on psprecomp can use it too. It aims at a
 picture and frame rate beyond the PSP's 480×272. The game's logic already aims at 60 updates a
 second (item 33); in heavier rooms, such as the hospital field, it runs at 40, in the port as on
@@ -52,8 +91,36 @@ the PSP (item 46).
 | The rest of the PSP's GPU features, for other games | Mostly done (item 50); three rare cases are drawn by the software a primitive at a time |
 | Movie upscaling | Planned |
 
-All of it is opt-in (see [Running](#running)). The software renderer stays the default and the
-reference.
+All of it is opt-in: on the launcher's Graphics screen, or see [Running](#running). The software
+renderer stays the default and the reference.
+
+## Questions
+
+**Is the game included?** No. You need your own PSP copy; only the port's own code is here and in
+the releases.
+
+**Can I play it start to finish?** Not yet. The opening chapters through SEBEC work; the rest of the
+story has not been tried. Reports from further in are welcome.
+
+**Why recompile instead of emulate?** The game's code runs as a native program, which leaves room
+for higher resolutions, higher frame rates and PC features.
+
+**Why does setup build the game on my PC?** The program is made from the game's own code, which
+can't be shared. The launcher makes it from your copy, so nothing of the game is downloaded.
+
+**Do my PPSSPP saves carry over?** Yes: point the launcher's Saves screen at PPSSPP's memory stick,
+and they are imported the next time the game starts.
+
+**Does it run on Linux, Steam Deck or Mac?** Linux builds from source and matches the Windows
+pictures; its window and sound are still being tested, and the launcher is Windows only for now.
+macOS isn't built yet.
+
+**How can I help?** Play past SEBEC and [report](https://github.com/vVKamiVv/persona-psp-recomp/issues)
+what breaks, with the area and what you were doing.
+
+# Building from source
+
+For working on the port. To play, use the launcher ([Play](#play)).
 
 ## Setup
 
@@ -276,9 +343,48 @@ different number of frames in each.
 
 - Windows, Visual Studio 2022 Build Tools (C++ workload), CMake, Python 3.
 - Or Linux with gcc, CMake, Ninja and Python 3, built with `PERSONA_BAISER_DIR`.
+- For the launcher: Rust and the Tauri CLI (`cargo install tauri-cli --version "^2"`).
+
+## The launcher and releases
+
+The launcher ([launcher/](launcher)) is a Tauri app. `cargo build --release --features release` in
+`launcher/` builds it; `cargo test --release` runs its tests. It sets the game up with the setup kit in
+`setup\` beside it: zig, the recompiler, psprecomp's headers, the port's own code compiled with zig,
+and `build.json` with the compile and link command lines. The kit is made by
+`launcher/scripts/setup-kit.ps1 -BuildDir <build> -Zig <zig folder> -OutDir <new folder>` from a zig
+build of the port with the GPU renderer and an FFmpeg from `build-ffmpeg.sh` (below):
+
+```
+cmake -S . -B build/game-zig -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=cmake/zig-toolchain.cmake -DZIG=<zig.exe> -DFFMPEG_DIR=<ffmpeg> -DPERSONA_BAISER_DIR=<checkout>
+cmake --build build/game-zig --target persona allegrexrecomp
+```
+
+The `ZIG` environment variable can name `zig.exe` instead of `-DZIG`. The toolchain file writes small
+`zig-ar`, `zig-ranlib` and `zig-rc` wrappers into the build folder.
+
+A release is made on Windows with Git Bash, Ninja, mingw32-make and zig 0.17.1, with the C emitted
+from your EBOOT in `generated/` ([Build](#build)): the game is linked once to prove the kit links, but
+its code is not shipped.
+1. `launcher/scripts/build-ffmpeg.sh ffmpeg-4.4.5.tar.xz <zig folder> build/tools/ffmpeg-zig-release`
+   builds the FFmpeg the game links (the H.264 decoder only, static) from FFmpeg's source. Check the
+   tarball against FFmpeg's signature first; the script doesn't.
+2. `launcher/scripts/release.ps1 -OutDir build/release -BaiserDir <BaiserPortableRenderer checkout>`
+   builds the port with zig in `build/release-zig`, the setup kit, the portable launcher and
+   `Persona-Setup.exe` (the launcher with the kit inside), checks that none of them holds a path or
+   user name of the PC they were built on, signs the Setup for the updater and writes `latest.json`
+   with the version's section of [CHANGELOG.md](CHANGELOG.md) as its notes. It then packs
+   `Persona-<version>-windows-x64.zip` (the launcher, `setup\`, `recomplauncher.json`, LICENSE and
+   THIRD-PARTY.txt) and writes `SHA256SUMS.txt`. The version comes from `launcher/Cargo.toml`, and
+   `-OutDir` must be a new folder. zig is taken from `build/tools/zig-x86_64-windows-0.17.1` and
+   FFmpeg from `build/tools/ffmpeg-zig-release` unless `-Zig` or `-FFmpeg` name others. The
+   updater's key is `updater.key` and `updater.key.password` in `-KeyDir`, by default
+   `%USERPROFILE%\.persona-psp-recomp`.
+3. Upload `Persona-Setup.exe`, its `.sig`, `latest.json`, the zip and `SHA256SUMS.txt` to the GitHub
+   release `v<version>`. Installed launchers find it through `releases/latest/download/latest.json`.
 
 ## License
 
-The code in this repository is MIT-licensed; see [LICENSE](LICENSE). The license does not cover the
+The code in this repository is MIT-licensed; see [LICENSE](LICENSE). What the releases carry from
+others, and under which licences, is in [launcher/THIRD-PARTY.txt](launcher/THIRD-PARTY.txt). The license does not cover the
 game, its data, or any code generated from it. Those remain the property of their owners.
 psprecomp (in `external/psprecomp`) is MIT-licensed under its own notice.

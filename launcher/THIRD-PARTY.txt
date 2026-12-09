@@ -1,0 +1,35 @@
+Third-party software in the Persona PSP recomp's release
+=========================================================
+
+The launcher (Persona.exe, Persona-Setup.exe) and its setup kit (setup\) hold the software below. The setup kit
+builds the game on your PC from your own copy of it; no game data is included.
+
+The port itself, its launcher and BaiserPortableRenderer: MIT, see LICENSE.
+
+In the setup kit (setup\)
+-------------------------
+zig 0.17.1 (setup\zig) - MIT, setup\zig\LICENSE. https://ziglang.org
+  Inside it: Clang, LLD, libc++, libc++abi, libunwind and compiler-rt from the LLVM Project (Apache-2.0 WITH
+  LLVM-exception, https://llvm.org/LICENSE.txt), and the mingw-w64 headers and C runtime (permissive licences,
+  mostly ZPL-2.1 and public domain, https://www.mingw-w64.org).
+psprecomp (setup\include, setup\lib\libpsprecomp.a, setup\allegrexrecomp.exe) - MIT, Copyright (c) 2026 sp00nznet.
+  https://github.com/sp00nznet/psprecomp
+FFmpeg 4.4.5 (setup\lib\libavcodec.a, libavutil.a), built with only the H.264 decoder and parser - LGPL-2.1 or
+  later, setup\lib\FFmpeg-COPYING.LGPLv2.1. Source: https://ffmpeg.org/releases/ffmpeg-4.4.5.tar.xz; the build
+  recipe is launcher/scripts/build-ffmpeg.sh in the port's repository. The game is linked on your PC from the
+  objects in setup\lib with the command lines in setup\build.json, so it can be relinked with a changed FFmpeg.
+at3_standalone (setup\lib\libat3_standalone.a): FFmpeg's ATRAC3 and ATRAC3+ decoders as extracted by the PPSSPP
+  project - LGPL-2.1 or later, setup\lib\at3_standalone-COPYING.LGPLv2.1. Source: third_party/at3_standalone in the
+  port's repository.
+SDL 3.4.22 (setup\lib\libSDL3.a) - zlib licence. https://libsdl.org
+Basis Universal 2.0.3 (in setup\lib\libbaiser_deps.a) - Apache-2.0. https://github.com/BinomialLLC/basis_universal
+miniz 3.1.2 (in setup\lib\libbaiser_deps.a) - MIT. https://github.com/richgel999/miniz
+bcdec (in setup\lib\libbaiser_deps.a) - MIT or Unlicense. https://github.com/iOrange/bcdec
+
+In the launcher
+---------------
+Tauri 2 and the Rust crates it is built from - MIT or Apache-2.0. https://tauri.app
+RustCrypto aes, cbc, sha1, sha2 - MIT or Apache-2.0. https://github.com/RustCrypto
+windows-rs (windows-registry, windows-sys) - MIT or Apache-2.0. https://github.com/microsoft/windows-rs
+Jost (Copyright 2020 The Jost Project Authors) and Barlow Condensed (Copyright 2017 The Barlow Project Authors) -
+  SIL Open Font License 1.1, the launcher's ui/fonts/*-OFL.txt in the port's repository.
