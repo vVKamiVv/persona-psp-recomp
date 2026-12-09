@@ -293,11 +293,16 @@ static void patch(mod_ctx *m, const char *full, const char *rel) {
         char *dot = strrchr(source, '.');
         if (dot) *dot = 0;
     }
-    /* the disc's files of that name, the ones sharing more of the patch's folders first */
+    /* the disc's files of that name, the 16 sharing most of the patch's folders first */
+    char target[1024];
+    const char *slash = strrchr(rel, '/');
+    snprintf(target, sizeof target, "%.*s%s", slash ? (int)(slash - rel + 1) : 0, rel, source);
     int cand[16], parts[16], nc = 0;
-    for (int i = 0; i < g_nfiles && nc < 16; i++) {
+    for (int i = 0; i < g_nfiles; i++) {
         if (!g_files[i].name || !same_nocase(g_files[i].name, source)) continue;
-        int p = parts_in_common(g_files[i].path, rel), j = nc++;
+        int p = parts_in_common(g_files[i].path, target);
+        if (nc == 16 && p <= parts[15]) continue;
+        int j = nc < 16 ? nc++ : 15;
         for (; j > 0 && parts[j - 1] < p; j--) cand[j] = cand[j - 1], parts[j] = parts[j - 1];
         cand[j] = i;
         parts[j] = p;
