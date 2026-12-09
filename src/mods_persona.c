@@ -294,7 +294,7 @@ static void patch(mod_ctx *m, const char *full, const char *rel) {
         if (dot) *dot = 0;
     }
     /* the disc's files of that name, the 16 sharing most of the patch's folders first */
-    char target[1024];
+    char target[1024 + sizeof source];
     const char *slash = strrchr(rel, '/');
     snprintf(target, sizeof target, "%.*s%s", slash ? (int)(slash - rel + 1) : 0, rel, source);
     int cand[16], parts[16], nc = 0;
