@@ -20,14 +20,14 @@
     }
   ],
   "prepare": {
-    "program": ["Persona.exe"],
+    "program": ["Persona.exe", "Persona.app", "Persona-x86_64.AppImage", "AppRun"],
     "args": ["--prepare", "--iso={input:iso}", "--eboot={input:eboot}"],
     "label": "Building the game on this PC from your copy",
     "done": ["{data}/game/version.txt"],
     "keeps_copy": true
   },
   "start": {
-    "program": ["Persona.exe"],
+    "program": ["Persona.exe", "Persona.app", "Persona-x86_64.AppImage", "AppRun"],
     "args": ["--play"]
   },
   "saves": ["{data}/ms/PSP/SAVEDATA"],
@@ -112,6 +112,8 @@
     "2": "Persona isn't set up yet. Set it up again on the game's page."
   },
   "system": {
-    "windows": { "version": "10" }
+    "windows": { "version": "10" },
+    "linux": { "glibc": "2.35" },
+    "macos": { "version": "11" }
   }
 }
