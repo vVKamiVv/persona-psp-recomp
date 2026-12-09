@@ -93,7 +93,9 @@ jobs:
             -DPERSONA_RUNTIME_SHARED=ON -DPERSONA_BAISER_DIR="$GITHUB_WORKSPACE/bpr" -DFFMPEG_DIR="$GITHUB_WORKSPACE/ffmpeg" \
             "-DCMAKE_C_FLAGS=-g0 -ffile-prefix-map=$GITHUB_WORKSPACE=persona" "-DCMAKE_CXX_FLAGS=-g0 -ffile-prefix-map=$GITHUB_WORKSPACE=persona"
           cmake --build build --parallel
-          ctest --test-dir build --output-on-failure -E bpr_features
+          # Mac runners have a GPU: the renderer's features draw through Metal and are compared with software.
+          if [ "$RUNNER_OS" = macOS ]; then ctest --test-dir build --output-on-failure
+          else ctest --test-dir build --output-on-failure -E bpr_features; fi
       - name: The setup kit
         run: launcher/scripts/setup-kit.sh build zig launcher/kit
       # The kit's own compile and link on a stand-in for the game's code: what the launcher does on the player's PC
