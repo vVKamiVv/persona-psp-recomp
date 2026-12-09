@@ -31,3 +31,4 @@ __pycache__/
 # Local planning notes
 docs/plan-gpu-60fps.md
 /launcher/kit/
+/launcher/node_modules/
