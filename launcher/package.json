@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "Pins the Tauri CLI the Linux and macOS release builds run.",
+  "devDependencies": {
+    "@tauri-apps/cli": "2.12.4"
+  }
+}
