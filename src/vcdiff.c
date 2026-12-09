@@ -198,8 +198,10 @@ static int run_inst(win *w, unsigned type, size_t size, unsigned mode) {
     return 0;
 }
 
-int vcdiff_apply(const uint8_t *src, size_t src_len, const uint8_t *patch, size_t n, uint8_t **out, size_t *out_len) {
+int vcdiff_apply(const uint8_t *src, size_t src_len, const uint8_t *patch, size_t n, size_t max_out,
+                 uint8_t **out, size_t *out_len) {
     rd r = { patch, n, 0 };
+    size_t lim = max_out && max_out < MAX_OUT ? max_out : MAX_OUT;
     const uint8_t *app;
     size_t app_len, len = 0, cap = 0;
     uint8_t *buf = NULL;
@@ -223,7 +225,7 @@ int vcdiff_apply(const uint8_t *src, size_t src_len, const uint8_t *patch, size_
             if (seg_len > MAX_OUT || seg_pos > have || seg_len > have - seg_pos) goto fail;
         }
         if (get_int(&r, &delta_len) || get_span(&r, delta_len, &d)) goto fail;
-        if (get_int(&d, &t_len) || t_len > MAX_OUT - len || get_byte(&d, &del)) goto fail;
+        if (get_int(&d, &t_len) || t_len > lim - len || get_byte(&d, &del)) goto fail;
         if (del) { rc = VCDIFF_UNSUPPORTED; goto fail; }   /* secondary-compressed sections */
         if (get_int(&d, &data_len) || get_int(&d, &inst_len) || get_int(&d, &addr_len)) goto fail;
         if (ind & 4)
@@ -237,7 +239,7 @@ int vcdiff_apply(const uint8_t *src, size_t src_len, const uint8_t *patch, size_
             goto fail;
         if (len + t_len > cap || !buf) {
             size_t nc = cap * 2 > len + t_len ? cap * 2 : len + t_len;
-            if (nc > MAX_OUT) nc = MAX_OUT;
+            if (nc > lim) nc = lim;
             uint8_t *nb = realloc(buf, nc ? nc : 1);
             if (!nb) { rc = VCDIFF_NOMEM; goto fail; }
             buf = nb;

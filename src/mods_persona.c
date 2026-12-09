@@ -153,6 +153,7 @@ static void walk(const char *dir, const char *rel, int depth, visit_fn fn, void 
     do {
         char name[1024];
         if (!WideCharToMultiByte(CP_UTF8, 0, e.cFileName, -1, name, sizeof name, NULL, NULL)) continue;
+        if (e.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;   /* links: see below */
         int is_dir = (e.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
 #else
     DIR *d = opendir(dir);
@@ -162,7 +163,8 @@ static void walk(const char *dir, const char *rel, int depth, visit_fn fn, void 
         const char *name = e->d_name;
         struct stat st;
         snprintf(full, sizeof full, "%s/%s", dir, name);
-        if (stat(full, &st) != 0) continue;
+        /* Links are passed over: a folder linking to itself would be walked k^16 times. */
+        if (lstat(full, &st) != 0 || S_ISLNK(st.st_mode)) continue;
         int is_dir = S_ISDIR(st.st_mode);
 #endif
         if (!strcmp(name, ".") || !strcmp(name, "..")) continue;
@@ -314,7 +316,9 @@ static void patch(mod_ctx *m, const char *full, const char *rel) {
         uint8_t *orig = read_all(m->iso, (uint64_t)f->lbn * SECTOR, f->size);
         uint8_t *out = NULL;
         size_t out_len = 0;
-        if (orig && vcdiff_apply(orig, f->size, p, (size_t)n, &out, &out_len) == 0) {
+        /* The game reads only f->size bytes: room for a little growth, not gigabytes of RUNs. */
+        size_t max_out = ((size_t)f->size + SECTOR - 1) / SECTOR * SECTOR + ((size_t)1 << 20);
+        if (orig && vcdiff_apply(orig, f->size, p, (size_t)n, max_out, &out, &out_len) == 0) {
             f->mem = out;
             f->mem_size = out_len;
             done = 1;
