@@ -47,7 +47,7 @@ Copy-Item -LiteralPath "$root\external\psprecomp\include" -Destination $OutDir -
 # The port's code: the game's own objects, then its libraries in link order
 $lib = Join-Path $OutDir "lib"
 New-Item -ItemType Directory -Path $lib | Out-Null
-$objects = Get-ChildItem -LiteralPath "$BuildDir\CMakeFiles\persona.dir\src" -Filter *.obj
+$objects = Get-ChildItem -LiteralPath "$BuildDir\CMakeFiles\persona_host.dir\src" -Filter *.obj
 $objects | Copy-Item -Destination $lib
 $libraries = @(
   "third_party\at3_standalone\libat3_standalone.a",

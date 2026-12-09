@@ -184,6 +184,10 @@ cmake --build build/game --config Release --target persona
   libxfixes-dev libwayland-dev libxkbcommon-dev libdecor-0-dev libegl-dev libdrm-dev libgbm-dev
   libasound2-dev libpulse-dev libpipewire-0.3-dev libudev-dev`. FFmpeg is optional, as on Windows.
   Headless pictures match the Windows build byte for byte. macOS is not built or tested.
+- **Without the game**: with `generated/` empty (or `-DPERSONA_HOST_ONLY=ON`), CMake builds the port's
+  own code (`persona_host`), `allegrexrecomp` and the tests, but not `persona`. CI
+  ([.github/workflows/ci.yml](.github/workflows/ci.yml)) builds that way on Windows, Linux and macOS,
+  and builds and tests the launcher on all three.
 
 ## Running
 
