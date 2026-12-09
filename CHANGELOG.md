@@ -6,7 +6,7 @@ The first release: a launcher that builds the game from your own copy and starts
 
 - **Launcher.** `Persona-Setup.exe` installs Persona for the current Windows user (no administrator rights), with
   Start menu and desktop shortcuts and an entry in Installed apps, and updates itself from GitHub releases with a
-  signed update. The installer and uninstaller have a look of their own, the moon and a golden butterfly.
+  signed update. The installer and uninstaller have a look of their own, with the launcher's moon.
   Uninstalling keeps your saves and settings. A portable zip is the same launcher for RecompLauncher or for
   unzipping by hand.
 - **Setup from your disc image.** Choose your `.iso` of the US release (ULUS-10432). The launcher decrypts the
