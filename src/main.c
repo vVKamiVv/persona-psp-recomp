@@ -472,11 +472,13 @@ static int run(int argc, char **argv) {
      * game's CPU or a screenshot reads it; BPR_SOFTWARE=1 or BPR_CHECK has the software
      * rasterizer draw into VRAM beside it as well. */
     if (getenv("PERSONA_RENDERER") && strcmp(getenv("PERSONA_RENDERER"), "baiser") == 0) {
-        /* PERSONA_SCALE (1-8, 0 = the display's), PERSONA_MSAA (2, 4, 8), PERSONA_FULL_COLOUR=1: beyond the PSP's picture. */
+        /* PERSONA_SCALE (1-8, 0 = the display's), PERSONA_MSAA (2, 4, 8), PERSONA_FULL_COLOUR=1,
+         * PERSONA_ANISOTROPY (2-16 samples for textures seen at a slant): beyond the PSP's picture. */
         const char *sc = getenv("PERSONA_SCALE");
         bpr_backend_options(sc && (atoi(sc) > 0 || strcmp(sc, "0") == 0) ? atoi(sc) : 1,   /* junk: 1, not 0 */
                             getenv("PERSONA_MSAA") ? atoi(getenv("PERSONA_MSAA")) : 1,
                             getenv("PERSONA_FULL_COLOUR") && atoi(getenv("PERSONA_FULL_COLOUR")) != 0);
+        if (getenv("PERSONA_ANISOTROPY")) bpr_backend_anisotropy(atoi(getenv("PERSONA_ANISOTROPY")));
         /* A PPSSPP texture pack where PPSSPP keeps it (or PERSONA_TEXTURES);
          * PERSONA_TEXTURE_DUMP=<dir> saves each new texture under its pack name. */
         char pack[1024];

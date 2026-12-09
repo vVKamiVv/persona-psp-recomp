@@ -34,8 +34,12 @@
   "folders": {
     "game": [{ "path": "{data}/game" }],
     "logs": [{ "path": "{data}/logs" }],
-    "saves": [{ "path": "{data}/ms/PSP/SAVEDATA" }]
+    "saves": [{ "path": "{data}/ms/PSP/SAVEDATA" }],
+    "mods": [{ "path": "{data}/mods" }]
   },
+  "actions": [
+    { "id": "mods", "label": "Open Mods Folder", "help": "Texture packs, replacement files and .xdelta patches, a folder each.", "open": "mods" }
+  ],
   "config": [{ "id": "main", "format": "json", "file": [{ "path": "{data}/settings.json" }] }],
   "settings": [
     {
@@ -62,6 +66,19 @@
         { "label": "8×", "set": { "msaa": "8" } }
       ],
       "defaults": { "msaa": "1" }
+    },
+    {
+      "id": "anisotropy",
+      "label": "Anisotropic filtering",
+      "group": "Display",
+      "choices": [
+        { "label": "Off", "set": { "anisotropy": "1" } },
+        { "label": "2×", "set": { "anisotropy": "2" } },
+        { "label": "4×", "set": { "anisotropy": "4" } },
+        { "label": "8×", "set": { "anisotropy": "8" } },
+        { "label": "16×", "set": { "anisotropy": "16" } }
+      ],
+      "defaults": { "anisotropy": "1" }
     },
     {
       "id": "smooth_gradients",
