@@ -46,6 +46,9 @@ const ROWS = [
   { key: 'msaa', name: 'Anti-aliasing', hint: 'MSAA, reduced to what your GPU supports',
     opts: [['Off', 1], ['2×', 2], ['4×', 4], ['8×', 8]],
     desc: 'Smooths jagged edges. If your GPU can’t do the level you pick, the nearest one it supports is used.' },
+  { key: 'anisotropy', name: 'Anisotropic filtering', hint: 'Sharper floors and walls at a slant',
+    opts: [['Off', 1], ['2×', 2], ['4×', 4], ['8×', 8], ['16×', 16]],
+    desc: 'Keeps textures seen at a slant sharp, such as dungeon floors and walls toward the horizon. Costs next to nothing.' },
   { key: 'smooth_gradients', name: 'Smooth gradients', hint: 'Leaves out the PSP’s dithering',
     opts: [['Off', false], ['On', true]],
     desc: 'The PSP dithers colours to fake more of them. Turning this on draws smooth gradients instead.' },
@@ -59,7 +62,7 @@ const ROWS = [
     opts: [['Off', false], ['On', true]],
     desc: 'Starts the game in borderless fullscreen. F11 switches between window and fullscreen while you play.' },
 ];
-const DEFAULTS = { scale: 0, msaa: 1, smooth_gradients: false, inbetween_frames: false, psp_timing: false, fullscreen: false };
+const DEFAULTS = { scale: 0, msaa: 1, anisotropy: 1, smooth_gradients: false, inbetween_frames: false, psp_timing: false, fullscreen: false };
 
 const KEYS = [
   ['✕', 'Confirm', 'Z'], ['○', 'Cancel', 'X'], ['□', 'Square', 'A'], ['△', 'Menu', 'S'],
@@ -98,7 +101,7 @@ function render() {
   facts.replaceChildren();
   const scale = s.scale === 0 ? 'Fits the display' : s.scale + '× · ' + 480 * s.scale + '×' + 272 * s.scale;
   for (const [k, v] of [
-    ['Picture', scale + (s.msaa > 1 ? ' · MSAA ' + s.msaa + '×' : '')],
+    ['Picture', scale + (s.msaa > 1 ? ' · MSAA ' + s.msaa + '×' : '') + (s.anisotropy > 1 ? ' · AF ' + s.anisotropy + '×' : '')],
     ['Motion', s.inbetween_frames ? 'In-between frames on' : 'The game’s own frames'],
     ['Window', s.fullscreen ? 'Fullscreen' : 'Windowed'],
   ]) {
@@ -406,7 +409,7 @@ async function checkUpdate(manual) {
 function previewInvoke(cmd) {
   if (cmd === 'state') {
     return Promise.resolve({
-      set_up: true, version: '0.1.0', home: '(preview)', recomplauncher: false,
+      set_up: true, version: '0.1.1', home: '(preview)', recomplauncher: false,
       program: { setup: location.hash === '#install', installed: true, updates: true, folder: 'C:\\Users\\you\\AppData\\Local\\Programs\\Persona PSP Recomp',
         uninstall: location.hash === '#uninstall', update_error: null },
       settings: { ...DEFAULTS, texture_pack: '', ppsspp_saves: '', mods_off: ['PSX echo'] },

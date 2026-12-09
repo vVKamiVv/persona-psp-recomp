@@ -69,6 +69,8 @@ pub struct Settings {
     pub scale: u32,
     /// 1 = off, else 2, 4 or 8
     pub msaa: u32,
+    /// anisotropic filtering: 1 = off, else 2 to 16 samples
+    pub anisotropy: u32,
     /// leave out the PSP's dithering
     pub smooth_gradients: bool,
     /// frames in between the game's, for displays faster than 60 Hz
@@ -89,6 +91,7 @@ impl Default for Settings {
         Settings {
             scale: 0,
             msaa: 1,
+            anisotropy: 1,
             smooth_gradients: false,
             inbetween_frames: false,
             psp_timing: false,
@@ -103,8 +106,30 @@ impl Default for Settings {
 pub fn load(home: &Path) -> Settings {
     std::fs::read(home.join("settings.json"))
         .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+        .and_then(|v| serde_json::from_value(unquote(v)).ok())
         .unwrap_or_default()
+}
+
+/// RecompLauncher's settings write values as text ("4", "true"): those of number and on/off settings
+/// become numbers and true/false again.
+fn unquote(v: serde_json::Value) -> serde_json::Value {
+    use serde_json::Value;
+    let defaults = serde_json::to_value(Settings::default()).unwrap_or_default();
+    let Value::Object(m) = v else { return v };
+    Value::Object(
+        m.into_iter()
+            .map(|(k, v)| {
+                let t = v.as_str().unwrap_or_default();
+                let fixed = match defaults.get(&k) {
+                    Some(Value::Number(_)) => t.parse::<u64>().ok().map(Value::from),
+                    Some(Value::Bool(_)) => t.parse::<bool>().ok().map(Value::from),
+                    _ => None,
+                };
+                (k, fixed.unwrap_or(v))
+            })
+            .collect(),
+    )
 }
 
 /// Written through a temporary file renamed over the old one, so a crash never leaves half a file.
@@ -125,6 +150,9 @@ impl Settings {
         env.push(("PERSONA_SCALE", self.scale.min(8).to_string()));
         if self.msaa > 1 {
             env.push(("PERSONA_MSAA", self.msaa.min(8).to_string()));
+        }
+        if self.anisotropy > 1 {
+            env.push(("PERSONA_ANISOTROPY", self.anisotropy.min(16).to_string()));
         }
         env.push(("PERSONA_FULL_COLOUR", on(self.smooth_gradients)));
         env.push(("PERSONA_SMOOTH", on(self.inbetween_frames)));
@@ -155,7 +183,18 @@ mod tests {
         let env = s.env();
         assert!(env.contains(&("PERSONA_RENDERER", "baiser".into())));
         assert!(env.contains(&("PERSONA_SCALE", "4".into())));
-        assert!(!env.iter().any(|(k, _)| *k == "PERSONA_MSAA"));
+        assert!(!env.iter().any(|(k, _)| *k == "PERSONA_MSAA" || *k == "PERSONA_ANISOTROPY"));
+    }
+
+    #[test]
+    fn values_written_as_text_load() {
+        let home = std::env::temp_dir().join(format!("persona-unquote-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::write(home.join("settings.json"), r#"{"msaa":"4","anisotropy":"16","fullscreen":"true","texture_pack":"7"}"#).unwrap();
+        let s = load(&home);
+        assert_eq!((s.msaa, s.anisotropy, s.fullscreen), (4, 16, true));
+        assert!(s.env().contains(&("PERSONA_ANISOTROPY", "16".into())));
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]
