@@ -1,0 +1,164 @@
+//! The launcher's home: one folder holding the settings, the game built at setup, the saves and the logs.
+//!
+//! - RecompLauncher gives a folder of its own (`RECOMPLAUNCHER_DATA`, see `recomp.rs`).
+//! - A `portable.txt` beside the launcher keeps everything in `data/` there.
+//! - Otherwise `%APPDATA%\Persona PSP Recomp` (Windows) or `$XDG_DATA_HOME/persona-psp-recomp`.
+//!
+//! Layout: `settings.json`, `game/` (persona.exe, EBOOT.reloc.prx, Persona.iso, version.txt),
+//! `ms/PSP/SAVEDATA/` (the game's saves: the game's root is the home, so `ms0:` lands here), `logs/`.
+
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+pub fn exe_dir() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+pub fn dir() -> PathBuf {
+    if let Some(d) = crate::recomp::data_dir() {
+        return d;
+    }
+    let exe = exe_dir();
+    if exe.join("portable.txt").is_file() {
+        return exe.join("data");
+    }
+    #[cfg(windows)]
+    let base = std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("Persona PSP Recomp"));
+    #[cfg(not(windows))]
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+        .map(|d| d.join("persona-psp-recomp"));
+    base.unwrap_or_else(|| exe.join("data"))
+}
+
+pub fn game_dir(home: &Path) -> PathBuf {
+    home.join("game")
+}
+
+pub fn saves_dir(home: &Path) -> PathBuf {
+    home.join("ms").join("PSP").join("SAVEDATA")
+}
+
+/// The game is built, by this version of the launcher: after an update it is built again (from the copy of the
+/// disc image it keeps, see `saved_iso`), so the new launcher's code is what runs.
+pub fn is_set_up(home: &Path) -> bool {
+    let g = game_dir(home);
+    let version = std::fs::read_to_string(g.join("version.txt")).unwrap_or_default();
+    version.trim() == env!("CARGO_PKG_VERSION")
+        && [crate::GAME_EXE, "EBOOT.reloc.prx", "Persona.iso"].iter().all(|f| g.join(f).is_file())
+}
+
+/// The copy of the disc image an earlier setup kept, which a new setup can build from again.
+pub fn saved_iso(home: &Path) -> Option<std::path::PathBuf> {
+    Some(game_dir(home).join("Persona.iso")).filter(|p| p.is_file())
+}
+
+/// The player's choices. Unknown or missing keys take their defaults, so a file from an older launcher,
+/// or one RecompLauncher wrote part of, still loads.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct Settings {
+    /// "software" (the reference) or "gpu"
+    pub renderer: String,
+    /// 0 = fit the display, else 1 to 8 times 480×272 (GPU only)
+    pub scale: u32,
+    /// 1 = off, else 2, 4 or 8 (GPU only)
+    pub msaa: u32,
+    /// leave out the PSP's dithering (GPU only)
+    pub smooth_gradients: bool,
+    /// frames in between the game's, for displays faster than 60 Hz (GPU only)
+    pub inbetween_frames: bool,
+    /// each frame takes as long as on the PSP, slowdown included
+    pub psp_timing: bool,
+    /// a PPSSPP texture pack folder; empty = none (GPU only)
+    pub texture_pack: String,
+    pub fullscreen: bool,
+    /// PPSSPP's memory stick or SAVEDATA folder, to import saves from at the next start; empty = none
+    pub ppsspp_saves: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            renderer: "software".into(),
+            scale: 0,
+            msaa: 1,
+            smooth_gradients: false,
+            inbetween_frames: false,
+            psp_timing: false,
+            texture_pack: String::new(),
+            fullscreen: false,
+            ppsspp_saves: String::new(),
+        }
+    }
+}
+
+pub fn load(home: &Path) -> Settings {
+    std::fs::read(home.join("settings.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+/// Written through a temporary file renamed over the old one, so a crash never leaves half a file.
+pub fn save(home: &Path, s: &Settings) -> std::io::Result<()> {
+    std::fs::create_dir_all(home)?;
+    let tmp = home.join("settings.json.part");
+    std::fs::write(&tmp, serde_json::to_vec_pretty(s).unwrap())?;
+    std::fs::rename(tmp, home.join("settings.json"))
+}
+
+impl Settings {
+    /// The game's environment for these settings (the game reads its options from the environment).
+    pub fn env(&self) -> Vec<(&'static str, String)> {
+        let mut env = Vec::new();
+        let on = |b: bool| if b { "1" } else { "0" }.to_string();
+        if self.renderer == "gpu" {
+            env.push(("PERSONA_RENDERER", "baiser".into()));
+            env.push(("PERSONA_SCALE", self.scale.min(8).to_string()));
+            if self.msaa > 1 {
+                env.push(("PERSONA_MSAA", self.msaa.min(8).to_string()));
+            }
+            env.push(("PERSONA_FULL_COLOUR", on(self.smooth_gradients)));
+            env.push(("PERSONA_SMOOTH", on(self.inbetween_frames)));
+            if !self.texture_pack.is_empty() {
+                env.push(("PERSONA_TEXTURES", self.texture_pack.clone()));
+            }
+        }
+        env.push(("PERSONA_PSP_SPEED", on(self.psp_timing)));
+        if self.fullscreen {
+            env.push(("BPR_FULLSCREEN", "1".into()));
+        }
+        if !self.ppsspp_saves.is_empty() {
+            env.push(("PERSONA_IMPORT_PPSSPP", self.ppsspp_saves.clone()));
+        }
+        env
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn partial_settings_keep_defaults() {
+        let s: Settings = serde_json::from_str(r#"{"renderer":"gpu","scale":4,"unknown":1}"#).unwrap();
+        assert_eq!(s.renderer, "gpu");
+        assert_eq!(s.scale, 4);
+        assert_eq!(s.msaa, 1);
+        let env = s.env();
+        assert!(env.contains(&("PERSONA_RENDERER", "baiser".into())));
+        assert!(env.contains(&("PERSONA_SCALE", "4".into())));
+        assert!(!env.iter().any(|(k, _)| *k == "PERSONA_MSAA"));
+    }
+
+    #[test]
+    fn software_sets_no_gpu_options() {
+        let env = Settings::default().env();
+        assert!(!env.iter().any(|(k, _)| k.starts_with("PERSONA_RENDERER") || *k == "PERSONA_SCALE"));
+    }
+}

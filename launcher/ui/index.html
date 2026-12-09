@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Persona</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <div class="backdrop" aria-hidden="true"><div class="mist"></div></div>
+
+  <header data-tauri-drag-region>
+    <div class="brand tagin" data-tauri-drag-region><span class="brand-name">Persona</span><span class="brand-sub" id="screen-name">PSP recomp</span></div>
+    <nav aria-label="Launcher" id="tabs">
+      <button type="button" class="tab" data-screen="play">Play</button>
+      <button type="button" class="tab" data-screen="saves">Saves</button>
+      <button type="button" class="tab" data-screen="graphics">Graphics</button>
+      <button type="button" class="tab" data-screen="controls">Controls</button>
+      <button type="button" class="tab" data-screen="setup">Setup</button>
+      <button type="button" class="tab" data-screen="about">About</button>
+    </nav>
+    <button type="button" class="chip update-chip" id="update-chip" aria-pressed="true" hidden></button>
+    <div class="dial" aria-hidden="true"><div class="moon small"><div class="shade lunar"></div></div></div>
+    <div class="winbtns">
+      <button type="button" class="win" id="win-min" aria-label="Minimise"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 6h10" stroke="currentColor" stroke-width="1.6"/></svg></button>
+      <button type="button" class="win wclose" id="win-close" aria-label="Close"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9" stroke="currentColor" stroke-width="1.6"/></svg></button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Play -->
+    <section class="screen" id="screen-play" hidden>
+      <div class="moon big rise" aria-hidden="true"><div class="shade lunar"></div></div>
+      <div class="play-left">
+        <div class="rise">
+          <p class="kicker">Shin Megami Tensei · PSP · ULUS-10432</p>
+          <h1 class="title">Persona</h1>
+        </div>
+        <div class="note rise2">
+          <span class="note-head" id="last-head">Last save</span>
+          <span id="last-text"></span>
+          <span class="chev" aria-hidden="true"></span>
+        </div>
+      </div>
+      <div class="panel launch rise3">
+        <div class="panel-tabs"><span class="ptab on">Analyze</span><span class="ptab">This launch</span></div>
+        <div id="launch-facts"></div>
+        <div class="launch-foot">
+          <button type="button" class="play-btn gold" id="play">Play</button>
+          <div class="launch-meta"><span id="setup-state"></span><span id="build-label"></span></div>
+        </div>
+      </div>
+      <div class="overlay fadein" id="launching" role="status" hidden>
+        <div class="moon wax-moon" aria-hidden="true"><div class="shade wax"></div></div>
+        <div class="overlay-title" id="launching-title">Starting Persona</div>
+        <div class="overlay-sub" id="launching-sub"></div>
+      </div>
+    </section>
+
+    <!-- Saves -->
+    <section class="screen split" id="screen-saves" hidden>
+      <div class="col">
+        <h1 class="h1 rise">Saves</h1>
+        <div id="slots" class="slots"></div>
+        <p class="small">Saves are plain files in the SAVEDATA folder, one folder a slot.</p>
+      </div>
+      <div class="side rise3">
+        <div class="panel">
+          <div class="panel-tabs"><span class="ptab on">PPSSPP</span></div>
+          <div class="panel-body">
+            <div>Bring your saves over from PPSSPP. Saves you already have here are never replaced.</div>
+            <div class="path" id="ppsspp-path">No folder chosen</div>
+            <button type="button" class="btn plum" id="ppsspp-pick">Choose PPSSPP's SAVEDATA folder</button>
+          </div>
+        </div>
+        <div class="note">
+          <span class="note-head" id="import-head">How it works</span>
+          <span id="import-text">The saves are imported the next time you press Play.</span>
+          <span class="chev" aria-hidden="true"></span>
+        </div>
+        <button type="button" class="btn" data-open="saves">Open save folder</button>
+      </div>
+    </section>
+
+    <!-- Graphics -->
+    <section class="screen split" id="screen-graphics" hidden>
+      <div class="col">
+        <h1 class="h1 rise">Graphics</h1>
+        <div id="gfx" class="rows"></div>
+      </div>
+      <div class="side rise3">
+        <div class="note tall">
+          <span class="note-head" id="sel-name"></span>
+          <span id="sel-desc"></span>
+          <span class="chev" aria-hidden="true"></span>
+        </div>
+        <div class="btnrow">
+          <button type="button" class="btn" id="gfx-reset">Restore defaults</button>
+          <button type="button" class="btn" id="pack-pick">Choose texture pack</button>
+        </div>
+        <p class="small" id="pack-path"></p>
+        <p class="small">Changes are saved at once and used from the next start.</p>
+      </div>
+    </section>
+
+    <!-- Controls -->
+    <section class="screen split" id="screen-controls" hidden>
+      <div class="col">
+        <h1 class="h1 rise">Controls</h1>
+        <div id="keys" class="keys rise2"></div>
+      </div>
+      <div class="side rise3">
+        <div class="panel">
+          <div class="panel-tabs"><span class="ptab on">Gamepad</span></div>
+          <div class="panel-body muted">Any controller SDL knows works, mapped by position: south is ✕, east is ○, west is □, north is △. Shoulders and triggers are L and R; the left stick is the analog stick; Start and Back are Start and Select.</div>
+        </div>
+        <div class="note">
+          <span class="note-head">In game</span>
+          <span>F11 switches borderless fullscreen, Alt+Enter exclusive fullscreen, F2 the scaling.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Setup -->
+    <section class="screen center" id="screen-setup" hidden>
+      <div class="setup">
+        <div class="rise">
+          <h1 class="h1">Bring your copy of the game</h1>
+          <p class="muted">The launcher checks your disc image and builds the game on this PC. Nothing from the game is ever downloaded.</p>
+        </div>
+        <div class="step" id="step-iso">
+          <div class="moon tiny" aria-hidden="true"><div class="shade"></div></div>
+          <div class="step-main">
+            <div class="step-head"><span>Game disc</span><span class="step-state"></span></div>
+            <div class="step-detail">Your disc image of Persona (US, ULUS-10432), as an .iso.</div>
+          </div>
+          <button type="button" class="btn" id="iso-pick">Choose</button>
+        </div>
+        <div class="step" id="step-build">
+          <div class="moon tiny" aria-hidden="true"><div class="shade"></div></div>
+          <div class="step-main">
+            <div class="step-head"><span>Build the game</span><span class="step-state"></span></div>
+            <div class="step-detail">Decrypts the game's code and recompiles it into a program for this PC. A few minutes.</div>
+            <div class="bar" hidden><div class="bar-fill"></div></div>
+          </div>
+          <button type="button" class="btn plum" id="build">Build</button>
+        </div>
+        <div class="step" id="step-ready">
+          <div class="moon tiny" aria-hidden="true"><div class="shade"></div></div>
+          <div class="step-main">
+            <div class="step-head"><span>Ready to play</span><span class="step-state"></span></div>
+            <div class="step-detail">Opens the Play screen when the build finishes.</div>
+          </div>
+        </div>
+        <div class="note rise3">
+          <span class="note-head">Tip</span>
+          <span>Dump the disc from your own PSP or UMD drive. Compressed images (.cso, .chd) need decompressing to .iso first.</span>
+          <span class="chev" aria-hidden="true"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- About -->
+    <section class="screen center" id="screen-about" hidden>
+      <div class="about">
+        <div class="moon about-moon rise" aria-hidden="true"><div class="shade lunar"></div></div>
+        <div class="about-main rise2">
+          <div class="about-title">Persona <span class="brand-sub dim" id="about-version"></span></div>
+          <p class="muted">A static recompilation of Shin Megami Tensei: Persona (PSP, ULUS-10432), built on psprecomp, with BaiserPortableRenderer for the GPU. MIT license.</p>
+          <div class="btnrow wrap">
+            <button type="button" class="btn" data-link="https://github.com/vVKamiVv/persona-psp-recomp">GitHub</button>
+            <button type="button" class="btn" data-link="https://github.com/vVKamiVv/persona-psp-recomp/issues">Report an issue</button>
+            <button type="button" class="btn" data-link="https://github.com/sp00nznet/psprecomp">psprecomp</button>
+            <button type="button" class="btn" data-open="logs">Open logs</button>
+          </div>
+          <div class="btnrow wrap" id="program-row" hidden>
+            <button type="button" class="btn" id="update-check">Check for updates</button>
+            <button type="button" class="btn plum" id="update-go" hidden>Update</button>
+            <button type="button" class="btn" id="uninstall-open">Uninstall</button>
+          </div>
+          <div class="note plain" id="update-msg" hidden></div>
+          <div class="note plain">A fan project, not affiliated with or endorsed by Atlus or SEGA. Shin Megami Tensei: Persona is their trademark. No game data is included: it comes from your own copy.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Install: a downloaded Setup (src/install.rs) -->
+    <section class="screen center" id="screen-install" hidden>
+      <div class="setup">
+        <div class="rise">
+          <h1 class="h1">Install Persona</h1>
+          <p class="muted">Installs the launcher for you alone, without administrator rights. It keeps itself up to date, and Installed apps can remove it.</p>
+        </div>
+        <div class="step" id="step-folder">
+          <div class="moon tiny" aria-hidden="true"><div class="shade"></div></div>
+          <div class="step-main">
+            <div class="step-head"><span>Install folder</span><span class="step-state"></span></div>
+            <div class="step-detail" id="install-dir"></div>
+          </div>
+          <button type="button" class="btn" id="install-pick">Change</button>
+        </div>
+        <div class="step" id="step-install">
+          <div class="moon tiny" aria-hidden="true"><div class="shade"></div></div>
+          <div class="step-main">
+            <div class="step-head"><span>Install</span><span class="step-state"></span></div>
+            <div class="step-detail">The launcher, and the compiler it builds the game with (about 330 MB).</div>
+            <div class="checks">
+              <label class="check"><input type="checkbox" id="opt-menu" checked> Start menu shortcut</label>
+              <label class="check"><input type="checkbox" id="opt-desktop" checked> Desktop shortcut</label>
+            </div>
+            <div class="bar" hidden><div class="bar-fill"></div></div>
+          </div>
+          <button type="button" class="btn plum" id="install-go">Install</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Uninstall: from Installed apps, or About -->
+    <section class="screen center" id="screen-uninstall" hidden>
+      <div class="setup">
+        <div class="rise">
+          <h1 class="h1">Uninstall Persona</h1>
+          <p class="muted">Removes the launcher, the game it built and its copy of your disc image. Your saves and settings stay, in <span id="uninstall-home"></span>.</p>
+        </div>
+        <div class="btnrow">
+          <button type="button" class="btn" id="uninstall-cancel">Keep Persona</button>
+          <button type="button" class="btn plum" id="uninstall-go">Uninstall</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="hints">
+      <span><b class="g">Click</b> Select</span>
+      <span><b class="p">Esc</b> Back to Play</span>
+      <span><b class="v">Ctrl+Tab</b> Switch tab</span>
+      <span class="right" id="error-line"></span>
+    </div>
+  </main>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
