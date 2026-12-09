@@ -1,9 +1,8 @@
-//! Mods: a folder each in the mods folder, `<home>/mods` (under RecompLauncher the `mods` folder beside the
-//! launcher, where its GameBanana loader puts them). The game reads them (src/mods_persona.c) from
+//! Mods: a folder each in `<home>/mods` (under RecompLauncher its data folder's, which its "Open Mods Folder"
+//! button opens). The game reads them (src/mods_persona.c) from
 //! PERSONA_MODS, in name order, the first winning a file over later ones. A mod is on unless switched off
 //! (`Settings::mods_off`). Archives are unpacked as they come: the game looks through the whole folder.
 
-use crate::home;
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -15,11 +14,7 @@ pub struct Mod {
 }
 
 pub fn dir(home: &Path) -> PathBuf {
-    if crate::recomp::active() {
-        home::exe_dir().join("mods")
-    } else {
-        home.join("mods")
-    }
+    home.join("mods")
 }
 
 fn names(dir: &Path) -> Vec<String> {
@@ -74,7 +69,7 @@ fn inside(to: &Path, name: &str) -> Option<PathBuf> {
             x => p.push(x),
         }
     }
-    Some(p)
+    (p != to).then_some(p)
 }
 
 fn unzip(archive: &Path, to: &Path) -> Result<(), String> {
@@ -131,6 +126,12 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
 pub fn add(home: &Path, source: &Path) -> Result<String, String> {
     let mods = dir(home);
     fs::create_dir_all(&mods).map_err(|e| format!("Cannot create the mods folder: {e}"))?;
+    // a folder holding the mods folder would be copied into itself
+    if let (Ok(m), Ok(s)) = (mods.canonicalize(), source.canonicalize()) {
+        if m.starts_with(&s) {
+            return Err("That folder holds the mods folder itself: choose the mod's own folder.".into());
+        }
+    }
     let stem = if source.is_dir() { source.file_name() } else { source.file_stem() };
     let name = free_name(&mods, &stem.unwrap_or_default().to_string_lossy());
     let part = mods.join(format!(".{name}.part"));
@@ -152,7 +153,13 @@ pub fn add(home: &Path, source: &Path) -> Result<String, String> {
         if real.is_empty() {
             return Err("The mod is empty.".into());
         }
-        let from = if real.len() == 1 && real[0].is_dir() { real[0].clone() } else { part.clone() };
+        // a lone region or disc folder means something to the game, so it stays
+        let telling = |p: &Path| {
+            let n = p.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+            ["jp", "jpn", "japan", "pal", "eu", "eur", "europe", "psp_game", "usrdir", "sysdir", "sdata", "pack", "movie"]
+                .contains(&n.as_str())
+        };
+        let from = if real.len() == 1 && real[0].is_dir() && !telling(real[0]) { real[0].clone() } else { part.clone() };
         fs::rename(&from, mods.join(&name)).map_err(|e| e.to_string())
     });
     let _ = fs::remove_dir_all(&part);
@@ -168,6 +175,19 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn a_lone_disc_folder_stays_and_the_mods_folder_cannot_be_added() {
+        let home = temp("keep");
+        let src = home.join("Echo");
+        fs::create_dir_all(src.join("sdata")).unwrap();
+        fs::write(src.join("sdata").join("SE_SYS.BIN"), "x").unwrap();
+        assert_eq!(add(&home, &src).unwrap(), "Echo");
+        assert!(dir(&home).join("Echo").join("sdata").join("SE_SYS.BIN").is_file());
+        assert!(add(&home, &home).is_err());
+        assert!(add(&home, &dir(&home)).is_err());
+        assert_eq!(inside(&home, "./"), None);
     }
 
     #[test]

@@ -18,10 +18,12 @@ build=$(cd "$1" && pwd); zig=$(cd "$2" && pwd); out=$3
 case "$(uname -s)" in
   Linux)  target=x86_64-linux-gnu.2.35; runtime=libpersona_runtime.so; libc=glibc
           headers="generic-glibc any-linux-any x86-linux-any x86-linux-gnu"
-          system='"-lm", "-lpthread", "-ldl", "-Wl,-rpath,$ORIGIN"' ;;
+          system='"-lm", "-lpthread", "-ldl", "-Wl,-rpath,$ORIGIN", "-Wl,--export-dynamic"'
+          whole='"-Wl,--whole-archive", "{setup}/lib/libpsprecomp.a", "-Wl,--no-whole-archive"' ;;
   Darwin) target=aarch64-macos.11.0; runtime=libpersona_runtime.dylib; libc=darwin
           headers="any-darwin-any"
-          system='"-Wl,-rpath,@executable_path"' ;;
+          system='"-Wl,-rpath,@executable_path"'
+          whole='"-Wl,-force_load,{setup}/lib/libpsprecomp.a"' ;;
   *) echo "Linux or macOS only: Windows has setup-kit.ps1." >&2; exit 1 ;;
 esac
 [ -f "$build/$runtime" ] || { echo "$build has no $runtime: configure it with -DPERSONA_RUNTIME_SHARED=ON and the renderer." >&2; exit 1; }
@@ -39,11 +41,12 @@ for h in $headers; do cp -R "$zig/lib/libc/include/$h" "$out/zig/lib/libc/includ
 cp "$build/external/psprecomp/tools/allegrexrecomp/allegrexrecomp" "$out/"
 cp -R "$root/external/psprecomp/include" "$out/"
 
-# The port's code: the game's own objects, its libraries in link order, the runtime library
+# The port's code: the game's own objects, its libraries in link order, the runtime library.
+# psprecomp goes in whole and exported: the runtime library calls parts of it the game never does.
 objects=$(cd "$build/CMakeFiles/persona_host.dir/src" && ls *.o)
 for o in $objects; do cp "$build/CMakeFiles/persona_host.dir/src/$o" "$out/lib/"; done
-libraries="third_party/at3_standalone/libat3_standalone.a external/psprecomp/tools/allegrexrecomp/liballegrex_core.a external/psprecomp/libpsprecomp.a"
-for l in $libraries; do cp "$build/$l" "$out/lib/"; done
+libraries="third_party/at3_standalone/libat3_standalone.a external/psprecomp/tools/allegrexrecomp/liballegrex_core.a"
+for l in $libraries external/psprecomp/libpsprecomp.a; do cp "$build/$l" "$out/lib/"; done
 cp "$build/$runtime" "$out/lib/"
 # the licences THIRD-PARTY.txt points to
 ffmpeg=$(sed -n 's/^FFMPEG_DIR:PATH=//p' "$build/CMakeCache.txt")
@@ -55,7 +58,7 @@ list() { for x; do printf ', "{setup}/lib/%s"' "$(basename "$x")"; done; }
 cat > "$out/build.json" <<EOF
 {
   "compile": ["zig/zig", "cc", "-target", "$target", "-O3", "-DNDEBUG", "-std=gnu11", "-g0", "-w", "-DPSPRECOMP_REAL_THREADS=1", "-I{gen}", "-I{setup}/include", "-c", "{src}", "-o", "{obj}"],
-  "link": ["zig/zig", "cc", "-target", "$target", "-O3"$(list $objects), "{objs}"$(list $libraries $runtime), $system, "-o", "{out}"],
+  "link": ["zig/zig", "cc", "-target", "$target", "-O3"$(list $objects), "{objs}", $whole$(list $libraries $runtime), $system, "-o", "{out}"],
   "copy": ["{setup}/lib/$runtime"]
 }
 EOF
