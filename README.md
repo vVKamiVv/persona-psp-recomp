@@ -1,22 +1,33 @@
+<div align="center">
+
+<img src="docs/readme/hero.svg" width="100%" alt="Persona PSP recomp. Shin Megami Tensei: Persona, PSP, ULUS-10432. Persona, rebuilt to run natively on your PC: the PSP remake, recompiled ahead of time into a native program, with no emulator in between and an optional GPU renderer for sharper pictures.">
+
+<a href="https://github.com/vVKamiVv/persona-psp-recomp/releases/latest"><img src="docs/readme/button-download.svg" height="44" alt="Download for Windows"></a>
+<a href="#building-from-source"><img src="docs/readme/button-build.svg" height="44" alt="Build it yourself"></a>
+<a href="https://github.com/vVKamiVv/persona-psp-recomp/issues"><img src="docs/readme/button-issues.svg" height="44" alt="Report an issue"></a>
+
+</div>
+
 # Persona PSP recomp
 
-**Persona, rebuilt to run natively on your PC.**
-
 *Shin Megami Tensei: Persona* (PSP, ULUS-10432), recompiled ahead of time into a native Windows
-program that also builds on Linux. There is no emulator in between, and an optional GPU renderer
-draws sharper pictures. It is built on [psprecomp](https://github.com/sp00nznet/psprecomp). The
-submodule tracks a fork ([vVKamiVv/psprecomp](https://github.com/vVKamiVv/psprecomp), branch
+program that also builds on Linux. It is built on [psprecomp](https://github.com/sp00nznet/psprecomp).
+The submodule tracks a fork ([vVKamiVv/psprecomp](https://github.com/vVKamiVv/psprecomp), branch
 `persona`) that carries the psprecomp fixes found with this game. Those fixes are offered upstream in
 [sp00nznet/psprecomp#43](https://github.com/sp00nznet/psprecomp/pull/43) to
 [#46](https://github.com/sp00nznet/psprecomp/pull/46).
 
+> [!NOTE]
 > **Work in progress.** The game has been played from a new game through SEBEC into the other
 > world's St. Hermelin; the rest of the story has not been tried yet (2026-12-09). See
 > [Status](#status).
 
-**You bring the game.** No ISO, EBOOT, asset or code generated from the game is in this repository or
-its releases. The launcher builds the game on your PC from your own disc image; it decrypts the disc's
-executable itself, with the PSP system's own keys, which it carries.
+> [!TIP]
+> **You bring the game.** No ISO, EBOOT, asset or code generated from the game is in this repository
+> or its releases. The launcher builds the game on your PC from your own disc image; it decrypts the
+> disc's executable itself, with the PSP system's own keys, which it carries.
+
+<img src="docs/readme/stripes.svg" width="100%" alt="">
 
 ## Play
 
@@ -42,57 +53,62 @@ them in `data\` there instead; through RecompLauncher they are in the folder it 
 Uninstalling from Installed apps removes the launcher, the game and the copy of the disc image;
 saves, settings and logs stay.
 
+<img src="docs/readme/stripes.svg" width="100%" alt="">
+
 ## What the port adds
 
-| | |
-|---|---|
-| **8×** | The GPU renderer draws up to 8 times the PSP's 480×272, with MSAA and without dithering |
-| **60+** | In-between frames follow the game's own camera on displays above 60 Hz |
-| **0.997** | The software renderer, the default, matches PPSSPP across 78 scenes; title screens match exactly |
-| **Saves** | Saves from PPSSPP can be imported |
+*The same game, running as a native program.*
+
+<img src="docs/readme/features.svg" width="100%" alt="8×: the GPU renderer draws up to 8 times the PSP's 480×272, with MSAA and no dithering. 60+: in-between frames follow the game's own camera on displays above 60 Hz. 0.997: the software renderer, the default, matches PPSSPP across 78 scenes; title screens match exactly. 2-way: saves from PPSSPP can be imported.">
 
 Every change from the PSP is a setting, off by default: the original picture is always one setting away.
 
+<img src="docs/readme/stripes.svg" width="100%" alt="">
+
 ## Status
 
-Last tested 2026-12-09, on Windows 11.
+*How far the moon has turned.* Last tested 2026-12-09, on Windows 11. A full moon works, a half moon
+works with limits, a new moon hasn't been tested.
 
-| Area | State |
-|---|---|
-| Launcher and setup | Setup from the disc image and starting the game through the launcher work; the installer's screens and the updater have not been tried on a published release yet |
-| Boot, title screen, menus | Run in a window and headless |
-| Story | Played from a new game through St. Hermelin, Mikage Hospital, the city map, the Underground Passage and SEBEC to its boss, then into the other world's St. Hermelin, with their battles, menus and saves; the Velvet Room has been tested (item 51) |
-| The rest of the game | Not yet tested |
-| Saves | Saving at the Agastya Tree, loading and Suspend/CONTINUE work; saves are plain files in `extracted/ms/PSP/SAVEDATA/` |
-| PPSSPP saves | Imported on request with `PERSONA_IMPORT_PPSSPP` (see [Running](#running)) |
-| System dialogs | The save/load slot list and Yes/No messages are drawn as a panel over the game in a built-in pixel font (ASCII only; other characters show as `?`); the firmware's "Saving…" screens are skipped |
-| Graphics | psprecomp's software renderer at 480×272 with bilinear filtering. 78 scene pictures compared with PPSSPP's software renderer score 0.997 on average, title screens 1.000 ([research](docs/research.md), items 31, 36) |
-| Music and sound effects | Play in the window; headless runs can write them to a WAV file |
-| Movies | Play when built with FFmpeg; skipped without it |
+| Area | State | |
+|---|:-:|---|
+| <img src="docs/readme/moon-half.svg" width="22" align="top" alt=""> **Launcher and setup** | <img src="docs/readme/bar-limits.svg" width="90" alt=""><br>With limits | Setup from the disc image and starting the game work, on Windows. The installer screens and self-update have not been tried on a published release yet. |
+| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Boot, title screen, menus** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | Run in a window and headless. |
+| <img src="docs/readme/moon-half.svg" width="22" align="top" alt=""> **Story** | <img src="docs/readme/bar-limits.svg" width="90" alt=""><br>With limits | Played from a new game through St. Hermelin, Mikage Hospital, the city map, the Underground Passage and SEBEC to its boss, then into the other world's St. Hermelin, with their battles, menus and saves. The Velvet Room has been tested (item 51). |
+| <img src="docs/readme/moon-new.svg" width="22" align="top" alt=""> **The rest of the game** | <img src="docs/readme/bar-none.svg" width="90" alt=""><br>Not tested | Not tested yet. Reports are welcome. |
+| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Saves** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | Saving at the Agastya Tree, loading and Suspend/CONTINUE work; saves are plain files in `extracted/ms/PSP/SAVEDATA/`. |
+| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **PPSSPP saves** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | Imported on request (the launcher's Saves screen, or `PERSONA_IMPORT_PPSSPP`, see [Running](#running)). |
+| <img src="docs/readme/moon-half.svg" width="22" align="top" alt=""> **System dialogs** | <img src="docs/readme/bar-limits.svg" width="90" alt=""><br>With limits | The save/load slot list and Yes/No messages are drawn over the game in a built-in pixel font (ASCII only; other characters show as `?`); the firmware's "Saving…" screens are skipped. |
+| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Graphics** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | psprecomp's software renderer at 480×272 with bilinear filtering. 78 scene pictures compared with PPSSPP's software renderer score 0.997 on average, title screens 1.000 ([research](docs/research.md), items 31, 36). |
+| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Music and sound effects** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | Play in the window; headless runs can write them to a WAV file. |
+| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Movies** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | Play when built with FFmpeg; skipped without it. |
 
 The bring-up log and open issues are in [docs/research.md](docs/research.md). Its items are
 referred to below by number.
 
+<img src="docs/readme/stripes.svg" width="100%" alt="">
+
 ## Renderer
 
-Beside psprecomp's faithful software renderer, a GPU renderer, [BaiserPortableRenderer](https://github.com/vVKamiVv/BaiserPortableRenderer), is
-built as its own project, so that other PSP recomps on psprecomp can use it too. It aims at a
-picture and frame rate beyond the PSP's 480×272. The game's logic already aims at 60 updates a
-second (item 33); in heavier rooms, such as the hospital field, it runs at 40, in the port as on
-the PSP (item 46).
+*Two ways to see Mikage-cho.* Beside psprecomp's faithful software renderer, a GPU renderer,
+[BaiserPortableRenderer](https://github.com/vVKamiVv/BaiserPortableRenderer), is built as its own
+project, so that other PSP recomps on psprecomp can use it too.
 
-| Step | State |
+| Software renderer | GPU renderer |
 |---|---|
-| SDL3 window, gamepads and audio | Done on Windows. Linux builds; its window and sound are not yet tested |
-| GPU drawing (Direct3D 12 or Vulkan) | Done. Persona's title, hospital and a dungeon walk match the software renderer on every pixel (item 50) |
-| Higher resolutions (up to 8×), MSAA, no dithering | Done (item 40); 8× with 4× MSAA holds 60 frames a second in the window (item 43) |
-| Texture packs in PPSSPP's format | Done (item 41) |
-| Frames in between for displays above 60 Hz | Done; in the dungeon, walks, turns and stairs follow the game's own camera with no delay (items 42, 49) |
-| The rest of the PSP's GPU features, for other games | Mostly done (item 50); three rare cases are drawn by the software a primitive at a time |
-| Movie upscaling | Planned |
+| **The default, and the reference** | **Direct3D 12 or Vulkan, opt-in** |
+| 480×272 with bilinear filtering, as on the PSP | Up to 8× the resolution with MSAA; 8× with 4× MSAA holds 60 frames a second (items 40, 43) |
+| 78 scenes compared with PPSSPP score 0.997 on average; title screens 1.000 | Persona's title, hospital and a dungeon walk match the software renderer on every pixel (item 50) |
+| Runs in a window, or headless for testing | Dithering off for smooth gradients; in-between frames above 60 Hz that follow the game's own camera in the dungeon (items 42, 49) |
+| | Texture packs in PPSSPP's format (item 41); SDL3 window with gamepads |
 
-All of it is opt-in: on the launcher's Graphics screen, or see [Running](#running). The software
-renderer stays the default and the reference.
+The game's logic already aims at 60 updates a second (item 33); in heavier rooms, such as the
+hospital field, it runs at 40, in the port as on the PSP (item 46). The rest of the PSP's GPU
+features, for other games, are mostly done (item 50; three rare cases are drawn by the software a
+primitive at a time); movie upscaling is planned. All of it is opt-in: on the launcher's Graphics
+screen, or see [Running](#running).
+
+<img src="docs/readme/stripes.svg" width="100%" alt="">
 
 ## Questions
 
@@ -388,3 +404,6 @@ The code in this repository is MIT-licensed; see [LICENSE](LICENSE). What the re
 others, and under which licences, is in [launcher/THIRD-PARTY.txt](launcher/THIRD-PARTY.txt). The license does not cover the
 game, its data, or any code generated from it. Those remain the property of their owners.
 psprecomp (in `external/psprecomp`) is MIT-licensed under its own notice.
+
+A fan project, not affiliated with or endorsed by Atlus or SEGA. *Shin Megami Tensei: Persona* is
+their trademark. No game data is distributed here.
