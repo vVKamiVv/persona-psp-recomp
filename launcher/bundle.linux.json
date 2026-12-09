@@ -1,0 +1,11 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "active": true,
+    "targets": ["appimage"],
+    "createUpdaterArtifacts": true,
+    "resources": { "kit/": "setup/" },
+    "category": "Game",
+    "longDescription": "Builds Shin Megami Tensei: Persona (PSP) as a native program from your own disc image, and starts it."
+  }
+}

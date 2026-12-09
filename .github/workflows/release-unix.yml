@@ -1,0 +1,204 @@
+# The Linux and macOS packages of a release. Once the release is published (with the Windows Setup and latest.json
+# from launcher/scripts/release.ps1), this builds the setup kit (launcher/scripts/setup-kit.sh) and the launcher
+# around it: an AppImage on Linux, the app on macOS (Apple Silicon). It signs their update files with the updater key,
+# uploads them with RecompLauncher's downloads, and adds them to the release's latest.json.
+#
+# A dry run (workflow_dispatch with dry_run) builds everything for any branch or tag and keeps the files as the run's
+# artifacts; it uploads nothing.
+#
+# Secrets: TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD, the updater key release.ps1 uses.
+
+name: Release for Linux and macOS
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build for (e.g. v0.1.1); for a dry run, any branch or tag
+        required: true
+      dry_run:
+        description: Build only, keeping the files as this run's artifacts
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+  ZIG_VERSION: 0.17.1
+  FFMPEG_SHA256: f9514e0d3515aee5a271283df71636e1d1ff7274b15853bcd84e144be416ab07
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # the oldest supported Ubuntu: its glibc (2.35) is the oldest the game and launcher run with
+          - name: linux
+            os: ubuntu-22.04
+            zig: x86_64-linux
+            zig_sha256: 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
+          - name: macos
+            os: macos-latest
+            zig: aarch64-macos
+            zig_sha256: 75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          submodules: recursive
+      - uses: actions/checkout@v4
+        with:
+          repository: vVKamiVv/BaiserPortableRenderer
+          path: bpr
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev \
+            libxtst-dev libxfixes-dev libwayland-dev libxkbcommon-dev libdecor-0-dev libegl-dev libdrm-dev \
+            libgbm-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libudev-dev \
+            libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf
+      - name: zig
+        run: |
+          curl -sSfL -o zig.tar.xz "https://ziglang.org/download/$ZIG_VERSION/zig-${{ matrix.zig }}-$ZIG_VERSION.tar.xz"
+          echo "${{ matrix.zig_sha256 }}  zig.tar.xz" | shasum -a 256 -c -
+          mkdir zig && tar -xf zig.tar.xz -C zig --strip-components=1
+      # H.264 only, for the movies (LGPL-2.1, static, position-independent for the runtime library)
+      - name: FFmpeg
+        run: |
+          curl -sSfL -o ffmpeg.tar.xz https://ffmpeg.org/releases/ffmpeg-4.4.5.tar.xz
+          echo "$FFMPEG_SHA256  ffmpeg.tar.xz" | shasum -a 256 -c -
+          tar -xf ffmpeg.tar.xz
+          cd ffmpeg-4.4.5
+          ./configure --prefix="$GITHUB_WORKSPACE/ffmpeg" --enable-pic --extra-cflags=-g0 --disable-everything \
+            --disable-programs --disable-doc --disable-network --disable-autodetect --disable-x86asm --disable-debug \
+            --enable-decoder=h264 --enable-parser=h264 --disable-avformat --disable-avdevice --disable-avfilter \
+            --disable-swscale --disable-swresample --disable-postproc --enable-static --disable-shared
+          make -j"$(getconf _NPROCESSORS_ONLN)" && make install
+          cp COPYING.LGPLv2.1 "$GITHUB_WORKSPACE/ffmpeg/"
+      - name: The port's own code
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
+            -DPERSONA_RUNTIME_SHARED=ON -DPERSONA_BAISER_DIR="$GITHUB_WORKSPACE/bpr" -DFFMPEG_DIR="$GITHUB_WORKSPACE/ffmpeg" \
+            "-DCMAKE_C_FLAGS=-g0 -ffile-prefix-map=$GITHUB_WORKSPACE=persona" "-DCMAKE_CXX_FLAGS=-g0 -ffile-prefix-map=$GITHUB_WORKSPACE=persona"
+          cmake --build build --parallel
+          ctest --test-dir build --output-on-failure -E bpr_features
+      - name: The setup kit
+        run: launcher/scripts/setup-kit.sh build zig launcher/kit
+      # The kit's own compile and link on a stand-in for the game's code: what the launcher does on the player's PC
+      - name: Link check
+        working-directory: launcher/kit
+        run: |
+          mkdir -p ../../check/gen ../../check/out
+          echo 'void psp_recomp_register(void) {}' > ../../check/gen/stub.c
+          python3 - <<'EOF'
+          import json, os, shutil, subprocess
+          b = json.load(open("build.json"))
+          setup, check = os.getcwd(), os.path.abspath("../../check")
+          v = {"{setup}": setup, "{gen}": f"{check}/gen", "{src}": f"{check}/gen/stub.c", "{obj}": f"{check}/gen/stub.o", "{out}": f"{check}/out/persona"}
+          def run(args):
+              out = []
+              for a in args:
+                  if a == "{objs}":
+                      out.append(f"{check}/gen/stub.o")
+                      continue
+                  for k, x in v.items():
+                      a = a.replace(k, x)
+                  out.append(a)
+              out[0] = os.path.join(setup, out[0])
+              subprocess.run(out, check=True, cwd=setup)
+          run(b["compile"])
+          run(b["link"])
+          for f in b.get("copy", []):
+              shutil.copy(f.replace("{setup}", setup), f"{check}/out/")
+          EOF
+          cd ../../check/out
+          # no game here: it stops at once, after the runtime library has loaded
+          (./persona 2>&1 || true) | tee run.txt
+          grep -q "persona:" run.txt
+      - name: The launcher
+        working-directory: launcher
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          CARGO_PROFILE_RELEASE_DEBUG: "false"
+        run: npx --yes @tauri-apps/cli@2 build --config bundle.${{ matrix.name }}.json --features release
+      # RecompLauncher reads recomplauncher.json from the AppImage's top folder: unpacked, given the file, packed again
+      # with its own runtime and signed again. The unpacked folder is RecompLauncher's tarball.
+      - name: Linux files
+        if: runner.os == 'Linux'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          image=$(echo launcher/target/release/bundle/appimage/*.AppImage)
+          mkdir repack out && cd repack
+          "../$image" --appimage-extract > /dev/null
+          test -x squashfs-root/usr/lib/Persona/setup/zig/zig && test -x squashfs-root/usr/lib/Persona/setup/allegrexrecomp
+          cp ../launcher/recomplauncher.json squashfs-root/
+          head -c "$("../$image" --appimage-offset)" "../$image" > runtime
+          curl -sSfL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  appimagetool" | sha256sum -c -
+          chmod +x appimagetool
+          ARCH=x86_64 ./appimagetool --appimage-extract-and-run --runtime-file runtime squashfs-root "../$image"
+          rm -f "../$image.sig"
+          (cd ../launcher && npx --yes @tauri-apps/cli@2 signer sign "../$image")
+          cd ..
+          cp "$image" out/Persona-x86_64.AppImage
+          cp "$image.sig" out/Persona-x86_64.AppImage.sig
+          tar -czf "out/Persona-${TAG#v}-linux-x86_64.tar.gz" -C repack/squashfs-root .
+      - name: macOS files
+        if: runner.os == 'macOS'
+        run: |
+          b=launcher/target/release/bundle/macos
+          mkdir out recomp
+          cp $b/*.app.tar.gz out/Persona-macOS.app.tar.gz
+          cp $b/*.app.tar.gz.sig out/Persona-macOS.app.tar.gz.sig
+          # RecompLauncher's download: the app with recomplauncher.json beside it
+          cp -R $b/*.app recomp/
+          cp launcher/recomplauncher.json recomp/
+          ditto -c -k --sequesterRsrc recomp "out/Persona-${TAG#v}-macos-arm64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: out/
+
+  publish:
+    needs: build
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Upload the packages
+        run: gh release upload "$TAG" out/* --clobber --repo "$GITHUB_REPOSITORY"
+      - name: Add Linux and macOS to latest.json
+        run: |
+          gh release download "$TAG" --pattern latest.json --dir feed --repo "$GITHUB_REPOSITORY"
+          python3 - <<'EOF'
+          import json, os
+          tag, repo = os.environ["TAG"], os.environ["GITHUB_REPOSITORY"]
+          url = lambda name: f"https://github.com/{repo}/releases/download/{tag}/{name}"
+          entry = lambda name: {"signature": open(f"out/{name}.sig").read().strip(), "url": url(name)}
+          with open("feed/latest.json") as f:
+              feed = json.load(f)
+          feed["platforms"].update({
+              "linux-x86_64": entry("Persona-x86_64.AppImage"),
+              "linux-x86_64-appimage": entry("Persona-x86_64.AppImage"),
+              "darwin-aarch64": entry("Persona-macOS.app.tar.gz"),
+          })
+          with open("feed/latest.json", "w") as f:
+              json.dump(feed, f, indent=2)
+          EOF
+          gh release upload "$TAG" feed/latest.json --clobber --repo "$GITHUB_REPOSITORY"
