@@ -110,6 +110,9 @@ def run_port(saves, lines, shots, out, exe):
         src = shots_dir / f"live_{i:03d}.ppm"
         if src.exists():
             src.replace(out / "port" / f"{name}.ppm")
+            gpu = shots_dir / f"live_{i:03d}_gpu.ppm"
+            if gpu.exists():
+                gpu.replace(out / "port" / f"{name}_gpu.ppm")
     shutil.rmtree(shots_dir, ignore_errors=True)
     text =(out / "port.log").read_text(errors="replace")
     peeks = [bytes.fromhex(ln.split(":", 2)[2].replace(" ", "")) for ln in text.splitlines()
