@@ -72,27 +72,53 @@ fn inside(to: &Path, name: &str) -> Option<PathBuf> {
     (p != to).then_some(p)
 }
 
-fn unzip(archive: &Path, to: &Path) -> Result<(), String> {
+/// How much one mod's archive may unpack to: a small archive that unpacks to hundreds of gigabytes
+/// would fill the drive. Far above any Persona mod (texture packs included).
+#[derive(Clone, Copy)]
+struct Budget {
+    bytes: u64,
+    entries: u32,
+}
+
+const BUDGET: Budget = Budget { bytes: 8 << 30, entries: 100_000 };
+
+impl Budget {
+    fn entry(&mut self) -> std::io::Result<()> {
+        self.entries = self.entries.checked_sub(1).ok_or_else(|| std::io::Error::other("This mod has too many files to add."))?;
+        Ok(())
+    }
+
+    /// Writes one file, refusing it once the mod as a whole passes the limit.
+    fn write<R: std::io::Read + ?Sized>(&mut self, from: &mut R, path: &Path) -> std::io::Result<()> {
+        let n = std::io::copy(&mut std::io::Read::take(from, self.bytes + 1), &mut fs::File::create(path)?)?;
+        self.bytes = self.bytes.checked_sub(n).ok_or_else(|| std::io::Error::other("This mod unpacks to more than 8 GB."))?;
+        Ok(())
+    }
+}
+
+fn unzip(archive: &Path, to: &Path, mut budget: Budget) -> Result<(), String> {
     let file = fs::File::open(archive).map_err(|e| e.to_string())?;
     let mut zip = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
     for i in 0..zip.len() {
+        budget.entry().map_err(|e| e.to_string())?;
         let mut f = zip.by_index(i).map_err(|e| e.to_string())?;
-        let Some(path) = inside(to, f.name()) else { continue };
+        let name = f.name().map_err(|e| e.to_string())?.into_owned();
+        let Some(path) = inside(to, &name) else { continue };
         if f.is_dir() {
             fs::create_dir_all(&path).map_err(|e| e.to_string())?;
         } else {
             if let Some(p) = path.parent() {
                 fs::create_dir_all(p).map_err(|e| e.to_string())?;
             }
-            let mut out = fs::File::create(&path).map_err(|e| e.to_string())?;
-            std::io::copy(&mut f, &mut out).map_err(|e| e.to_string())?;
+            budget.write(&mut f, &path).map_err(|e| e.to_string())?;
         }
     }
     Ok(())
 }
 
-fn un7z(archive: &Path, to: &Path) -> Result<(), String> {
+fn un7z(archive: &Path, to: &Path, mut budget: Budget) -> Result<(), String> {
     sevenz_rust2::decompress_file_with_extract_fn(archive, to, |entry, reader, _| {
+        budget.entry()?;
         let Some(path) = inside(to, entry.name()) else { return Ok(true) };
         if entry.is_directory() {
             fs::create_dir_all(&path)?;
@@ -100,7 +126,7 @@ fn un7z(archive: &Path, to: &Path) -> Result<(), String> {
             if let Some(p) = path.parent() {
                 fs::create_dir_all(p)?;
             }
-            std::io::copy(reader, &mut fs::File::create(&path)?)?;
+            budget.write(reader, &path)?;
         }
         Ok(true)
     })
@@ -142,8 +168,8 @@ pub fn add(home: &Path, source: &Path) -> Result<String, String> {
     } else {
         fs::create_dir_all(&part).map_err(|e| e.to_string())?;
         match ext.as_str() {
-            "zip" => unzip(source, &part),
-            "7z" => un7z(source, &part),
+            "zip" => unzip(source, &part, BUDGET),
+            "7z" => un7z(source, &part, BUDGET),
             _ => Err("Choose a mod's folder, or its .zip or .7z. Unpack other archives first.".into()),
         }
     };
@@ -175,6 +201,25 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn an_archive_past_its_budget_is_refused() {
+        let home = temp("budget");
+        let zip_path = home.join("big.zip");
+        let mut w = zip::ZipWriter::new(fs::File::create(&zip_path).unwrap());
+        let opts = zip::write::SimpleFileOptions::default();
+        for name in ["a.bin", "b.bin"] {
+            w.start_file(name, opts).unwrap();
+            std::io::Write::write_all(&mut w, &[7u8; 600]).unwrap();
+        }
+        w.finish().unwrap();
+        let out = home.join("out");
+        let err = unzip(&zip_path, &out, Budget { bytes: 1000, entries: 10 }).unwrap_err();
+        assert!(err.contains("more than 8 GB"), "1200 bytes past a 1000-byte budget: {err}");
+        let err = unzip(&zip_path, &home.join("out2"), Budget { bytes: 10_000, entries: 1 }).unwrap_err();
+        assert!(err.contains("too many files"), "two entries past one: {err}");
+        assert!(unzip(&zip_path, &home.join("out3"), Budget { bytes: 1200, entries: 2 }).is_ok(), "exactly the budget fits");
     }
 
     #[test]
