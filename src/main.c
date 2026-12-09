@@ -329,6 +329,17 @@ static void live_poll(double t) {
         snprintf(path, sizeof path, "%s/live_%03d.ppm", dir ? dir : "build", g_live_nshot++);
         capture(path);
         fprintf(stderr, "persona: live shot %s at frame %u (%.1f s)\n", path, g_flips, t);
+#ifdef PERSONA_BAISER
+        int w, h;   /* and the GPU's own picture, at its scale, as live_NNN_gpu.ppm */
+        uint32_t *px = bpr_backend_screenshot(&w, &h);
+        FILE *f = px ? fopen((path[strlen(path) - 4] = 0, strcat(path, "_gpu.ppm")), "wb") : NULL;
+        if (f) {
+            fprintf(f, "P6\n%d %d\n255\n", w, h);
+            for (int i = 0; i < w * h; i++) fputc(px[i] & 0xFF, f), fputc(px[i] >> 8 & 0xFF, f), fputc(px[i] >> 16 & 0xFF, f);
+            fclose(f);
+        }
+        free(px);
+#endif
     }
     /* Here, after the shots, so a "shot" just before "quit" is written before the exit. */
     if (g_live_quit_at >= 0 && t >= g_live_quit_at) g_live_quit = 1;
