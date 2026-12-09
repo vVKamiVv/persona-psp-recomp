@@ -94,8 +94,11 @@ jobs:
             "-DCMAKE_C_FLAGS=-g0 -ffile-prefix-map=$GITHUB_WORKSPACE=persona" "-DCMAKE_CXX_FLAGS=-g0 -ffile-prefix-map=$GITHUB_WORKSPACE=persona"
           cmake --build build --parallel
           # Mac runners have a GPU: the renderer's features draw through Metal and are compared with software.
-          if [ "$RUNNER_OS" = macOS ]; then ctest --test-dir build --output-on-failure
-          else ctest --test-dir build --output-on-failure -E bpr_features; fi
+          ctest --test-dir build --output-on-failure -E bpr_features
+          if [ "$RUNNER_OS" = macOS ]; then
+            ctest --test-dir build --output-on-failure -R bpr_features -V | tee bpr.log
+            if grep -q "no GPU, skipped" bpr.log; then echo "::error::No GPU backend started on Metal"; exit 1; fi
+          fi
       - name: The setup kit
         run: launcher/scripts/setup-kit.sh build zig launcher/kit
       # The kit's own compile and link on a stand-in for the game's code: what the launcher does on the player's PC
