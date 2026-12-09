@@ -70,15 +70,18 @@ jobs:
           curl -sSfL -o zig.tar.xz "https://ziglang.org/download/$ZIG_VERSION/zig-${{ matrix.zig }}-$ZIG_VERSION.tar.xz"
           echo "${{ matrix.zig_sha256 }}  zig.tar.xz" | shasum -a 256 -c -
           mkdir zig && tar -xf zig.tar.xz -C zig --strip-components=1
-      # H.264 only, for the movies (LGPL-2.1, static, position-independent for the runtime library)
+      # H.264 only, for the movies (LGPL-2.1, static, position-independent for the runtime library; x86's
+      # inline assembly isn't, so it is off). For macOS, built for the same oldest system as the rest.
       - name: FFmpeg
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
         run: |
           curl -sSfL -o ffmpeg.tar.xz https://ffmpeg.org/releases/ffmpeg-4.4.5.tar.xz
           echo "$FFMPEG_SHA256  ffmpeg.tar.xz" | shasum -a 256 -c -
           tar -xf ffmpeg.tar.xz
           cd ffmpeg-4.4.5
           ./configure --prefix="$GITHUB_WORKSPACE/ffmpeg" --enable-pic --extra-cflags=-g0 --disable-everything \
-            --disable-programs --disable-doc --disable-network --disable-autodetect --disable-x86asm --disable-debug \
+            --disable-programs --disable-doc --disable-network --disable-autodetect --disable-x86asm --disable-inline-asm --disable-debug \
             --enable-decoder=h264 --enable-parser=h264 --disable-avformat --disable-avdevice --disable-avfilter \
             --disable-swscale --disable-swresample --disable-postproc --enable-static --disable-shared
           make -j"$(getconf _NPROCESSORS_ONLN)" && make install

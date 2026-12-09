@@ -25,6 +25,8 @@
 #define SECTOR    2048u
 #define MAX_PACKS 32
 #define MAX_DEPTH 16
+#define MAX_DIRS  4096      /* a damaged image's directories can point back at themselves */
+#define MAX_FILES 65536
 
 typedef struct {
     char       *path;       /* "PSP_GAME/USRDIR/sdata/SE_BOX.BIN" */
@@ -36,13 +38,16 @@ typedef struct {
 } disc_file;
 
 static disc_file *g_files;
-static int        g_nfiles, g_cap;
+static int        g_nfiles, g_cap, g_ndirs;
+static int       *g_changed, g_nchanged;  /* the changed files, by sector */
 static char      *g_packs[MAX_PACKS + 1];
 static int        g_npacks;
 
+static int lower(unsigned char c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
+
 static int same_nocase(const char *a, const char *b) {
     for (; *a && *b; a++, b++)
-        if ((*a | 0x20) != (*b | 0x20) && !(*a == '/' && *b == '\\') && !(*a == '\\' && *b == '/')) return 0;
+        if (lower(*a) != lower(*b) && !(*a == '/' && *b == '\\') && !(*a == '\\' && *b == '/')) return 0;
     return !*a && !*b;
 }
 
@@ -82,6 +87,7 @@ static uint8_t *read_file(const char *path, uint64_t *n) {
 static uint32_t le32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 
 static void add_file(const char *path, uint32_t lbn, uint32_t size) {
+    if (g_nfiles == MAX_FILES) return;
     if (g_nfiles == g_cap) {
         int cap = g_cap ? g_cap * 2 : 1024;
         disc_file *n = realloc(g_files, sizeof *n * (size_t)cap);
@@ -100,7 +106,7 @@ static void add_file(const char *path, uint32_t lbn, uint32_t size) {
 
 /* A directory's records, which never cross a sector: a zero length skips to the next one. */
 static void scan_dir(FILE *iso, uint32_t lbn, uint32_t size, const char *prefix, int depth) {
-    if (depth > MAX_DEPTH || size > (1u << 24)) return;
+    if (depth > MAX_DEPTH || size > (1u << 24) || ++g_ndirs > MAX_DIRS) return;
     uint8_t *d = read_all(iso, (uint64_t)lbn * SECTOR, size);
     if (!d) return;
     for (uint32_t at = 0; at < size;) {
@@ -180,10 +186,12 @@ typedef struct {
     int         npacks;
 } mod_ctx;
 
+static int other_region(const char *rel);
+
 static void find_packs(const char *full, const char *rel, int is_dir, void *ctx) {
     mod_ctx *m = ctx;
     const char *slash = strrchr(rel, '/');
-    if (is_dir || !same_nocase(slash ? slash + 1 : rel, "textures.ini") || m->npacks == MAX_PACKS) return;
+    if (is_dir || !same_nocase(slash ? slash + 1 : rel, "textures.ini") || m->npacks == MAX_PACKS || other_region(rel)) return;
     size_t dir_len = slash ? (size_t)(slash - rel) : 0;
     m->packs[m->npacks] = malloc(dir_len + 1);
     if (!m->packs[m->npacks]) return;
@@ -199,12 +207,8 @@ static void find_packs(const char *full, const char *rel, int is_dir, void *ctx)
     }
 }
 
-/* In one of this mod's texture packs, or in a folder for another region. */
-static int passed_over(const mod_ctx *m, const char *rel) {
-    for (int i = 0; i < m->npacks; i++) {
-        size_t n = strlen(m->packs[i]);
-        if (!n || (!strncmp(rel, m->packs[i], n) && rel[n] == '/')) return 1;
-    }
+/* In a folder for another region: mods often carry a copy per region. */
+static int other_region(const char *rel) {
     static const char *const other[] = { "jp", "jpn", "japan", "pal", "eu", "eur", "europe" };
     char part[256];
     for (const char *p = rel, *end; (end = strchr(p, '/')) != NULL; p = end + 1) {
@@ -217,6 +221,15 @@ static int passed_over(const mod_ctx *m, const char *rel) {
     return 0;
 }
 
+/* In one of this mod's texture packs, or in a folder for another region. */
+static int passed_over(const mod_ctx *m, const char *rel) {
+    for (int i = 0; i < m->npacks; i++) {
+        size_t n = strlen(m->packs[i]);
+        if (!n || (!strncmp(rel, m->packs[i], n) && rel[n] == '/')) return 1;
+    }
+    return other_region(rel);
+}
+
 /* How many of `rel`'s last parts `path` ends with. */
 static int parts_in_common(const char *path, const char *rel) {
     const char *a = path + strlen(path), *b = rel + strlen(rel);
@@ -227,7 +240,7 @@ static int parts_in_common(const char *path, const char *rel) {
         while (pb > rel && pb[-1] != '/') pb--;
         if ((size_t)(a - pa) != (size_t)(b - pb)) return parts;
         for (const char *x = pa, *y = pb; x < a; x++, y++)
-            if ((*x | 0x20) != (*y | 0x20)) return parts;
+            if (lower(*x) != lower(*y)) return parts;
         parts++;
         if (pa == path || pb == rel) return parts;
         a = pa - 1;
@@ -280,10 +293,18 @@ static void patch(mod_ctx *m, const char *full, const char *rel) {
         char *dot = strrchr(source, '.');
         if (dot) *dot = 0;
     }
+    /* the disc's files of that name, the ones sharing more of the patch's folders first */
+    int cand[16], parts[16], nc = 0;
+    for (int i = 0; i < g_nfiles && nc < 16; i++) {
+        if (!g_files[i].name || !same_nocase(g_files[i].name, source)) continue;
+        int p = parts_in_common(g_files[i].path, rel), j = nc++;
+        for (; j > 0 && parts[j - 1] < p; j--) cand[j] = cand[j - 1], parts[j] = parts[j - 1];
+        cand[j] = i;
+        parts[j] = p;
+    }
     int done = 0, taken = 0;
-    for (int i = 0; i < g_nfiles && !done; i++) {
-        disc_file *f = &g_files[i];
-        if (!f->name || !same_nocase(f->name, source)) continue;
+    for (int c = 0; c < nc && !done; c++) {
+        disc_file *f = &g_files[cand[c]];
         if (changed(f)) { taken = 1; continue; }
         uint8_t *orig = read_all(m->iso, (uint64_t)f->lbn * SECTOR, f->size);
         uint8_t *out = NULL;
@@ -337,7 +358,7 @@ void persona_mods_load(const char *iso) {
     if (fseeko(f, 16ll * SECTOR, SEEK_SET) == 0 && fread(pvd, 1, SECTOR, f) == SECTOR && pvd[0] == 1 &&
         !memcmp(pvd + 1, "CD001", 5))
         scan_dir(f, le32(pvd + 156 + 2), le32(pvd + 156 + 10), "", 0);
-    qsort(g_files, (size_t)g_nfiles, sizeof *g_files, by_lbn);
+    if (g_nfiles > 1) qsort(g_files, (size_t)g_nfiles, sizeof *g_files, by_lbn);
     for (char *line = strtok(copy, "\r\n"); line; line = strtok(NULL, "\r\n")) {
         const char *slash = strrchr(line, '/'), *back = strrchr(line, '\\');
         if (back > slash) slash = back;
@@ -348,26 +369,26 @@ void persona_mods_load(const char *iso) {
     }
     free(copy);
     fclose(f);
+    g_changed = malloc(sizeof *g_changed * (size_t)(g_nfiles ? g_nfiles : 1));
+    for (int i = 0; g_changed && i < g_nfiles; i++)
+        if (changed(&g_files[i]) && g_files[i].size) g_changed[g_nchanged++] = i;
 }
 
 const char *const *persona_mods_packs(void) { return (const char *const *)g_packs; }
 
 int persona_mods_open(uint32_t lbn, const uint8_t **mem, uint64_t *size, FILE **f, uint64_t *offset) {
-    int lo = 0, hi = g_nfiles - 1, at = -1;
-    while (lo <= hi) {                                    /* the last file starting at or before lbn */
+    int lo = 0, hi = g_nchanged - 1, at = -1;
+    while (lo <= hi) {                                    /* the last changed file starting at or before lbn */
         int mid = (lo + hi) / 2;
-        if (g_files[mid].lbn <= lbn) { at = mid; lo = mid + 1; }
+        if (g_files[g_changed[mid]].lbn <= lbn) { at = mid; lo = mid + 1; }
         else hi = mid - 1;
     }
-    /* empty files share the sector of the file after them: look at every file starting there */
-    for (int i = at; i >= 0 && g_files[i].lbn == g_files[at].lbn; i--) {
-        const disc_file *d = &g_files[i];
-        if (!changed(d) || lbn - d->lbn >= (d->size + SECTOR - 1) / SECTOR) continue;
-        *offset = (uint64_t)(lbn - d->lbn) * SECTOR;
-        *mem = d->mem;
-        *size = d->mem_size;
-        *f = d->host ? open_utf8(d->host) : NULL;
-        return d->mem || *f;
-    }
-    return 0;
+    if (at < 0) return 0;
+    const disc_file *d = &g_files[g_changed[at]];
+    if (lbn - d->lbn >= ((uint64_t)d->size + SECTOR - 1) / SECTOR) return 0;
+    *offset = (uint64_t)(lbn - d->lbn) * SECTOR;
+    *mem = d->mem;
+    *size = d->mem_size;
+    *f = d->host ? open_utf8(d->host) : NULL;
+    return d->mem || *f;
 }
