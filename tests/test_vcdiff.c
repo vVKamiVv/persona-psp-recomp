@@ -51,7 +51,7 @@ static const uint8_t PATCH[] = {
 static const char WANT[] = "ABCDxyzQQQQQABCDxyzQxyzQQQQQQQ!GHIJIJABCD" "xyzQok";
 
 static int apply(const uint8_t *src, size_t src_len, const uint8_t *p, size_t n, uint8_t **o, size_t *ol) {
-    int rc = vcdiff_apply(src, src_len, p, n, o, ol);
+    int rc = vcdiff_apply(src, src_len, p, n, 0, o, ol);
     CHECK(rc ? *o == NULL : *o != NULL);
     return rc;
 }
@@ -70,6 +70,11 @@ static void test_apply(void) {
     CHECK(apply(SRC, SRC_LEN, PATCH, sizeof PATCH, &o, &ol) == 0);
     CHECK(ol == strlen(WANT) && o && memcmp(o, WANT, ol) == 0);
     free(o);
+
+    /* The caller's cap: exactly the output fits, one byte less is refused. */
+    CHECK(vcdiff_apply(SRC, SRC_LEN, PATCH, sizeof PATCH, strlen(WANT), &o, &ol) == 0);
+    free(o);
+    CHECK(vcdiff_apply(SRC, SRC_LEN, PATCH, sizeof PATCH, strlen(WANT) - 1, &o, &ol) == VCDIFF_BAD && !o);
 
     memcpy(p, PATCH, sizeof p);
     p[SUM_AT + 3] ^= 1;                     /* the region check: the checksum no longer matches */

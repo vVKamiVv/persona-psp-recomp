@@ -19,7 +19,9 @@ void vcdiff_source_name(const uint8_t *patch, size_t n, char *out, size_t cap);
 
 /* Applies a VCDIFF patch to src. 0 and a malloc'd *out / *out_len on success; nonzero for a malformed
    patch, a secondary compressor (not supported), a copy outside the source, or a window whose
-   xdelta3 Adler-32 checksum doesn't match (a patch made for another region's file). */
-int vcdiff_apply(const uint8_t *src, size_t src_len, const uint8_t *patch, size_t n, uint8_t **out, size_t *out_len);
+   xdelta3 Adler-32 checksum doesn't match (a patch made for another region's file). A patch whose output
+   would pass max_out bytes is malformed (0: up to 1 GiB). */
+int vcdiff_apply(const uint8_t *src, size_t src_len, const uint8_t *patch, size_t n, size_t max_out,
+                 uint8_t **out, size_t *out_len);
 
 #endif
