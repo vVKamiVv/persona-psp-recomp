@@ -36,6 +36,8 @@ sha2 = "0.10"
 # the game ends with the launcher (src/play.rs)
 # the installer's Installed apps entry (src/install.rs)
 windows-registry = "0.6"
+# shortcuts through IShellLinkW: Unicode paths, which WScript.Shell turns into the ANSI code page (src/install.rs)
+windows = { version = "0.62", features = ["Win32_UI_Shell", "Win32_System_Com"] }
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
 
 [features]

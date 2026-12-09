@@ -321,30 +321,69 @@ enum Place<'a> {
 }
 
 impl Place<'_> {
-    fn script(&self) -> String {
-        match self {
-            Place::Menu => format!("(Join-Path ([Environment]::GetFolderPath('Programs')) '{SHORTCUT}')"),
-            Place::Desktop => format!("(Join-Path ([Environment]::GetFolderPath('Desktop')) '{SHORTCUT}')"),
-            Place::Folder(p) => format!("(Join-Path {} '{SHORTCUT}')", quoted(p)),
-        }
+    fn path(&self) -> Result<PathBuf, String> {
+        use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Programs};
+        let dir = match self {
+            Place::Menu => known_folder(&FOLDERID_Programs)?,
+            Place::Desktop => known_folder(&FOLDERID_Desktop)?,
+            Place::Folder(p) => p.to_path_buf(),
+        };
+        Ok(dir.join(SHORTCUT))
+    }
+}
+
+fn known_folder(id: &windows::core::GUID) -> Result<PathBuf, String> {
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::{SHGetKnownFolderPath, KF_FLAG_DEFAULT};
+    // SAFETY: the returned string is read once and freed with CoTaskMemFree, as the API asks.
+    unsafe {
+        let p = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None).map_err(|e| format!("Cannot find a system folder: {e}"))?;
+        let path = p.to_string().map(PathBuf::from).map_err(|e| e.to_string());
+        CoTaskMemFree(Some(p.0 as *const _));
+        path
     }
 }
 
 /// Creates the shortcut, or with `only_existing` re-points one that is already there.
 fn add_shortcut(place: &Place, program: &Path, only_existing: bool) -> Result<(), String> {
-    let folder = quoted(program.parent().unwrap_or(Path::new("")));
-    let guard = if only_existing { "if(Test-Path -LiteralPath $p)" } else { "if($true)" };
-    run(powershell(&format!(
-        "$p={};{guard}{{$s=(New-Object -ComObject WScript.Shell).CreateShortcut($p);$s.TargetPath={};$s.WorkingDirectory={folder};$s.Save()}}",
-        place.script(),
-        quoted(program)
-    )))
-    .map_err(|e| format!("Cannot create the shortcut: {e}"))
+    let link = place.path()?;
+    if only_existing && !link.exists() {
+        return Ok(());
+    }
+    write_link(&link, program).map_err(|e| format!("Cannot create the shortcut: {e}"))
+}
+
+/// A .lnk through IShellLinkW, so any characters in the paths survive.
+fn write_link(link: &Path, program: &Path) -> windows::core::Result<()> {
+    use windows::core::{Interface, HSTRING};
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoUninitialize, IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
+    };
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+    // SAFETY: COM calls on this thread; it is set up here when it wasn't, and only then taken down.
+    unsafe {
+        let ours = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+        let result = (|| {
+            let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+            l.SetPath(&HSTRING::from(program.as_os_str()))?;
+            if let Some(dir) = program.parent() {
+                l.SetWorkingDirectory(&HSTRING::from(dir.as_os_str()))?;
+            }
+            l.cast::<IPersistFile>()?.Save(&HSTRING::from(link.as_os_str()), true)
+        })();
+        if ours {
+            CoUninitialize();
+        }
+        result
+    }
 }
 
 fn remove_shortcut(place: &Place) -> Result<(), String> {
-    run(powershell(&format!("$p={};if(Test-Path -LiteralPath $p){{Remove-Item -LiteralPath $p}}", place.script())))
-        .map_err(|e| format!("Cannot remove the shortcut: {e}"))
+    let link = place.path()?;
+    match fs::remove_file(&link) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("Cannot remove the shortcut: {e}")),
+        _ => Ok(()),
+    }
 }
 
 #[cfg(test)]
@@ -411,8 +450,9 @@ mod tests {
     }
 
     #[test]
-    fn a_shortcut_survives_a_folder_with_a_quote_and_japanese_in_its_name() {
-        let dir = temp("ショート'カット");
+    fn a_shortcut_survives_a_folder_with_a_quote_and_other_scripts_in_its_name() {
+        // Korean and ŝ are outside both the Japanese and the English ANSI code pages
+        let dir = temp("ショート'カット 한글 ŝ");
         let program = dir.join(EXE);
         fs::write(&program, "x").unwrap();
         add_shortcut(&Place::Folder(&dir), &program, true).unwrap();

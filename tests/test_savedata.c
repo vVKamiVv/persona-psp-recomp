@@ -40,6 +40,13 @@ static void press_on(uint32_t update_nid, uint32_t buttons) {
 }
 static void press(uint32_t buttons) { press_on(0xD4B95FFB, buttons); }   /* sceUtilitySavedataUpdate */
 
+/* After a slot is chosen: "Saving…" for a second of updates, ignoring buttons, then
+ * "Save completed." until one is pressed. */
+static void through_done(void) {
+    for (int i = 0; i < 59; i++) press(CROSS);     /* presses during "Saving…" are ignored */
+    press(CROSS);
+}
+
 /* A V3 Yes/No message dialog starting on No, as Persona shows "Cancel load?"
  * after an empty load list, answered with `keys`; returns buttonPressed. */
 static uint32_t message(const char *text, const uint32_t *keys, int n) {
@@ -118,6 +125,7 @@ static uint32_t run(uint32_t mode, const char *save, const char *data) {
 
 int main(void) {
     remove(SLOT0);
+    remove(ROOT "/ms/PSP/SAVEDATA/ULUS104320001/PERSONA.SAV");
     remove(ROOT "/ms/PSP/SAVEDATA/ULUS10432SYSI/PERSONA.SAV");
     psp_mem_init();
     psp_cpu_reset();
@@ -135,15 +143,20 @@ int main(void) {
     press(CROSS);
     CHECK(psp_read32(PARAM + 0x1C) == 0x80110307u && closed());
 
-    run(5, "0000", "first");                       /* LISTSAVE starts on the first empty slot */
+    run(5, "0000", "first");                       /* LISTSAVE, focus 0: starts on the slot named */
     press(CROSS);
+    CHECK(status() == 2);                          /* "Saving…": nothing is answered yet */
+    press(CROSS);
+    CHECK(status() == 2);
+    through_done();
     CHECK(psp_read32(PARAM + 0x1C) == 0 && closed());
 
-    run(5, "0001", "second");                      /* starts on 0000 again, which is used */
+    run(5, "0000", "second");                      /* 0000 is used now */
     press(CROSS);                                  /* asks to overwrite, on "No" */
     CHECK(status() == 2);
     press(UP);                                     /* "Yes" */
     press(CROSS);
+    through_done();
     CHECK(psp_read32(PARAM + 0x1C) == 0 && closed());
     FILE *f = fopen(SLOT0, "rb");
     char got[16] = { 0 };
@@ -158,8 +171,25 @@ int main(void) {
 
     run(4, "", NULL);                              /* LISTLOAD lists 0000 only */
     press(CROSS);
+    through_done();
     CHECK(psp_read32(PARAM + 0x1C) == 0 && psp_read32(PARAM + 0x7C) == 6);
     CHECK(psp_read8(BUF) == 's' && psp_read8(PARAM + 0x4C) == '0' && psp_read8(PARAM + 0x4F) == '0');
+
+    run(5, "0001", "other");                       /* focus 0 on 0001: saved there, no question */
+    press(CROSS);
+    through_done();
+    run(4, "0001", NULL);                          /* and loading starts on it too */
+    press(CROSS);
+    through_done();
+    CHECK(psp_read32(PARAM + 0x1C) == 0 && psp_read8(BUF) == 'o' && psp_read8(PARAM + 0x4F) == '1');
+    run(4, "", NULL);                              /* focus 2, the last row: 0001 again */
+    psp_write32(PARAM + 0x5C8, 2);
+    psp_hle_call(0x9790B33C);                      /* (restarted with the focus set) */
+    psp_cpu.r[PSP_REG_A0] = PARAM;
+    psp_hle_call(0x50C4CD57);
+    press(CROSS);
+    through_done();
+    CHECK(psp_read8(PARAM + 0x4F) == '1');
 
     CHECK(run(1, "SYSI", "sys") == 0);             /* AUTOSAVE */
     CHECK(run(0, "SYSI", NULL) == 0 && psp_read32(PARAM + 0x7C) == 3);

@@ -213,9 +213,14 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       Back 3 for V3 or V2 with Yes/No, else 0; `DEFAULT_NO`; `NOCANCEL`; `buttonSwap` picks
       which of ✕/○ confirms). Persona passes size 708 (V3) and options 0x111.
     - **Slot picker** (LISTLOAD/LISTSAVE): rows show the save's own title and detail line,
-      kept in `PARAM.BIN` (the 0x504-byte sfoParam) beside each save, and its date. Loading
-      lists only used slots and starts on the newest; saving starts on the slot last used, else
-      the first empty one, and asks before overwriting. Back answers result 1.
+      kept in `PARAM.BIN` (the 0x504-byte sfoParam) beside each save, and its date. The list
+      starts where the param's focus field (0x5C8) says, with the firmware's nine modes; Persona
+      passes 0, the slot named in saveName, and names "0000" whatever was used last, so both lists
+      open on slot 1, as on a PSP. Loading lists only used slots; saving asks before overwriting.
+      After a choice, "Saving…" or "Loading…" stays up for 60 dialog updates (about a second),
+      then "Save completed." or "Load completed." until a button is pressed. Back answers
+      result 1. The hints name the PSP's buttons (✕, ○); the font also carries △, □, curly
+      quotes, dashes, the ellipsis, × and é.
     - A dialog stays VISIBLE until answered, then reports VISIBLE once more and QUIT.
     - **Result**: Main menu → LOAD GAME with no saves shows "There is no save data.", then the
       game's own "Cancel load?" (Yes/No, on No); No reopens the list. `ctest` drives the picker
@@ -1199,8 +1204,6 @@ Open issues:
 - Movies: only one movie at a time is modelled. (The decoder is drained at the end since item 47.)
 - `sceAudioChangeChannelVolume` is ignored, and ATRAC streaming (`AddStreamData` into a
   partial buffer) is not modelled. Persona loads each track whole.
-- System dialogs skip the firmware's "Saving…"/"Completed" screens and the savedata focus
-  field; the panel's hints name the keyboard keys, not the pad buttons.
 - A headless freeze (2026-12-04): opening Command > Skills right after escaping a battle with
   two party members knocked out hung one run (one host core busy, no frames). It did not happen
   again in four more tries. It may have been the lost-shot limit (item 28), which looks the same

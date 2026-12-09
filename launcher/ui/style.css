@@ -111,7 +111,8 @@ main { position: relative; z-index: 1; flex: 1 1 auto; min-height: 0; }
 
 /* Saves */
 .slots { display: flex; flex-direction: column; gap: 8px; }
-.slot { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 14px; align-items: center; background: var(--card); border: 1px solid var(--card-line); padding: 11px 14px; animation: rise .6s ease-out both; }
+.slot { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 14px; align-items: center; background: var(--card); border: 1px solid var(--card-line); padding: 11px 14px; }
+.slot.rise-in { animation: rise .6s ease-out both; }
 .slot.latest { border-color: var(--pink); }
 .slot-n { width: 56px; height: 56px; background: var(--chip); border: 1px solid #6a5a8a; display: flex; align-items: center; justify-content: center; font: 700 22px var(--cond); color: var(--lilac); }
 .slot-place { font: 600 20px var(--cond); }
