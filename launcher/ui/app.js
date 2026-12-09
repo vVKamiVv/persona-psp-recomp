@@ -161,6 +161,7 @@ function render() {
   $('sel-name').textContent = ROWS[sel].name;
   $('sel-desc').textContent = ROWS[sel].desc;
   $('pack-pick').disabled = !gpu;
+  $('pack-clear').hidden = !s.texture_pack;
   $('pack-path').textContent = s.texture_pack ? 'Texture pack: ' + s.texture_pack : 'No texture pack (PPSSPP packs for this game work unchanged).';
 
   // Controls
@@ -303,6 +304,11 @@ function wire() {
     const dir = await pickFolder('A PPSSPP texture pack for Persona (the folder with textures.ini)');
     if (!dir) return;
     state.settings.texture_pack = dir;
+    saveSettings();
+    render();
+  };
+  $('pack-clear').onclick = () => {
+    state.settings.texture_pack = '';
     saveSettings();
     render();
   };
