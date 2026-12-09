@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.1.2 (2026-12-09)
+
+Security fixes from a review of 0.1.1.
+
+- **Safer releases.** The Linux and macOS builds now use a fixed, checked version of the tool that signs updates,
+  and only the final upload step can change a release, so a compromised download can't publish a signed update.
+- **Mods.** A broken or hostile mod can no longer fill your drive (an archive stops unpacking past 8 GB or 100,000
+  files), make the game use gigabytes of memory (a patch's output is capped at the size the game reads), or hang
+  the game at start (linked folders inside a mod are skipped).
+- **Launcher.** Its zip library moves from version 2 to 9.
+
 ## v0.1.1 (2026-12-09)
 
 - **Linux and macOS.** An AppImage for Linux (glibc 2.35 or later) and an app for Apple Silicon Macs (macOS 11 or
