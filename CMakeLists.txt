@@ -14,29 +14,12 @@ set(PSPRECOMP_REAL_THREADS ON CACHE BOOL "Cooperative host threads (required by 
 add_subdirectory(external/psprecomp)
 add_subdirectory(third_party/at3_standalone)   # LGPL-2.1+: the music decoder
 
-# C generated from the player's own EBOOT by `allegrexrecomp emit` (see README).
-file(GLOB PERSONA_GENERATED CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/generated/*.c)
-if(NOT PERSONA_GENERATED)
-    message(FATAL_ERROR "generated/ is empty: run allegrexrecomp emit first (see README).")
-endif()
-
-add_library(persona_generated STATIC ${PERSONA_GENERATED})
-target_include_directories(persona_generated PRIVATE ${CMAKE_SOURCE_DIR}/generated)
-target_link_libraries(persona_generated PUBLIC psprecomp)
-if(MSVC)
-    # Generated code is machine-translated: signed/unsigned and unused-label noise is expected.
-    target_compile_options(persona_generated PRIVATE /W1)
-endif()
-# Records function entries and the last loop branch, so a hang or crash says where it was. Slower.
-option(PERSONA_TRACE "Build the generated code with psprecomp's function trace" OFF)
-if(PERSONA_TRACE)
-    target_compile_definitions(persona_generated PRIVATE PSPRECOMP_TRACE)
-endif()
-
-add_executable(persona src/main.c src/hle_persona.c src/io_persona.c src/mpeg_persona.c src/atrac_persona.c src/savedata_persona.c src/audio_persona.c src/overlay_persona.c src/camera_persona.c src/ppsspp_save.c)
-target_link_libraries(persona PRIVATE persona_generated at3_standalone allegrex_core)
+# The port's own code, the host: everything but the game's. It builds without the game, so CI and
+# the release's setup kit (launcher/scripts/setup-kit.ps1) take it from here.
+add_library(persona_host OBJECT src/main.c src/hle_persona.c src/io_persona.c src/mpeg_persona.c src/atrac_persona.c src/savedata_persona.c src/audio_persona.c src/overlay_persona.c src/camera_persona.c src/ppsspp_save.c)
+target_link_libraries(persona_host PUBLIC psprecomp at3_standalone allegrex_core)
 if(WIN32)
-    target_link_libraries(persona PRIVATE winmm)
+    target_link_libraries(persona_host PUBLIC winmm)
 endif()
 
 # Movies need FFmpeg's H.264 decoder: point FFMPEG_DIR at a folder with include/ and lib/
@@ -45,11 +28,11 @@ set(FFMPEG_DIR "" CACHE PATH "FFmpeg (avcodec, avutil) with include/ and lib/")
 if(FFMPEG_DIR)
     find_library(AVCODEC_LIB NAMES avcodec PATHS ${FFMPEG_DIR}/lib NO_DEFAULT_PATH REQUIRED)
     find_library(AVUTIL_LIB  NAMES avutil  PATHS ${FFMPEG_DIR}/lib NO_DEFAULT_PATH REQUIRED)
-    target_include_directories(persona PRIVATE ${FFMPEG_DIR}/include)
-    target_compile_definitions(persona PRIVATE PERSONA_HAVE_FFMPEG)
-    target_link_libraries(persona PRIVATE ${AVCODEC_LIB} ${AVUTIL_LIB})
+    target_include_directories(persona_host PRIVATE ${FFMPEG_DIR}/include)
+    target_compile_definitions(persona_host PRIVATE PERSONA_HAVE_FFMPEG)
+    target_link_libraries(persona_host PUBLIC ${AVCODEC_LIB} ${AVUTIL_LIB})
     if(WIN32)
-        target_link_libraries(persona PRIVATE bcrypt)
+        target_link_libraries(persona_host PUBLIC bcrypt)
     endif()
 endif()
 
@@ -60,8 +43,31 @@ if(PERSONA_BAISER_DIR)
     set(BPR_PSPRECOMP_DIR ${CMAKE_SOURCE_DIR}/external/psprecomp CACHE PATH "" FORCE)
     set(BPR_BUILD_TESTS OFF CACHE BOOL "" FORCE)
     add_subdirectory(${PERSONA_BAISER_DIR} baiser)
-    target_link_libraries(persona PRIVATE baiser)
-    target_compile_definitions(persona PRIVATE PERSONA_BAISER)
+    target_link_libraries(persona_host PUBLIC baiser)
+    target_compile_definitions(persona_host PRIVATE PERSONA_BAISER)
+endif()
+
+# The game: C generated from the player's own EBOOT by `allegrexrecomp emit` (see README), linked
+# with the host. Without generated/ only the host, the recompiler and the tests are built.
+file(GLOB PERSONA_GENERATED CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/generated/*.c)
+option(PERSONA_HOST_ONLY "Build only the host, even with generated/ there" OFF)
+if(PERSONA_GENERATED AND NOT PERSONA_HOST_ONLY)
+    add_library(persona_generated STATIC ${PERSONA_GENERATED})
+    target_include_directories(persona_generated PRIVATE ${CMAKE_SOURCE_DIR}/generated)
+    target_link_libraries(persona_generated PUBLIC psprecomp)
+    if(MSVC)
+        # Generated code is machine-translated: signed/unsigned and unused-label noise is expected.
+        target_compile_options(persona_generated PRIVATE /W1)
+    endif()
+    # Records function entries and the last loop branch, so a hang or crash says where it was. Slower.
+    option(PERSONA_TRACE "Build the generated code with psprecomp's function trace" OFF)
+    if(PERSONA_TRACE)
+        target_compile_definitions(persona_generated PRIVATE PSPRECOMP_TRACE)
+    endif()
+    add_executable(persona)
+    target_link_libraries(persona PRIVATE persona_host persona_generated)
+else()
+    message(STATUS "generated/ is empty: building the host without the game (see README to add it)")
 endif()
 
 # Host-side tests: no game code, so they run without generated/ being linked in.

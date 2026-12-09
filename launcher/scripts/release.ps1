@@ -74,7 +74,7 @@ try {
   Remove-Item Env:CFLAGS, Env:CXXFLAGS -ErrorAction SilentlyContinue
 }
 # the kit takes every object in this folder: none left from a source that has gone
-Remove-Item -LiteralPath (Join-Path $build "CMakeFiles\persona.dir") -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath (Join-Path $build "CMakeFiles\persona_host.dir") -Recurse -Force -ErrorAction SilentlyContinue
 Invoke-Native "Building the game" { cmake --build $build --target persona allegrexrecomp }
 
 # 2. The setup kit, and the zip of it the Setup carries
