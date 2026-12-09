@@ -96,7 +96,7 @@ jobs:
           # Mac runners have a GPU: the renderer's features draw through Metal and are compared with software.
           ctest --test-dir build --output-on-failure -E bpr_features
           if [ "$RUNNER_OS" = macOS ]; then
-            ctest --test-dir build --output-on-failure -R bpr_features -V | tee bpr.log
+            set -o pipefail; ctest --test-dir build --output-on-failure -R bpr_features -V | tee bpr.log
             if grep -q "no GPU, skipped" bpr.log; then echo "::error::No GPU backend started on Metal"; exit 1; fi
           fi
       - name: The setup kit
