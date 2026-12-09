@@ -1,14 +1,16 @@
 <div align="center">
 
-<img src="docs/readme/hero.svg" width="100%" alt="Persona PSP recomp. Shin Megami Tensei: Persona, PSP, ULUS-10432. Persona, rebuilt to run natively on your PC: the PSP remake, recompiled ahead of time into a native program, with no emulator in between and an optional GPU renderer for sharper pictures.">
+<img src="docs/readme/hero.svg" width="100%" alt="Persona PSP recomp. Shin Megami Tensei: Persona, PSP, ULUS-10432. Persona, rebuilt to run natively on your PC: the PSP remake, recompiled ahead of time into a native program, with no emulator in between and a GPU renderer for sharper pictures.">
 
-<a href="https://github.com/vVKamiVv/persona-psp-recomp/releases/latest"><img src="docs/readme/button-download.svg" height="44" alt="Download for Windows"></a>
+<a href="https://github.com/vVKamiVv/persona-psp-recomp/releases/latest"><img src="docs/readme/button-download.svg" height="44" alt="Download"></a>
 <a href="#building-from-source"><img src="docs/readme/button-build.svg" height="44" alt="Build it yourself"></a>
 <a href="https://github.com/vVKamiVv/persona-psp-recomp/issues"><img src="docs/readme/button-issues.svg" height="44" alt="Report an issue"></a>
 
 </div>
 
 # Persona PSP recomp
+
+Website: [vvkamivv.github.io/persona-psp-recomp](https://vvkamivv.github.io/persona-psp-recomp/), with screenshots.
 
 *Shin Megami Tensei: Persona* (PSP, ULUS-10432), recompiled into a native PC program. Built on
 [psprecomp](https://github.com/sp00nznet/psprecomp) through a [fork](https://github.com/vVKamiVv/psprecomp)
@@ -26,19 +28,31 @@ whose fixes are offered upstream ([#43](https://github.com/sp00nznet/psprecomp/p
 
 ## Play
 
-1. Download `Persona-Setup.exe` from the [latest release](https://github.com/vVKamiVv/persona-psp-recomp/releases/latest) and run it.
-   [RecompLauncher](https://recomplauncher.com) can install it too, and the zip is a portable copy.
+1. From the [latest release](https://github.com/vVKamiVv/persona-psp-recomp/releases/latest):
+   - **Windows:** `Persona-Setup.exe`. The zip is a portable copy.
+   - **Linux:** `Persona-x86_64.AppImage`.
+   - **macOS** (Apple Silicon): the `macos-arm64` zip. The first start is blocked once: allow it in System Settings,
+     Privacy & Security.
+
+   [RecompLauncher](https://recomplauncher.com) can install it too.
 2. On **Setup**, choose your `.iso` of the US release (ULUS-10432). The game is built in about a minute.
 3. Press **Play**.
 
-Needs 64-bit Windows 10 or later and about 1.4 GB of disk space. Saves and settings are kept in
-`%APPDATA%\Persona PSP Recomp`, also after uninstalling.
+Needs 64-bit Windows 10 or later, a Linux with glibc 2.35 or later (Ubuntu 22.04, SteamOS) or macOS 11 or later,
+and about 1.4 GB of disk space. Saves and settings are kept in `%APPDATA%\Persona PSP Recomp` on Windows (also
+after uninstalling), `~/.local/share/persona-psp-recomp` on Linux and
+`~/Library/Application Support/Persona PSP Recomp` on macOS.
+
+**Mods** from [GameBanana](https://gamebanana.com/games/12961) go on the launcher's Mods screen, as their `.zip`,
+`.7z` or folder: texture packs, replacement files and `.xdelta` patches. Each mod is a folder in `mods` beside the
+saves (under RecompLauncher, its "Open Mods Folder"). Mods that change the game's code (a patched EBOOT) aren't
+supported.
 
 <img src="docs/readme/stripes.svg" width="100%" alt="">
 
 ## What the port adds
 
-<img src="docs/readme/features.svg" width="100%" alt="8×: the GPU renderer draws up to 8 times the PSP's 480×272, with MSAA and no dithering. 60+: in-between frames follow the game's own camera on displays above 60 Hz. 0.997: the software renderer, the default, matches PPSSPP across 78 scenes; title screens match exactly. 2-way: saves from PPSSPP can be imported.">
+<img src="docs/readme/features.svg" width="100%" alt="8×: the GPU renderer draws up to 8 times the PSP's 480×272, with MSAA and no dithering. 60+: in-between frames follow the game's own camera on displays above 60 Hz. 0.997: at 1× the GPU draws what the software renderer does, which matches PPSSPP across 78 scenes. 2-way: saves from PPSSPP can be imported.">
 
 <img src="docs/readme/stripes.svg" width="100%" alt="">
 
@@ -48,16 +62,18 @@ Needs 64-bit Windows 10 or later and about 1.4 GB of disk space. Saves and setti
 
 | Area | State | |
 |---|:-:|---|
-| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Launcher** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | Install, setup from the disc image, play and uninstall. Self-update is first tried with the next release. |
+| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Launcher** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | Install, setup from the disc image, play and uninstall. Self-update is first tried from v0.1.0 to v0.1.1. |
 | <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Boot, title screen, menus** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works |  |
 | <img src="docs/readme/moon-half.svg" width="22" align="top" alt=""> **Story** | <img src="docs/readme/bar-limits.svg" width="90" alt=""><br>With limits | From a new game through SEBEC into the other world's St. Hermelin, the Velvet Room included. |
 | <img src="docs/readme/moon-new.svg" width="22" align="top" alt=""> **The rest of the game** | <img src="docs/readme/bar-none.svg" width="90" alt=""><br>Not tested | Reports are welcome. |
 | <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Saves** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | Agastya Tree saves, loading and Suspend. |
 | <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **PPSSPP saves** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | Imported from the launcher's Saves screen. |
 | <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **System dialogs** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | The save list and messages, with the firmware's "Saving…" and "completed" screens. |
-| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Graphics** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | Matches PPSSPP at 0.997 over 78 scenes. |
+| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Graphics** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | The GPU renderer; software when no GPU backend starts. |
 | <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Music and sound** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works |  |
 | <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Movies** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works |  |
+| <img src="docs/readme/moon-half.svg" width="22" align="top" alt=""> **Mods** | <img src="docs/readme/bar-limits.svg" width="90" alt=""><br>With limits | Texture packs, replacement files and `.xdelta` patches; tried with GameBanana mods, not played through. |
+| <img src="docs/readme/moon-new.svg" width="22" align="top" alt=""> **Linux and macOS** | <img src="docs/readme/bar-none.svg" width="90" alt=""><br>Not tested | Built and link-checked in CI; not played yet. Reports are welcome. |
 
 Details are in [docs/research.md](docs/research.md).
 
@@ -65,17 +81,18 @@ Details are in [docs/research.md](docs/research.md).
 
 ## Renderer
 
-*Two ways to see Mikage-cho.* The software renderer is the default and the reference. The GPU
-renderer, [BaiserPortableRenderer](https://github.com/vVKamiVv/BaiserPortableRenderer), is a project
-of its own, so other PSP recomps can use it.
+*Two ways to see Mikage-cho.* The GPU renderer,
+[BaiserPortableRenderer](https://github.com/vVKamiVv/BaiserPortableRenderer), draws the game; psprecomp's software
+renderer, the reference, takes over when no GPU backend starts. The GPU renderer is a project of its own, so other
+PSP recomps can use it.
 
-| Software renderer | GPU renderer (Direct3D 12 or Vulkan) |
+| GPU renderer (Direct3D 12, Vulkan or Metal) | Software renderer |
 |---|---|
-| 480×272, as on the PSP | Up to 8× the resolution, with MSAA |
-| Matches PPSSPP at 0.997 over 78 scenes | The same picture as the software at 1×, pixel for pixel |
-| | Smooth gradients, in-between frames above 60 Hz, PPSSPP texture packs |
+| Up to 8× the resolution, with MSAA | 480×272, as on the PSP |
+| The same picture as the software at 1×, pixel for pixel | Matches PPSSPP at 0.997 over 78 scenes |
+| Smooth gradients, anisotropic filtering, in-between frames above 60 Hz, texture packs | |
 
-Both are chosen on the launcher's Graphics screen.
+All of it is set on the launcher's Graphics screen.
 
 <img src="docs/readme/stripes.svg" width="100%" alt="">
 
@@ -93,8 +110,8 @@ can't be shared.
 
 **Do my PPSSPP saves carry over?** Yes, from the launcher's Saves screen.
 
-**Linux, Steam Deck or Mac?** Linux builds from source, and macOS builds in CI; neither is tested
-yet, and the launcher's releases are Windows only for now.
+**Linux, Steam Deck or Mac?** Yes: an AppImage for Linux and an app for Apple Silicon Macs, both new and
+not played through yet.
 
 **How can I help?** Play past SEBEC and [report](https://github.com/vVKamiVv/persona-psp-recomp/issues) what breaks.
 
@@ -147,11 +164,14 @@ cmake --build build/game --config Release --target persona
   packages: `libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev
   libxfixes-dev libwayland-dev libxkbcommon-dev libdecor-0-dev libegl-dev libdrm-dev libgbm-dev
   libasound2-dev libpulse-dev libpipewire-0.3-dev libudev-dev`. FFmpeg is optional, as on Windows.
-  Headless pictures match the Windows build byte for byte. macOS is not built or tested.
+  Headless pictures match the Windows build byte for byte. macOS builds in CI; it is not played yet.
 - **Without the game**: with `generated/` empty (or `-DPERSONA_HOST_ONLY=ON`), CMake builds the port's
   own code (`persona_host`), `allegrexrecomp` and the tests, but not `persona`. CI
   ([.github/workflows/ci.yml](.github/workflows/ci.yml)) builds that way on Windows, Linux and macOS,
   and builds and tests the launcher on all three.
+- **Linux and macOS releases**: `-DPERSONA_RUNTIME_SHARED=ON` builds the renderer, SDL3 and FFmpeg as one
+  shared library, so the player's zig links only C; `launcher/scripts/setup-kit.sh` makes the setup kit, and
+  [.github/workflows/release-unix.yml](.github/workflows/release-unix.yml) packages both systems.
 
 ## Running
 
@@ -177,6 +197,10 @@ screens the PSP itself would draw (the save/load slot list, Yes/No messages) app
 over the game; Z (pad A) confirms and X (pad B) goes back, as the game's own prompts say ✕ and ○.
 
 Options, all off by default:
+- `PERSONA_MODS=<folders>`, one per line, the first winning a file: texture packs (a folder with
+  `textures.ini`, GPU renderer only), files named like the disc's, which replace them, and `.xdelta` or
+  `.vcdiff` patches for single disc files (src/mods_persona.c, item 52). Folders named JP, JPN, Japan, PAL,
+  EU, EUR or Europe are passed over. The launcher sets it from the mods switched on in `<home>/mods`.
 - `PERSONA_IMPORT_PPSSPP=<folder>` imports PPSSPP's saves the first time the game reads or writes
   a save. The folder is PPSSPP's memory stick or its `PSP/SAVEDATA`. PPSSPP keeps Persona's saves
   encrypted; the port decrypts them into its own folder and leaves saves it already has
@@ -189,13 +213,15 @@ Options, all off by default:
 ### GPU renderer
 
 In the `PERSONA_BAISER_DIR` build:
-- `PERSONA_RENDERER=baiser` draws the game on the GPU (Direct3D 12 or Vulkan). Without it, or
+- `PERSONA_RENDERER=baiser` draws the game on the GPU (Direct3D 12, Vulkan or Metal). Without it, or
   when no GPU is found (`persona: no GPU backend, drawing in software`), the software renderer
-  draws as before. VRAM, which the game's CPU and the screenshots read, gets the GPU's picture
-  when it is read (item 44).
+  draws as before. The launcher always sets it. VRAM, which the game's CPU and the screenshots
+  read, gets the GPU's picture when it is read (item 44).
 - `PERSONA_SCALE=<1-8>` draws at that many times 480×272 (default 1). `0` picks the smallest
   whole multiple that covers the display's height (8 on a 2160-pixel-high display).
 - `PERSONA_MSAA=<2|4|8>` turns on multisample anti-aliasing, reduced to what the GPU supports.
+- `PERSONA_ANISOTROPY=<2-16>` turns on anisotropic filtering with that many samples, so floors and
+  walls seen at a slant stay sharp.
 - `PERSONA_FULL_COLOUR=1` leaves out the PSP's dithering, so gradients are smooth.
 - `PERSONA_SMOOTH=1` draws frames in between the game's, so a display faster than the game's
   frame rate gets a new picture at every refresh (items 42, 43, 49). In the dungeon, walks, side
@@ -365,6 +391,10 @@ its code is not shipped.
    `%USERPROFILE%\.persona-psp-recomp`.
 3. Upload `Persona-Setup.exe`, its `.sig`, `latest.json`, the zip and `SHA256SUMS.txt` to the GitHub
    release `v<version>`. Installed launchers find it through `releases/latest/download/latest.json`.
+4. Publishing the release starts [release-unix.yml](.github/workflows/release-unix.yml): it builds the
+   Linux AppImage and the macOS app with BaiserPortableRenderer v0.1.0, checks that the kit links, uploads
+   them with RecompLauncher's downloads and adds them to `latest.json`. It signs with the same updater key,
+   kept in the repository's secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 
 ## License
 

@@ -14,5 +14,5 @@
 <text x="46" y="190" class="j" font-size="56" fill="#f2f2f2" letter-spacing="-1">Persona, rebuilt to run</text>
 <text x="46" y="250" class="j" font-size="56" fill="#f2f2f2" letter-spacing="-1">natively on your PC</text>
 <text x="48" y="300" class="j4" font-size="19" fill="#d4cbe6">The PSP remake, recompiled ahead of time into a native program.</text>
-<text x="48" y="328" class="j4" font-size="19" fill="#d4cbe6">No emulator in between, and an optional GPU renderer for sharper pictures.</text>
+<text x="48" y="328" class="j4" font-size="19" fill="#d4cbe6">No emulator in between, and a GPU renderer for sharper pictures.</text>
 <rect y="400" width="1280" height="40" fill="url(#st)" class="zz"/></svg>

@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.1.1 (2026-12-09)
+
+- **Linux and macOS.** An AppImage for Linux (glibc 2.35 or later) and an app for Apple Silicon Macs (macOS 11 or
+  later), with the same setup and self-update as on Windows. Both are new and not played through yet. Macs draw on
+  the GPU through Metal.
+- **Mods.** A new Mods screen adds mods from their .zip, .7z or folder and switches them on and off. Texture packs,
+  replacement files and .xdelta patches work, as GameBanana's Persona mods come; mods that change the game's code
+  don't.
+- **GPU renderer by default.** The game draws with the GPU; the software renderer takes over when no GPU backend
+  starts.
+- **Anisotropic filtering.** A new Graphics setting (off, 2× to 16×) keeps floors and walls seen at a slant sharp.
+- **System dialogs.** The save and load lists start on the slot the game asks for, show "Saving…" / "Loading…" and
+  the "Save completed." / "Load completed." screens as on the PSP, and name the PSP's buttons.
+- **Launcher.** Shortcuts work in folders with any characters in their names, settings written as text in
+  `settings.json` load instead of resetting, and the Graphics and Saves rows no
+  longer replay their animation on every click.
+
 ## v0.1.0 (2026-12-09)
 
 The first release: a launcher that builds the game from your own copy and starts it.

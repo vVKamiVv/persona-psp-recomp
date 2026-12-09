@@ -1200,6 +1200,106 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - The Velvet Room has been tested (2026-12-08, same setup): spell cards from Contact,
       fusion and Take on Persona worked.
 
+52. **Mods, anisotropic filtering, Linux and macOS packages, and Metal** (2026-12-09).
+    - **Mods** (`src/mods_persona.c`, `src/vcdiff.c`, `src/io_persona.c`, `launcher/src/mods.rs`):
+      - The launcher keeps each mod as a folder under `<home>/mods` (under RecompLauncher,
+        `{data}/mods`, opened by its "Open Mods Folder" action). Mods are added from a folder,
+        `.zip` or `.7z`; archive entries containing `..` or `:` are skipped and any folder
+        containing `<home>/mods` is rejected. A lone top-level folder inside an added mod (ignoring
+        `__MACOSX`) is lifted one level unless its name is a region or disc folder (`jp`, `jpn`,
+        `japan`, `pal`, `eu`, `eur`, `europe`, `psp_game`, `usrdir`, `sysdir`, `sdata`, `pack`,
+        `movie`). Mods are ordered case-insensitively by folder name, disabled ones listed in
+        `Settings::mods_off`, and enabled folder paths are passed to the game in `PERSONA_MODS`
+        (one UTF-8 path per line, first mod winning a file).
+      - Because Persona reads the disc by sector (`disc0:/sce_lbn<lba>_size<n>`) rather than by
+        path, `persona_mods_load` reads the ISO 9660 Primary Volume Descriptor at sector 16
+        (offset 0x8000, `"CD001"`) and walks its directory tree (capped at depth 16, 4,096
+        directories, 65,536 files, 16 MiB per directory) to map each disc path to its `(lbn,
+        size)`, sorted by `lbn` with `;version` suffixes stripped.
+      - Each mod folder is walked twice (depth cap 16). The first walk (`find_packs`) collects
+        folders holding `textures.ini` (up to 32 across all mods), skipping paths inside
+        other-region folders; `src/main.c` passes these to `bpr_backend_texture_packs` ahead of
+        `PERSONA_TEXTURES` / `ms/PSP/TEXTURES/ULUS10432`. The second walk (`use_file`) skips files
+        inside those texture-pack folders and any path with a directory named `jp`, `jpn`, `japan`,
+        `pal`, `eu`, `eur` or `europe` (ASCII case-insensitive).
+      - Replacement files match the disc table by basename (ASCII case-insensitive), choosing the
+        unique file sharing the most trailing path components (`parts_in_common`); ties and files
+        already claimed by an earlier mod are skipped.
+      - `.xdelta` and `.vcdiff` patches are decoded by `src/vcdiff.c` (RFC 3284 default code table,
+        `VCD_SOURCE` and `VCD_TARGET` windows, xdelta3's window flag `0x04` per-window Adler-32
+        checksum, 1 GiB output cap; secondary compression and custom code tables rejected; covered
+        by `test_vcdiff`). The target name comes from xdelta3's application header (`source` field)
+        or falls back to the patch's basename without its extension. Matching disc files are ranked
+        by trailing path components shared with `<patch folder>/<source>` (top 16 kept) and tried
+        in order against the original ISO bytes; a patch for another region fails its Adler-32
+        check and is skipped. Successful patches keep their output buffer in memory.
+      - Indices of modified non-empty files are stored in `g_changed` by `lbn`. On an LBN open,
+        `persona_mods_open` binary-searches `g_changed` for the file covering `lbn`; `io_persona.c`
+        serves reads from the patched buffer or host file at `(lbn - file.lbn) * 2048 + pos`,
+        zero-padding reads past the end of a shorter mod file up to the game's requested window
+        size. Mods that alter `EBOOT.BIN` have no effect because the executable is recompiled ahead
+        of time during setup.
+    - **GPU renderer default, anisotropic filtering and settings** (`src/main.c`,
+      `launcher/src/home.rs`, `launcher/ui/app.js`, `launcher/recomplauncher.json`):
+      - The launcher removed the renderer toggle and always sets `PERSONA_RENDERER=baiser`. In
+        `src/main.c`, if `bpr_backend.init(480, 272)` fails, the port logs
+        `persona: no GPU backend, drawing in software` and falls back to psprecomp's software
+        renderer.
+      - `PERSONA_ANISOTROPY=<2..16>` calls `bpr_backend_anisotropy`, wired to a new Graphics and
+        RecompLauncher setting (Off = 1, 2×, 4×, 8×, 16×; off by default).
+      - `home::load` parses `settings.json` as a JSON value and converts string values (`"4"`,
+        `"true"`) to numbers and booleans according to
+        `Settings::default()`, while `#[serde(default)]` ignores removed or unknown keys (such as
+        v0.1.0's `renderer`) instead of resetting the file.
+      - In `PERSONA_BAISER` builds, `PERSONA_LIVE`'s `shot` also writes `live_NNN_gpu.ppm` from
+        `bpr_backend_screenshot` at the GPU's resolution beside the 480x272 VRAM capture.
+    - **Shared runtime, Linux and macOS packages, and exporting `psprecomp`** (`CMakeLists.txt`,
+      `cmake/persona_runtime.c`, `launcher/scripts/setup-kit.sh`,
+      `.github/workflows/release-unix.yml`, `launcher/src/setup.rs`, `launcher/src/lib.rs`):
+      - Host sources were split into the `persona_host` object library so CMake builds the host,
+        `allegrexrecomp` and tests without `generated/` (`PERSONA_HOST_ONLY`), used by
+        `.github/workflows/ci.yml` on Windows, Linux and macOS.
+      - `-DPERSONA_RUNTIME_SHARED=ON` enables position-independent code and links `baiser`,
+        `baiser_prims`, `baiser_deps`, `SDL3::SDL3-static`, `avcodec` and `avutil` into one shared
+        library (`libpersona_runtime.so` on Linux, `libpersona_runtime.dylib` on macOS, linked as
+        C++ via `cmake/persona_runtime.c`) so the `zig cc` shipped in the setup kit links only C on
+        the player's machine, without a C++ library or Apple's SDK. Linux pulls the archives in
+        with `-Wl,--whole-archive` and `-static-libstdc++ -static-libgcc`, and builds FFmpeg 4.4.5
+        with `--enable-pic --disable-x86asm --disable-inline-asm` (x86 inline assembly is not PIC).
+        macOS uses `-Wl,-force_load`, `-undefined dynamic_lookup`, `INSTALL_NAME_DIR "@rpath"` and
+        deployment target 11.0.
+      - `libpsprecomp.a` remains statically linked into the `persona` executable so the generated
+        code, host and `libpersona_runtime` share one copy of psprecomp's global state. Because
+        `libpersona_runtime` calls psprecomp functions that neither the game nor `persona_host`
+        references directly, both `CMakeLists.txt` (`ENABLE_EXPORTS ON`) and `setup-kit.sh` link
+        all of `libpsprecomp.a` into `persona` and export its symbols: `-Wl,--whole-archive` with
+        `-Wl,--export-dynamic` and `-Wl,-rpath,$ORIGIN` on Linux; `-Wl,-force_load` with
+        `-Wl,-rpath,@executable_path` on macOS.
+      - `setup-kit.sh` targets `x86_64-linux-gnu.2.35` and `aarch64-macos.11.0` (zig 0.17.1) and
+        lists `libpersona_runtime` under `build.json`'s `copy`, which `launcher/src/setup.rs`
+        copies beside `persona`. `setup_dir()` finds the kit beside the executable, in
+        `../lib/Persona/setup` (AppImage) or in `../Resources/setup` (macOS `.app`).
+      - `release-unix.yml` builds on `ubuntu-22.04` (glibc 2.35) and `macos-latest` (Apple Silicon,
+        macOS 11.0), runs a link check compiling and running a stub `psp_recomp_register` through
+        `build.json` to verify `libpersona_runtime` loads, packs `Persona-x86_64.AppImage`
+        (repacked with `recomplauncher.json` at its root and re-signed) plus a RecompLauncher
+        tarball on Linux and `Persona-macOS.app.tar.gz` (ad-hoc signed, `signingIdentity: "-"`)
+        plus a RecompLauncher zip on macOS, and adds `linux-x86_64`, `linux-x86_64-appimage` and
+        `darwin-aarch64` to `latest.json`. `self_updating()` in `launcher/src/lib.rs` enables
+        in-place updates for the AppImage (`APPIMAGE` set) and `.app` (`Contents/MacOS`) when not
+        started by RecompLauncher.
+      - On Windows, `launcher/src/install.rs` now creates shortcuts through COM `IShellLinkW` and
+        `SHGetKnownFolderPath` instead of PowerShell `WScript.Shell`, which corrupted paths outside
+        the ANSI code page.
+    - **Metal backend and macOS GPU tests** (`.github/workflows/release-unix.yml`):
+      - `release-unix.yml` checks out `BaiserPortableRenderer` at tag `v0.1.0`, the first release
+        with a Metal backend, so Apple Silicon Macs draw on the GPU rather than falling back to
+        software.
+      - Because GitHub's macOS runners have a GPU, the macOS job in `release-unix.yml` runs the
+        full `ctest` suite—including all four `bpr_features` GPU runs (`bpr_features`,
+        `bpr_features_written`, `bpr_features_2x`, `bpr_features_msaa`) on Metal—while Linux
+        runners still run `ctest -E bpr_features`.
+
 Open issues:
 - Movies: only one movie at a time is modelled. (The decoder is drained at the end since item 47.)
 - `sceAudioChangeChannelVolume` is ignored, and ATRAC streaming (`AddStreamData` into a
