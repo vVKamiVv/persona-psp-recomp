@@ -119,12 +119,13 @@ function render() {
 
   // Saves
   const slots = $('slots');
+  const firstSlots = !slots.childElementCount;
   slots.replaceChildren();
   const shown = state.slots.filter((x) => x.detail.length);
   if (!shown.length) slots.append(el('div', 'empty', 'No saves yet. Save at an Agastya Tree in the game.'));
   for (const x of shown) {
     const n = /^ULUS10432\d{4}$/.test(x.folder) ? String(parseInt(x.folder.slice(-4), 10) + 1) : x.folder.endsWith('CNTI') ? 'S' : '·';
-    const row = el('div', 'slot' + (x === last ? ' latest' : ''));
+    const row = el('div', 'slot' + (firstSlots ? ' rise-in' : '') + (x === last ? ' latest' : ''));
     const main = el('div');
     main.append(el('div', 'slot-place', x.detail[1] || x.title), el('div', 'slot-meta', [x.detail[0], x.detail[2], when(x.modified)].filter(Boolean).join(' · ')));
     row.append(el('div', 'slot-n', n), main, el('span', 'slot-tag', x === last ? 'Latest' : n === 'S' ? 'Suspend' : ''));
@@ -135,10 +136,11 @@ function render() {
 
   // Graphics
   const gfx = $('gfx');
+  const firstGfx = !gfx.childElementCount;  // rows rise in once, not on every click
   gfx.replaceChildren();
   ROWS.forEach((r, i) => {
     const off = r.gpu && !gpu;
-    const row = el('div', 'row rise2' + (i === sel ? ' sel' : '') + (off ? ' off' : ''));
+    const row = el('div', 'row' + (firstGfx ? ' rise2' : '') + (i === sel ? ' sel' : '') + (off ? ' off' : ''));
     const pick = el('button', 'row-pick');
     pick.type = 'button';
     pick.setAttribute('aria-pressed', String(i === sel));

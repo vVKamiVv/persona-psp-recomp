@@ -10,129 +10,93 @@
 
 # Persona PSP recomp
 
-*Shin Megami Tensei: Persona* (PSP, ULUS-10432), recompiled ahead of time into a native Windows
-program that also builds on Linux. It is built on [psprecomp](https://github.com/sp00nznet/psprecomp).
-The submodule tracks a fork ([vVKamiVv/psprecomp](https://github.com/vVKamiVv/psprecomp), branch
-`persona`) that carries the psprecomp fixes found with this game. Those fixes are offered upstream in
-[sp00nznet/psprecomp#43](https://github.com/sp00nznet/psprecomp/pull/43) to
-[#46](https://github.com/sp00nznet/psprecomp/pull/46).
+*Shin Megami Tensei: Persona* (PSP, ULUS-10432), recompiled into a native PC program. Built on
+[psprecomp](https://github.com/sp00nznet/psprecomp) through a [fork](https://github.com/vVKamiVv/psprecomp)
+whose fixes are offered upstream ([#43](https://github.com/sp00nznet/psprecomp/pull/43) to
+[#46](https://github.com/sp00nznet/psprecomp/pull/46)).
 
 > [!NOTE]
-> **Work in progress.** The game has been played from a new game through SEBEC into the other
-> world's St. Hermelin; the rest of the story has not been tried yet (2026-12-09). See
-> [Status](#status).
+> **Work in progress.** Tested from a new game into the other world's St. Hermelin.
 
 > [!TIP]
-> **You bring the game.** No ISO, EBOOT, asset or code generated from the game is in this repository
-> or its releases. The launcher builds the game on your PC from your own disc image; it decrypts the
-> disc's executable itself, with the PSP system's own keys, which it carries.
+> **You bring the game.** Nothing from the game is in this repository or its releases; the launcher
+> builds it from your own disc image.
 
 <img src="docs/readme/stripes.svg" width="100%" alt="">
 
 ## Play
 
-1. Download `Persona-Setup.exe` from the [latest release](https://github.com/vVKamiVv/persona-psp-recomp/releases/latest)
-   and run it. It installs Persona for you alone, without administrator rights, and keeps itself up
-   to date. [RecompLauncher](https://recomplauncher.com) users can install it from there
-   instead; unzipped by hand, `Persona-<version>-windows-x64.zip` is a portable copy, which doesn't
-   update itself.
-2. On the launcher's **Setup** screen, choose your disc image: an `.iso` of the US release
-   (ULUS-10432) dumped from your own UMD. Compressed images (`.cso`, `.chd`) need decompressing first.
-   The launcher checks it, decrypts the game's executable, recompiles it to C and builds the game
-   with the compiler it ships ([zig](https://ziglang.org)), in about a minute.
+1. Download `Persona-Setup.exe` from the [latest release](https://github.com/vVKamiVv/persona-psp-recomp/releases/latest) and run it.
+   [RecompLauncher](https://recomplauncher.com) can install it too, and the zip is a portable copy.
+2. On **Setup**, choose your `.iso` of the US release (ULUS-10432). The game is built in about a minute.
 3. Press **Play**.
 
-Needs 64-bit Windows 10 or later and about 1.4 GB of disk space: the launcher and its compiler, the
-game it builds and a copy of your disc image, which the game reads from. After the launcher updates
-itself, the game is built again from that copy: the Setup screen has it chosen already, so press
-**Build** (through RecompLauncher this happens on its own). A rebuild needs room for a second copy of
-the disc image (about 0.8 GB more) while it runs. The launcher is installed in
-`%LOCALAPPDATA%\Programs\Persona PSP Recomp` unless you choose another folder; the game, saves,
-settings and logs are in `%APPDATA%\Persona PSP Recomp` (a `portable.txt` beside the launcher keeps
-them in `data\` there instead; through RecompLauncher they are in the folder it gives the game).
-Uninstalling from Installed apps removes the launcher, the game and the copy of the disc image;
-saves, settings and logs stay.
+Needs 64-bit Windows 10 or later and about 1.4 GB of disk space. Saves and settings are kept in
+`%APPDATA%\Persona PSP Recomp`, also after uninstalling.
 
 <img src="docs/readme/stripes.svg" width="100%" alt="">
 
 ## What the port adds
 
-*The same game, running as a native program.*
-
 <img src="docs/readme/features.svg" width="100%" alt="8×: the GPU renderer draws up to 8 times the PSP's 480×272, with MSAA and no dithering. 60+: in-between frames follow the game's own camera on displays above 60 Hz. 0.997: the software renderer, the default, matches PPSSPP across 78 scenes; title screens match exactly. 2-way: saves from PPSSPP can be imported.">
-
-Every change from the PSP is a setting, off by default: the original picture is always one setting away.
 
 <img src="docs/readme/stripes.svg" width="100%" alt="">
 
 ## Status
 
-*How far the moon has turned.* Last tested 2026-12-09, on Windows 11. A full moon works, a half moon
-works with limits, a new moon hasn't been tested.
+*How far the moon has turned.* Last tested 2026-12-09, on Windows 11.
 
 | Area | State | |
 |---|:-:|---|
-| <img src="docs/readme/moon-half.svg" width="22" align="top" alt=""> **Launcher and setup** | <img src="docs/readme/bar-limits.svg" width="90" alt=""><br>With limits | Setup from the disc image and starting the game work, on Windows. The installer screens and self-update have not been tried on a published release yet. |
-| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Boot, title screen, menus** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | Run in a window and headless. |
-| <img src="docs/readme/moon-half.svg" width="22" align="top" alt=""> **Story** | <img src="docs/readme/bar-limits.svg" width="90" alt=""><br>With limits | Played from a new game through St. Hermelin, Mikage Hospital, the city map, the Underground Passage and SEBEC to its boss, then into the other world's St. Hermelin, with their battles, menus and saves. The Velvet Room has been tested (item 51). |
-| <img src="docs/readme/moon-new.svg" width="22" align="top" alt=""> **The rest of the game** | <img src="docs/readme/bar-none.svg" width="90" alt=""><br>Not tested | Not tested yet. Reports are welcome. |
-| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Saves** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | Saving at the Agastya Tree, loading and Suspend/CONTINUE work; saves are plain files in `extracted/ms/PSP/SAVEDATA/`. |
-| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **PPSSPP saves** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | Imported on request (the launcher's Saves screen, or `PERSONA_IMPORT_PPSSPP`, see [Running](#running)). |
-| <img src="docs/readme/moon-half.svg" width="22" align="top" alt=""> **System dialogs** | <img src="docs/readme/bar-limits.svg" width="90" alt=""><br>With limits | The save/load slot list and Yes/No messages are drawn over the game in a built-in pixel font (ASCII only; other characters show as `?`); the firmware's "Saving…" screens are skipped. |
-| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Graphics** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | psprecomp's software renderer at 480×272 with bilinear filtering. 78 scene pictures compared with PPSSPP's software renderer score 0.997 on average, title screens 1.000 ([research](docs/research.md), items 31, 36). |
-| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Music and sound effects** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | Play in the window; headless runs can write them to a WAV file. |
-| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Movies** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | Play when built with FFmpeg; skipped without it. |
+| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Launcher** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | Install, setup from the disc image, play and uninstall. Self-update is first tried with the next release. |
+| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Boot, title screen, menus** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works |  |
+| <img src="docs/readme/moon-half.svg" width="22" align="top" alt=""> **Story** | <img src="docs/readme/bar-limits.svg" width="90" alt=""><br>With limits | From a new game through SEBEC into the other world's St. Hermelin, the Velvet Room included. |
+| <img src="docs/readme/moon-new.svg" width="22" align="top" alt=""> **The rest of the game** | <img src="docs/readme/bar-none.svg" width="90" alt=""><br>Not tested | Reports are welcome. |
+| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Saves** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | Agastya Tree saves, loading and Suspend. |
+| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **PPSSPP saves** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | Imported from the launcher's Saves screen. |
+| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **System dialogs** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | The save list and messages, with the firmware's "Saving…" and "completed" screens. |
+| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Graphics** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | Matches PPSSPP at 0.997 over 78 scenes. |
+| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Music and sound** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works |  |
+| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Movies** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works |  |
 
-The bring-up log and open issues are in [docs/research.md](docs/research.md). Its items are
-referred to below by number.
+Details are in [docs/research.md](docs/research.md).
 
 <img src="docs/readme/stripes.svg" width="100%" alt="">
 
 ## Renderer
 
-*Two ways to see Mikage-cho.* Beside psprecomp's faithful software renderer, a GPU renderer,
-[BaiserPortableRenderer](https://github.com/vVKamiVv/BaiserPortableRenderer), is built as its own
-project, so that other PSP recomps on psprecomp can use it too.
+*Two ways to see Mikage-cho.* The software renderer is the default and the reference. The GPU
+renderer, [BaiserPortableRenderer](https://github.com/vVKamiVv/BaiserPortableRenderer), is a project
+of its own, so other PSP recomps can use it.
 
-| Software renderer | GPU renderer |
+| Software renderer | GPU renderer (Direct3D 12 or Vulkan) |
 |---|---|
-| **The default, and the reference** | **Direct3D 12 or Vulkan, opt-in** |
-| 480×272 with bilinear filtering, as on the PSP | Up to 8× the resolution with MSAA; 8× with 4× MSAA holds 60 frames a second (items 40, 43) |
-| 78 scenes compared with PPSSPP score 0.997 on average; title screens 1.000 | Persona's title, hospital and a dungeon walk match the software renderer on every pixel (item 50) |
-| Runs in a window, or headless for testing | Dithering off for smooth gradients; in-between frames above 60 Hz that follow the game's own camera in the dungeon (items 42, 49) |
-| | Texture packs in PPSSPP's format (item 41); SDL3 window with gamepads |
+| 480×272, as on the PSP | Up to 8× the resolution, with MSAA |
+| Matches PPSSPP at 0.997 over 78 scenes | The same picture as the software at 1×, pixel for pixel |
+| | Smooth gradients, in-between frames above 60 Hz, PPSSPP texture packs |
 
-The game's logic already aims at 60 updates a second (item 33); in heavier rooms, such as the
-hospital field, it runs at 40, in the port as on the PSP (item 46). The rest of the PSP's GPU
-features, for other games, are mostly done (item 50; three rare cases are drawn by the software a
-primitive at a time); movie upscaling is planned. All of it is opt-in: on the launcher's Graphics
-screen, or see [Running](#running).
+Both are chosen on the launcher's Graphics screen.
 
 <img src="docs/readme/stripes.svg" width="100%" alt="">
 
 ## Questions
 
-**Is the game included?** No. You need your own PSP copy; only the port's own code is here and in
-the releases.
+**Is the game included?** No. You need your own PSP copy.
 
-**Can I play it start to finish?** Not yet. The opening chapters through SEBEC work; the rest of the
-story has not been tried. Reports from further in are welcome.
+**Can I play it start to finish?** Not tested past SEBEC yet. Reports are welcome.
 
-**Why recompile instead of emulate?** The game's code runs as a native program, which leaves room
-for higher resolutions, higher frame rates and PC features.
+**Why recompile instead of emulate?** The game runs as a native program, which leaves room for higher
+resolutions and frame rates.
 
 **Why does setup build the game on my PC?** The program is made from the game's own code, which
-can't be shared. The launcher makes it from your copy, so nothing of the game is downloaded.
+can't be shared.
 
-**Do my PPSSPP saves carry over?** Yes: point the launcher's Saves screen at PPSSPP's memory stick,
-and they are imported the next time the game starts.
+**Do my PPSSPP saves carry over?** Yes, from the launcher's Saves screen.
 
-**Does it run on Linux, Steam Deck or Mac?** Linux builds from source and matches the Windows
-pictures; its window and sound are still being tested, and the launcher is Windows only for now.
-macOS isn't built yet.
+**Linux, Steam Deck or Mac?** Linux builds from source, and macOS builds in CI; neither is tested
+yet, and the launcher's releases are Windows only for now.
 
-**How can I help?** Play past SEBEC and [report](https://github.com/vVKamiVv/persona-psp-recomp/issues)
-what breaks, with the area and what you were doing.
+**How can I help?** Play past SEBEC and [report](https://github.com/vVKamiVv/persona-psp-recomp/issues) what breaks.
 
 # Building from source
 

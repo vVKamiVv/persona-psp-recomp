@@ -129,16 +129,36 @@ static const char *const FONT[95] = {
     /* } */ "##... ..#.. ..#.. ...#. ..#.. ..#.. ##...",
     /* ~ */ "..... ..... .#... #.#.# ...#.",
 };
+/* Beyond ASCII: the PSP's button marks for the hints, and punctuation and an
+ * accent a message may carry. */
+static const struct { uint32_t cp; const char *rows; } EXTRA[] = {
+    { 0x2715, "..... #...# .#.#. ..#.. .#.#. #...# ....." },   /* ✕ */
+    { 0x25CB, "..... .###. #...# #...# #...# .###. ....." },   /* ○ */
+    { 0x25B3, "..... ..#.. ..#.. .#.#. .#.#. ##### ....." },   /* △ */
+    { 0x25A1, "..... ##### #...# #...# #...# ##### ....." },   /* □ */
+    { 0x2026, "..... ..... ..... ..... ..... ..... #.#.#" },   /* … */
+    { 0x2018, "..#.. .#... .#..." },                           /* ‘ */
+    { 0x2019, "..#.. ..#.. .#..." },                           /* ’ */
+    { 0x201C, ".#.#. #.#.. #.#.." },                           /* “ */
+    { 0x201D, ".#.#. .#.#. #.#.." },                           /* ” */
+    { 0x2013, "..... ..... ..... .###. ....." },               /* – */
+    { 0x2014, "..... ..... ..... ##### ....." },               /* — */
+    { 0x00D7, "..... ..... #...# .#.#. ..#.. .#.#. #...#" },   /* × */
+    { 0x00E9, "...#. ..#.. .###. #...# ##### #.... .###." },   /* é */
+};
+#define NEXTRA ((int)(sizeof EXTRA / sizeof EXTRA[0]))
+#define NGLYPH (95 + NEXTRA)
+
 #define GLYPH_H 9
-static uint8_t g_glyph[95][GLYPH_H];          /* rows, bit 4 = the leftmost column */
-static uint8_t g_left[95], g_width[95];
+static uint8_t g_glyph[NGLYPH][GLYPH_H];      /* rows, bit 4 = the leftmost column */
+static uint8_t g_left[NGLYPH], g_width[NGLYPH];
 
 static void font_init(void) {
     static int done;
     if (done) return;
     done = 1;
-    for (int c = 0; c < 95; c++) {
-        const char *s = FONT[c];
+    for (int c = 0; c < NGLYPH; c++) {
+        const char *s = c < 95 ? FONT[c] : EXTRA[c - 95].rows;
         uint8_t used = 0;
         for (int r = 0; r < GLYPH_H && *s; r++, s += *s == ' ') {
             for (int x = 0; x < 5; x++, s++) {
@@ -162,12 +182,19 @@ static void font_init(void) {
     }
 }
 
-/* The glyph of the character at *s (UTF-8), stepping past it; '?' outside ASCII. */
+/* The glyph of the character at *s (UTF-8), stepping past it; '?' for one the font lacks. */
 static int glyph_at(const char **s) {
     unsigned char ch = (unsigned char)*(*s)++;
-    if (ch >= 0x80)
-        while ((**s & 0xC0) == 0x80) (*s)++;
-    return ch < 32 || ch > 126 ? '?' - 32 : ch - 32;
+    uint32_t cp = ch;
+    if (ch >= 0x80) {
+        int more = ch >= 0xF0 ? 3 : ch >= 0xE0 ? 2 : 1;
+        cp = ch & (0x3Fu >> more);
+        while ((**s & 0xC0) == 0x80) cp = cp << 6 | (uint32_t)(*(*s)++ & 0x3F);
+    }
+    if (cp >= 32 && cp <= 126) return (int)cp - 32;
+    for (int i = 0; i < NEXTRA; i++)
+        if (EXTRA[i].cp == cp) return 95 + i;
+    return '?' - 32;
 }
 
 static int advance(int g) { return g_width[g] + 1; }

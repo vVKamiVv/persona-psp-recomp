@@ -229,11 +229,11 @@ uint32_t persona_dialog_status(int *s, int done) {
 }
 
 /* Which of cross and circle confirms: pspUtilityDialogCommon.buttonSwap, 1 = cross.
- * The window maps Z (pad A) to cross and X (pad B) to circle. */
+ * The hints name the PSP's buttons, as the game's own screens do. */
 void persona_dialog_buttons(uint32_t params, uint32_t *ok, uint32_t *back, const char **ok_key, const char **back_key) {
     int cross = psp_read32(params + 8) == 1;
-    *ok   = cross ? BTN_CROSS : BTN_CIRCLE;  *ok_key   = cross ? "Z" : "X";
-    *back = cross ? BTN_CIRCLE : BTN_CROSS;  *back_key = cross ? "X" : "Z";
+    *ok   = cross ? BTN_CROSS : BTN_CIRCLE;  *ok_key   = cross ? "✕" : "○";
+    *back = cross ? BTN_CIRCLE : BTN_CROSS;  *back_key = cross ? "○" : "✕";
 }
 
 /* SceUtilityMsgDialogParams, after the 0x30-byte common header (PPSSPP's
