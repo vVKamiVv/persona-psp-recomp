@@ -1204,7 +1204,8 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - **Mods** (`src/mods_persona.c`, `src/vcdiff.c`, `src/io_persona.c`, `launcher/src/mods.rs`):
       - The launcher keeps each mod as a folder under `<home>/mods` (under RecompLauncher,
         `{data}/mods`, opened by its "Open Mods Folder" action). Mods are added from a folder,
-        `.zip` or `.7z`; archive entries containing `..` or `:` are skipped and any folder
+        `.zip` or `.7z` (at most 8 GiB and 100,000 entries unpacked per mod); archive entries
+        containing `..` or `:` are skipped and any folder
         containing `<home>/mods` is rejected. A lone top-level folder inside an added mod (ignoring
         `__MACOSX`) is lifted one level unless its name is a region or disc folder (`jp`, `jpn`,
         `japan`, `pal`, `eu`, `eur`, `europe`, `psp_game`, `usrdir`, `sysdir`, `sdata`, `pack`,
@@ -1216,7 +1217,8 @@ project's CMake should pass `/utf-8` to avoid misread comments.
         (offset 0x8000, `"CD001"`) and walks its directory tree (capped at depth 16, 4,096
         directories, 65,536 files, 16 MiB per directory) to map each disc path to its `(lbn,
         size)`, sorted by `lbn` with `;version` suffixes stripped.
-      - Each mod folder is walked twice (depth cap 16). The first walk (`find_packs`) collects
+      - Each mod folder is walked twice (depth cap 16; symbolic links and Windows junctions are
+        passed over, so a folder linking to itself can't multiply the walk). The first walk (`find_packs`) collects
         folders holding `textures.ini` (up to 32 across all mods), skipping paths inside
         other-region folders; `src/main.c` passes these to `bpr_backend_texture_packs` ahead of
         `PERSONA_TEXTURES` / `ms/PSP/TEXTURES/ULUS10432`. The second walk (`use_file`) skips files
@@ -1227,7 +1229,8 @@ project's CMake should pass `/utf-8` to avoid misread comments.
         already claimed by an earlier mod are skipped.
       - `.xdelta` and `.vcdiff` patches are decoded by `src/vcdiff.c` (RFC 3284 default code table,
         `VCD_SOURCE` and `VCD_TARGET` windows, xdelta3's window flag `0x04` per-window Adler-32
-        checksum, 1 GiB output cap; secondary compression and custom code tables rejected; covered
+        checksum; output capped at the disc file's size rounded up to a sector plus 1 MiB, since the
+        game reads no further, and at 1 GiB without a caller's cap; secondary compression and custom code tables rejected; covered
         by `test_vcdiff`). The target name comes from xdelta3's application header (`source` field)
         or falls back to the patch's basename without its extension. Matching disc files are ranked
         by trailing path components shared with `<patch folder>/<source>` (top 16 kept) and tried
@@ -1288,6 +1291,10 @@ project's CMake should pass `/utf-8` to avoid misread comments.
         `darwin-aarch64` to `latest.json`. `self_updating()` in `launcher/src/lib.rs` enables
         in-place updates for the AppImage (`APPIMAGE` set) and `.app` (`Contents/MacOS`) when not
         started by RecompLauncher.
+      - The build jobs are read-only (`contents: read`, checkouts without stored credentials); only
+        the publish job, which runs no build code, may change the release. The Tauri CLI that signs
+        the updater files is pinned to 2.12.4 by `launcher/package.json` and `package-lock.json`
+        (`npm ci --ignore-scripts`), so a new npm release can't reach the signing key.
       - On Windows, `launcher/src/install.rs` now creates shortcuts through COM `IShellLinkW` and
         `SHGetKnownFolderPath` instead of PowerShell `WScript.Shell`, which corrupted paths outside
         the ANSI code page.
