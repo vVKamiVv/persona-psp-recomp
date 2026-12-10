@@ -11,4 +11,4 @@
 <circle cx="1140" cy="96" r="83" fill="none" stroke="#4a3a8f" stroke-width="1"/><circle cx="1140" cy="96" r="77" fill="none" stroke="#2a1d66" stroke-width="10"/>
 <circle cx="1140" cy="96" r="72" fill="#ddccee"/>
 <g clip-path="url(#moon)"><circle class="shade" cx="1140" cy="96" r="72" fill="#211858"/></g>
-<rect y="196" width="1280" height="28" fill="url(#st)" class="zz"/></svg>
+<rect x="-51" y="196" width="1331" height="28" fill="url(#st)" class="zz"/></svg>
