@@ -47,7 +47,7 @@ supported.
 
 ## What the port adds
 
-<img src="docs/readme/features.svg" width="100%" alt="8×: the GPU renderer draws up to 8 times the PSP's 480×272, with MSAA and no dithering. 60+: in-between frames follow the game's own camera on displays above 60 Hz. 0.997: at 1× the GPU draws what the software renderer does, which matches PPSSPP across 78 scenes. 2-way: saves from PPSSPP can be imported.">
+<img src="docs/readme/features.svg" width="100%" alt="8×: the GPU renderer draws up to 8 times the PSP's 480×272, with MSAA and no dithering. 60+: in-between frames follow the game's own camera on displays above 60 Hz. 0.997: at 1× the GPU draws what the software renderer does, which matches PPSSPP across 78 scenes. Import: saves from PPSSPP can be imported.">
 
 <img src="docs/readme/stripes.svg" width="100%" alt="">
 
