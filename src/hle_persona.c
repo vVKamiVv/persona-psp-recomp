@@ -19,6 +19,9 @@
 #endif
 
 #include "overlay_persona.h"
+#include "ra_persona.h"
+
+void (*persona_vblank_hook)(uint64_t now_us);
 
 #define R(n)    psp_cpu.r[n]
 #define REG_V1  3
@@ -145,6 +148,7 @@ static void vblank_gate(void) {           /* handler(subintr, arg), called by ps
     uint32_t sub = R(PSP_REG_A0);
     if (sub >= MAX_VBLANK_SUB || !g_vblank_fn[sub]) return;
     uint64_t now = psp_clock_fixed() ? psp_threadman_vtime_us() : host_us();   /* headless: virtual time */
+    if (persona_vblank_hook) persona_vblank_hook(now);   /* RetroAchievements' rules (src/ra_persona.c) */
     if (now < g_vblank_due[sub]) { psp_ret(0); return; }
     /* A late tick fires once, not once per missed vblank, like a latched interrupt. */
     g_vblank_due[sub] = (now - g_vblank_due[sub] > VBLANK_US ? now : g_vblank_due[sub]) + VBLANK_US;

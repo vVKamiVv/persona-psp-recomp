@@ -21,6 +21,12 @@ FFmpeg 4.4.5 (setup\lib\libavcodec.a, libavutil.a), built with only the H.264 de
 at3_standalone (setup\lib\libat3_standalone.a): FFmpeg's ATRAC3 and ATRAC3+ decoders as extracted by the PPSSPP
   project - LGPL-2.1 or later, setup\lib\at3_standalone-COPYING.LGPLv2.1. Source: third_party/at3_standalone in the
   port's repository.
+rl-achievements, the RecompAchievements SDK (in setup\lib\librl_achievements.a), for RetroAchievements - Recomp
+  Achievements License 1.0, setup\lib\RecompAchievements-LICENSE.txt, used under the MIT License as that licence
+  allows for open-source games. Copyright (c) 2026 Ripalda. https://github.com/elripalda/RecompAchievements
+  Inside it: rcheevos (RetroAchievements.org) - MIT, setup\lib\rcheevos-LICENSE.txt,
+  https://github.com/RetroAchievements/rcheevos; and cJSON 1.7.19 - MIT, setup\lib\cJSON-LICENSE.txt,
+  https://github.com/DaveGamble/cJSON
 BaiserPortableRenderer (setup\lib\libbaiser.a, libbaiser_prims.a), the GPU renderer - Mozilla Public License 2.0,
   https://mozilla.org/MPL/2.0/ (its releases up to 0.1.0 were MIT). Its source, for this and every version:
   https://github.com/vVKamiVv/BaiserPortableRenderer

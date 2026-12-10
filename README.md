@@ -45,6 +45,11 @@ after uninstalling), `~/.local/share/persona-psp-recomp` on Linux and
 saves (under RecompLauncher, its "Open Mods Folder"). Mods that change the game's code (a patched EBOOT) aren't
 supported.
 
+**Achievements** from [RetroAchievements](https://retroachievements.org): sign in on the launcher's Achievements
+screen. The game's set runs in casual mode, and unlocks show in the top-right corner of the game. Only the sign-in
+token is kept, in `retroachievements.json` beside the saves, never the password. Mods that replace or patch the
+game's files pause achievements; texture packs don't.
+
 <img src="docs/readme/stripes.svg" width="100%" alt="">
 
 ## What the port adds
@@ -55,7 +60,7 @@ supported.
 
 ## Status
 
-*How far the moon has turned.* Last tested 2026-12-09, on Windows 11.
+*How far the moon has turned.* Last tested 2026-12-10, on Windows 11.
 
 | Area | State | Notes |
 |---|---|---|
@@ -70,6 +75,7 @@ supported.
 | **Music and sound** | 🌕 Works | |
 | **Movies** | 🌕 Works | |
 | **Mods** | 🌓 With limits | Texture packs, replacement files and `.xdelta` patches; tried with GameBanana mods, not played through. |
+| **RetroAchievements** | 🌓 With limits | Casual mode. Sign-in and the set loading work; an unlock in play is not seen yet. |
 | **Linux and macOS** | 🌑 Not tested | Built and link-checked in CI; not played yet. Reports are welcome. |
 
 Details are in [docs/research.md](docs/research.md).
@@ -144,7 +150,9 @@ What was found along the way is in [docs/research.md](docs/research.md).
 The code in this repository is MIT-licensed; see [LICENSE](LICENSE). What the releases carry from
 others, and under which licences, is in [launcher/THIRD-PARTY.txt](launcher/THIRD-PARTY.txt). The license does not cover the
 game, its data, or any code generated from it. Those remain the property of their owners.
-psprecomp (in `external/psprecomp`) is MIT-licensed under its own notice.
+psprecomp (in `external/psprecomp`) is MIT-licensed under its own notice. Achievements are powered by
+[RetroAchievements](https://retroachievements.org), through the
+[RecompAchievements SDK](https://github.com/elripalda/RecompAchievements) (in `external/RecompAchievements`).
 
 A fan project, not affiliated with or endorsed by Atlus or SEGA. *Shin Megami Tensei: Persona* is
 their trademark. No game data is distributed here.

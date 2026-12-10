@@ -27,5 +27,8 @@ void     persona_overlay_register(void);
 extern void (*persona_flip_hook)(void);
 void     persona_overlay_show(const persona_panel *p);
 void     persona_overlay_hide(void);
+/* A small panel in the top right corner for `seconds`, over the game and any dialog: a coloured
+ * heading, an optional title and up to three wrapped lines of text. A new one replaces the last. */
+void     persona_overlay_toast(const char *head, const char *title, const char *text, double seconds);
 void     persona_overlay_input_reset(void);   /* call when a dialog opens: held buttons don't count */
 uint32_t persona_overlay_pressed(void);       /* buttons newly pressed since the last call */

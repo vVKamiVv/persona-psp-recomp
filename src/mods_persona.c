@@ -385,6 +385,8 @@ void persona_mods_load(const char *iso) {
 
 const char *const *persona_mods_packs(void) { return (const char *const *)g_packs; }
 
+int persona_mods_changed_files(void) { return g_nchanged; }
+
 int persona_mods_open(uint32_t lbn, const uint8_t **mem, uint64_t *size, FILE **f, uint64_t *offset) {
     int lo = 0, hi = g_nchanged - 1, at = -1;
     while (lo <= hi) {                                    /* the last changed file starting at or before lbn */

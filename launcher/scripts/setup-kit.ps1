@@ -51,6 +51,7 @@ $objects = Get-ChildItem -LiteralPath "$BuildDir\CMakeFiles\persona_host.dir\src
 $objects | Copy-Item -Destination $lib
 $libraries = @(
   "third_party\at3_standalone\libat3_standalone.a",
+  "rl_achievements\librl_achievements.a",
   "external\psprecomp\tools\allegrexrecomp\liballegrex_core.a",
   "baiser\libbaiser.a",
   "external\psprecomp\libpsprecomp.a",
@@ -67,8 +68,12 @@ foreach ($name in "AVCODEC_LIB", "AVUTIL_LIB") {
 $ffmpeg = [regex]::Match($cache, "(?m)^FFMPEG_DIR:PATH=(.+)$").Groups[1].Value.Trim()
 Copy-Item -LiteralPath "$ffmpeg\COPYING.LGPLv2.1" -Destination "$lib\FFmpeg-COPYING.LGPLv2.1"
 Copy-Item -LiteralPath "$root\third_party\at3_standalone\COPYING.LGPLv2.1" -Destination "$lib\at3_standalone-COPYING.LGPLv2.1"
+$ach = "$root\external\RecompAchievements"
+Copy-Item -LiteralPath "$ach\LICENSE" -Destination "$lib\RecompAchievements-LICENSE.txt"
+Copy-Item -LiteralPath "$ach\sdk\third_party\rcheevos\LICENSE" -Destination "$lib\rcheevos-LICENSE.txt"
+Copy-Item -LiteralPath "$ach\sdk\third_party\cjson\LICENSE" -Destination "$lib\cJSON-LICENSE.txt"
 Copy-Item -LiteralPath "$root\LICENSE", "$root\launcher\THIRD-PARTY.txt" -Destination $OutDir
-$system = "winmm", "bcrypt", "xinput9_1_0", "m", "kernel32", "user32", "gdi32", "imm32", "ole32", "oleaut32", "version", "uuid", "advapi32", "setupapi", "shell32", "dinput8", "winspool", "comdlg32"
+$system = "winmm", "winhttp", "pthread", "bcrypt", "xinput9_1_0", "m", "kernel32", "user32", "gdi32", "imm32", "ole32", "oleaut32", "version", "uuid", "advapi32", "setupapi", "shell32", "dinput8", "winspool", "comdlg32"
 
 $target = "zig/zig.exe", "-target", "x86_64-windows-gnu"
 $build = [ordered]@{

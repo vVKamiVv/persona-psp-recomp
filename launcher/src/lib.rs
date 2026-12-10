@@ -10,6 +10,7 @@ pub mod install;
 pub mod iso;
 pub mod mods;
 pub mod play;
+pub mod ra;
 pub mod recomp;
 pub mod saves;
 pub mod setup;
@@ -34,6 +35,8 @@ struct State {
     /// the copy of the disc image an earlier setup kept, to build again from after an update
     saved_iso: Option<PathBuf>,
     mods: Vec<mods::Mod>,
+    /// the RetroAchievements player signed in, or ""
+    ra_user: String,
 }
 
 /// The launcher itself: a Setup to install, the installed copy (which updates itself), or a portable copy.
@@ -103,6 +106,7 @@ fn state() -> State {
         recomplauncher: recomp::active(),
         program: program(),
         saved_iso: home::saved_iso(&home::dir()),
+        ra_user: ra::user(&home::dir()),
     }
 }
 
@@ -163,6 +167,17 @@ fn play_game(app: tauri::AppHandle) -> Result<(), String> {
 #[tauri::command]
 async fn add_mod(path: PathBuf) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || mods::add(&home::dir(), &path)).await.map_err(|e| e.to_string())?
+}
+
+/// Signs in to RetroAchievements through the built game (`ra.rs`); the name as RetroAchievements spells it.
+#[tauri::command]
+async fn ra_sign_in(user: String, password: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || ra::sign_in(&home::dir(), &user, &password)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn ra_sign_out() -> Result<(), String> {
+    ra::sign_out(&home::dir())
 }
 
 #[tauri::command]
@@ -339,6 +354,8 @@ pub fn run() {
             add_mod,
             play_game,
             open_folder,
+            ra_sign_in,
+            ra_sign_out,
             #[cfg(windows)]
             install_program,
             #[cfg(windows)]

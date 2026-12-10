@@ -45,13 +45,17 @@ cp -R "$root/external/psprecomp/include" "$out/"
 # psprecomp goes in whole and exported: the runtime library calls parts of it the game never does.
 objects=$(cd "$build/CMakeFiles/persona_host.dir/src" && ls *.o)
 for o in $objects; do cp "$build/CMakeFiles/persona_host.dir/src/$o" "$out/lib/"; done
-libraries="third_party/at3_standalone/libat3_standalone.a external/psprecomp/tools/allegrexrecomp/liballegrex_core.a"
+libraries="third_party/at3_standalone/libat3_standalone.a rl_achievements/librl_achievements.a external/psprecomp/tools/allegrexrecomp/liballegrex_core.a"
 for l in $libraries external/psprecomp/libpsprecomp.a; do cp "$build/$l" "$out/lib/"; done
 cp "$build/$runtime" "$out/lib/"
 # the licences THIRD-PARTY.txt points to
 ffmpeg=$(sed -n 's/^FFMPEG_DIR:PATH=//p' "$build/CMakeCache.txt")
 cp "$ffmpeg/COPYING.LGPLv2.1" "$out/lib/FFmpeg-COPYING.LGPLv2.1"
 cp "$root/third_party/at3_standalone/COPYING.LGPLv2.1" "$out/lib/at3_standalone-COPYING.LGPLv2.1"
+ach="$root/external/RecompAchievements"
+cp "$ach/LICENSE" "$out/lib/RecompAchievements-LICENSE.txt"
+cp "$ach/sdk/third_party/rcheevos/LICENSE" "$out/lib/rcheevos-LICENSE.txt"
+cp "$ach/sdk/third_party/cjson/LICENSE" "$out/lib/cJSON-LICENSE.txt"
 cp "$root/LICENSE" "$root/launcher/THIRD-PARTY.txt" "$out/"
 
 list() { for x; do printf ', "{setup}/lib/%s"' "$(basename "$x")"; done; }

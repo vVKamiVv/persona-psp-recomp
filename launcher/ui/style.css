@@ -107,6 +107,8 @@ main { position: relative; z-index: 1; flex: 1 1 auto; min-height: 0; }
 .btnrow .btn { flex: 1; }
 .btnrow.wrap { flex-wrap: wrap; }
 .btnrow.wrap .btn { flex: none; }
+.field { background: #1a1040; border: 1px solid #4a3a8f; padding: 9px 10px; font: 15px var(--display); color: var(--text); user-select: text; }
+.field:focus { outline: 2px solid var(--plum); outline-offset: -1px; }
 .path { background: #1a1040; border: 1px solid #4a3a8f; padding: 8px 10px; font-size: 13px; color: var(--mute); overflow-wrap: anywhere; user-select: text; }
 
 /* Saves */
