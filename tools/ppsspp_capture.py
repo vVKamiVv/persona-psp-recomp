@@ -1,6 +1,6 @@
 """Run the original game in PPSSPP and capture frames the way persona.exe does.
 
-PPSSPP is the Windows GUI build, set up as in the README ("Comparing with PPSSPP"):
+PPSSPP is the Windows GUI build, set up as in docs/running.md ("Comparing with PPSSPP"):
 its ppsspp.ini starts the WebSocket debugger on --port. It runs minimised.
 
     python -I tools/ppsspp_capture.py build/ppsspp_gui/PPSSPPWindows64.exe "Shin Megami Tensei - Persona.iso"

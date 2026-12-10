@@ -1,4 +1,4 @@
-"""Steer a game through PERSONA_LIVE, headless or in a window with --seconds 0 (see README, "Testing").
+"""Steer a game through PERSONA_LIVE, headless or in a window with --seconds 0 (see docs/running.md, "Scripted runs").
 
 usage: python -I tools/live.py start [--save DIR] [--exe EXE] [--seconds N] [--replay FILE]
        python -I tools/live.py send ENTRY [ENTRY ...]     e.g. send "cross" "wait 1.5" "shot"
