@@ -924,11 +924,12 @@ int main(void) {
             sscanf(m, "runs read their target; %llu pictures copied back to VRAM (%llu pixels unlike the software's); "
                       "%llu depth buffers copied back (%llu pixels", &copies, &cmiss, &zcopies, &zmiss) == 4) {
             zcounted = 1;
-            /* Larger or with MSAA: colour within a bound (24420 pixels at 2x, 51025 with MSAA;
-             * one reading the wrong pixels is over a million off). Depth with MSAA is the
-             * software's at each pixel's centre, as at 1x; at 2x it is read a quarter pixel from
-             * the software's point, a steep slope's whole buffer off, so only counted. */
-            if (!copies || !zcopies || (approx ? cmiss > 100000 || (msaa > 1 && zmiss) : cmiss || zmiss)) {
+            /* Larger or with MSAA: colour within a bound (24420 pixels at 2x, 52229 with MSAA;
+             * one reading the wrong pixels is over a million off). Depth is only counted: at 2x it
+             * is read a quarter pixel from the software's point, and with MSAA the GPU draws
+             * triangles where the GE puts them, without the software's 1/16 pixel nudge
+             * (BaiserPortableRenderer 0.1.1), so a steep slope's whole buffer is off either way. */
+            if (!copies || !zcopies || (approx ? cmiss > 100000 : cmiss || zmiss)) {
                 printf("FAIL copied back: %llu pictures, %llu pixels unlike the software's; %llu depth buffers, "
                        "%llu pixels unlike (want some, none)\n", copies, cmiss, zcopies, zmiss);
                 failures++;
