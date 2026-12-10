@@ -5,6 +5,8 @@
 - **RetroAchievements.** Sign in on the launcher's new Achievements screen, and the game's set on RetroAchievements
   runs in casual mode, with unlocks shown in a corner of the game. Only the sign-in token is kept, never the
   password. Mods that change the game's files pause achievements.
+- **Faster updates.** After an update the game is built again from the disc image the launcher keeps, which now
+  moves into the new build instead of being copied: no 0.8 GB copy and no room needed for a second one.
 
 ## v0.1.2 (2026-12-09)
 

@@ -245,6 +245,14 @@ pub fn run_setup(home: &Path, iso_path: &Path, eboot: Option<&Path>, progress: &
     result
 }
 
+/// Whether `iso` is the disc image kept in the current `game/` folder (`home::saved_iso`).
+fn is_kept_iso(game: &Path, iso: &Path) -> bool {
+    match (std::fs::canonicalize(game.join("Persona.iso")), std::fs::canonicalize(iso)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
+}
+
 fn build(home: &Path, stage: &Path, iso_path: &Path, eboot: Option<&Path>, progress: &(dyn Fn(&str, f64) + Sync)) -> Result<(), Error> {
     let setup = setup_dir();
     let build: Build = std::fs::read(setup.join("build.json"))
@@ -365,20 +373,35 @@ fn build(home: &Path, stage: &Path, iso_path: &Path, eboot: Option<&Path>, progr
         std::fs::copy(&f, out.join(name)).map_err(io("Copying the game's libraries"))?;
     }
 
-    progress("Copying your disc image", 0.88);
-    copy_with_progress(iso_path, &out.join("Persona.iso"), &|f| progress("Copying your disc image", 0.88 + 0.11 * f))
-        .map_err(io("Copying the disc image"))?;
+    // Building again from the copy an earlier setup kept (after an update): it moves into the new game below
+    // instead of being copied, which would write 0.8 GB again and need room for both.
+    let game = home::game_dir(home);
+    let kept = is_kept_iso(&game, iso_path);
+    if !kept {
+        progress("Copying your disc image", 0.88);
+        copy_with_progress(iso_path, &out.join("Persona.iso"), &|f| progress("Copying your disc image", 0.88 + 0.11 * f))
+            .map_err(io("Copying the disc image"))?;
+    }
     std::fs::write(out.join("version.txt"), env!("CARGO_PKG_VERSION")).map_err(io("Finishing setup"))?;
 
     // Swap the new game in whole; saves and settings live outside `game/` and are never touched.
-    let game = home::game_dir(home);
     let old = home.join("game.old");
     let _ = std::fs::remove_dir_all(&old);
     // a virus scanner may hold the new or the old program for a moment
     if game.exists() {
         retry(|| std::fs::rename(&game, &old)).map_err(io("Replacing the old game (is it running?)"))?;
     }
+    let (old_iso, new_iso) = (old.join("Persona.iso"), out.join("Persona.iso"));
+    if kept {
+        if let Err(e) = retry(|| std::fs::rename(&old_iso, &new_iso)) {
+            let _ = std::fs::rename(&old, &game);
+            return Err(io("Moving your disc image to the new game")(e));
+        }
+    }
     if let Err(e) = retry(|| std::fs::rename(&out, &game)) {
+        if kept {
+            let _ = std::fs::rename(&new_iso, &old_iso);
+        }
         let _ = std::fs::rename(&old, &game);
         return Err(io("Putting the game in place")(e));
     }
@@ -390,6 +413,20 @@ fn build(home: &Path, stage: &Path, iso_path: &Path, eboot: Option<&Path>, progr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_kept_disc_image_counts_as_kept() {
+        let dir = std::env::temp_dir().join(format!("persona-kept-{}", std::process::id()));
+        let game = dir.join("game");
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::write(game.join("Persona.iso"), b"iso").unwrap();
+        std::fs::write(dir.join("other.iso"), b"iso").unwrap();
+        assert!(is_kept_iso(&game, &game.join("Persona.iso")));
+        assert!(is_kept_iso(&game, &dir.join("game/../game/Persona.iso")));
+        assert!(!is_kept_iso(&game, &dir.join("other.iso")));
+        assert!(!is_kept_iso(&dir.join("nowhere"), &dir.join("other.iso")));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn expands_placeholders() {
