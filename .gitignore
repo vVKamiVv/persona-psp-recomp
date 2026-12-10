@@ -32,3 +32,6 @@ __pycache__/
 docs/plan-gpu-60fps.md
 /launcher/kit/
 /launcher/node_modules/
+
+# RetroAchievements sign-in token, made by persona --ra-login
+retroachievements.json

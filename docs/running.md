@@ -35,6 +35,22 @@ Options, all off by default:
 - `PERSONA_AUDIO_WAV=build/audio.wav` writes the game's sound to a WAV file instead of the
   speakers, headless runs included.
 
+### RetroAchievements
+
+RetroAchievements' set for the game runs in casual mode when the save root (`PERSONA_SAVE_ROOT`, else `root`)
+holds `retroachievements.json`, a sign-in token (src/ra_persona.c). The launcher's Achievements screen makes
+that file by running the game as
+
+```
+persona.exe --ra-login <folder>
+```
+
+with the user name and password on stdin, one line each; it prints `ok` and the player's name, or `error`
+and why, and keeps only the token RetroAchievements answers with. To try it by hand, sign in into a test
+folder, then start a windowed run with `PERSONA_SAVE_ROOT` pointing at it. Headless runs (`seconds` > 0)
+leave RetroAchievements off, so they still repeat exactly. Its lines in the log start
+`persona: RetroAchievements:` and `persona: rcheevos:`.
+
 ### GPU renderer
 
 In the `PERSONA_BAISER_DIR` build:

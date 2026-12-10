@@ -17,6 +17,7 @@
       <button type="button" class="tab" data-screen="graphics">Graphics</button>
       <button type="button" class="tab" data-screen="mods">Mods</button>
       <button type="button" class="tab" data-screen="controls">Controls</button>
+      <button type="button" class="tab" data-screen="achievements">Achievements</button>
       <button type="button" class="tab" data-screen="setup">Setup</button>
       <button type="button" class="tab" data-screen="about">About</button>
     </nav>
@@ -142,6 +143,37 @@
           <span class="note-head">In game</span>
           <span>F11 switches borderless fullscreen, Alt+Enter exclusive fullscreen, F2 the scaling.</span>
         </div>
+      </div>
+    </section>
+
+    <!-- Achievements -->
+    <section class="screen split" id="screen-achievements" hidden>
+      <div class="col">
+        <h1 class="h1 rise">Achievements</h1>
+        <div class="panel rise2">
+          <div class="panel-tabs"><span class="ptab on">RetroAchievements</span></div>
+          <form class="panel-body" id="ra-form">
+            <div>Sign in with your RetroAchievements account, and the achievements it has for Persona unlock as you play.</div>
+            <input class="field" id="ra-user" type="text" autocomplete="username" spellcheck="false" placeholder="User name" maxlength="100">
+            <input class="field" id="ra-pass" type="password" autocomplete="current-password" placeholder="Password" maxlength="200">
+            <button type="submit" class="btn plum" id="ra-sign-in">Sign in</button>
+            <div class="small" id="ra-error" role="alert"></div>
+          </form>
+          <div class="panel-body" id="ra-signed-in" hidden>
+            <div>Signed in as <b id="ra-name"></b>. Achievements unlock from the next start.</div>
+            <button type="button" class="btn" id="ra-sign-out">Sign out</button>
+          </div>
+        </div>
+      </div>
+      <div class="side rise3">
+        <div class="note">
+          <span class="note-head">Casual mode</span>
+          <span>Unlocks show in a corner of the game and on your RetroAchievements profile, as casual ones. While mods change the game's files, achievements are paused.</span>
+          <span class="chev" aria-hidden="true"></span>
+        </div>
+        <button type="button" class="btn" data-link="https://retroachievements.org">retroachievements.org</button>
+        <p class="small">Your password goes to RetroAchievements only. What's kept is the sign-in it answers with, in the launcher's folder. Signing out forgets it here; changing your password on RetroAchievements ends it everywhere.</p>
+        <p class="small">Powered by RetroAchievements (retroachievements.org).</p>
       </div>
     </section>
 

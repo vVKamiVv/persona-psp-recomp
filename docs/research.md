@@ -1307,6 +1307,29 @@ project's CMake should pass `/utf-8` to avoid misread comments.
         `bpr_features_written`, `bpr_features_2x`, `bpr_features_msaa`) on Metal—while Linux
         runners still run `ctest -E bpr_features`.
 
+53. **RetroAchievements, casual mode** (2026-12-10). RetroAchievements lets recomps and decomps use a game's
+    existing set in casual mode without asking (its forum, topic 38675, 2026-12-05): casual only, the set as it is,
+    and a User-Agent of the game's own. The RecompAchievements SDK (`external/RecompAchievements`, e4646fb, with
+    rcheevos 12.5) does all three; src/ra_persona.c drives it.
+    - **Memory.** rcheevos's PSP map is kernel RAM 0x00000000-0x007FFFFF at 0x08000000 and user RAM
+      0x00800000-0x01FFFFFF at 0x08800000, one block from 0x08000000, the same as psprecomp's `psp_mem.ram`.
+      The rules read it straight; no address translation.
+    - **Which game.** rcheevos hashes the ISO's `PARAM.SFO` and `SYSDIR/EBOOT.BIN` (the encrypted one): the US
+      disc gives `105fbe4883e86f6d5cd5c03ddd530fb1`, RetroAchievements' game 3891, set 109: 119 achievements, 118
+      active in rcheevos 12.5, no leaderboards.
+    - **When.** `rl_ach_frame` runs from the vblank gate (src/hle_persona.c) on a timer of its own, at most once
+      per 1/59.94 s, as an emulator checks once a vblank. Guest threads take turns, so no game code runs while the
+      rules read memory. Headless runs leave it off, so they repeat exactly.
+    - **Sign-in.** `persona --ra-login <folder>` takes the user name and password on stdin and keeps only the token
+      (`retroachievements.json`); the launcher's Achievements screen runs it. The SDK refuses to start without a
+      memory reader even for this, so it gets the same one, which reads nothing with no game loaded. A play run
+      turns RetroAchievements on when the save root holds that file.
+    - **Popups.** Notices go to a second, smaller panel of the dialogs' overlay (src/overlay_persona.c) in the
+      top right corner, painted into each frame the game shows for a few seconds; all notices also go to the log.
+    - **Mods** that replace or patch disc files (`persona_mods_changed_files`) hold the rules; texture packs don't.
+    - **Tested** on Windows: sign-in, the token sign-in at start, the set loading ("0 of 118") and its popup in a
+      windowed run. An unlock in play is not seen yet, and Linux and macOS are not tried yet.
+
 Open issues:
 - Movies: only one movie at a time is modelled. (The decoder is drained at the end since item 47.)
 - `sceAudioChangeChannelVolume` is ignored, and ATRAC streaming (`AddStreamData` into a

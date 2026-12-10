@@ -20,11 +20,18 @@ endif()
 set(PSPRECOMP_REAL_THREADS ON CACHE BOOL "Cooperative host threads (required by Persona)")
 add_subdirectory(external/psprecomp)
 add_subdirectory(third_party/at3_standalone)   # LGPL-2.1+: the music decoder
+# RetroAchievements in casual mode (src/ra_persona.c): the RecompAchievements SDK and its rcheevos.
+set(RL_ACH_RETROACHIEVEMENTS ON CACHE BOOL "RetroAchievements in the SDK (required by Persona)" FORCE)
+add_subdirectory(external/RecompAchievements/sdk rl_achievements)
 
 # The port's own code, the host: everything but the game's. It builds without the game, so CI and
 # the release's setup kit (launcher/scripts/setup-kit.ps1) take it from here.
-add_library(persona_host OBJECT src/main.c src/hle_persona.c src/io_persona.c src/mpeg_persona.c src/atrac_persona.c src/savedata_persona.c src/audio_persona.c src/overlay_persona.c src/camera_persona.c src/ppsspp_save.c src/vcdiff.c src/mods_persona.c)
-target_link_libraries(persona_host PUBLIC psprecomp at3_standalone allegrex_core)
+add_library(persona_host OBJECT src/main.c src/hle_persona.c src/io_persona.c src/mpeg_persona.c src/atrac_persona.c src/savedata_persona.c src/audio_persona.c src/overlay_persona.c src/camera_persona.c src/ppsspp_save.c src/vcdiff.c src/mods_persona.c src/ra_persona.c)
+target_link_libraries(persona_host PUBLIC psprecomp at3_standalone allegrex_core rl_achievements)
+# The release's version, for RetroAchievements' User-Agent: the launcher's, which every release sets.
+file(STRINGS launcher/Cargo.toml PERSONA_VERSION REGEX "^version = " LIMIT_COUNT 1)
+string(REGEX REPLACE "^version = \"([^\"]+)\".*" "\\1" PERSONA_VERSION "${PERSONA_VERSION}")
+target_compile_definitions(persona_host PRIVATE PERSONA_VERSION="${PERSONA_VERSION}")
 if(WIN32)
     target_link_libraries(persona_host PUBLIC winmm)
 endif()

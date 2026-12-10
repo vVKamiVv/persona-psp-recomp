@@ -1,4 +1,4 @@
-// The launcher page: seven screens over one state from the launcher's Rust side (src/lib.rs).
+// The launcher page: eight screens over one state from the launcher's Rust side (src/lib.rs).
 'use strict';
 
 const T = window.__TAURI__;
@@ -23,7 +23,7 @@ const el = (tag, cls, text) => {
   return e;
 };
 
-const NAMES = { play: 'PSP recomp', saves: 'Saves', graphics: 'Graphics', mods: 'Mods', controls: 'Controls', setup: 'Setup', about: 'About',
+const NAMES = { play: 'PSP recomp', saves: 'Saves', graphics: 'Graphics', mods: 'Mods', controls: 'Controls', achievements: 'Achievements', setup: 'Setup', about: 'About',
   install: 'Install', uninstall: 'Uninstall' };
 // the install and uninstall screens stand alone: no tabs, no Esc
 const alone = () => screen === 'install' || screen === 'uninstall';
@@ -114,6 +114,11 @@ function render() {
   const dot = el('span', state.set_up ? 'dot-ok' : 'dot-no', '● ');
   $('setup-state').append(dot, state.set_up ? 'Set up' : 'Not set up yet');
   $('build-label').textContent = 'Build ' + state.version;
+
+  // Achievements
+  $('ra-form').hidden = !!state.ra_user;
+  $('ra-signed-in').hidden = !state.ra_user;
+  $('ra-name').textContent = state.ra_user;
 
   // Saves
   const slots = $('slots');
@@ -253,6 +258,28 @@ function wire() {
       show(order[(order.indexOf(screen) + (e.shiftKey ? order.length - 1 : 1)) % order.length]);
     }
   });
+
+  // --- RetroAchievements: the game signs in (src/ra.rs); the password isn't kept here either ---
+  $('ra-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const user = $('ra-user').value.trim(), password = $('ra-pass').value;
+    if (!user || !password) { $('ra-error').textContent = 'Enter your RetroAchievements user name and password.'; return; }
+    $('ra-sign-in').disabled = true;
+    $('ra-error').textContent = 'Signing in…';
+    try {
+      await invoke('ra_sign_in', { user, password });
+      $('ra-pass').value = '';
+      $('ra-error').textContent = '';
+      await refresh();
+    } catch (err) {
+      $('ra-error').textContent = String(err);
+    } finally {
+      $('ra-sign-in').disabled = false;
+    }
+  };
+  $('ra-sign-out').onclick = async () => {
+    try { await invoke('ra_sign_out'); await refresh(); } catch (err) { showError(err); }
+  };
 
   // --- install, uninstall, updates ---
   $('install-pick').onclick = async () => {
@@ -413,6 +440,7 @@ function previewInvoke(cmd) {
       program: { setup: location.hash === '#install', installed: true, updates: true, folder: 'C:\\Users\\you\\AppData\\Local\\Programs\\Persona PSP Recomp',
         uninstall: location.hash === '#uninstall', update_error: null },
       settings: { ...DEFAULTS, texture_pack: '', ppsspp_saves: '', mods_off: ['PSX echo'] },
+      ra_user: location.hash === '#ra' ? 'Player' : '',
       mods: [{ name: 'HD UI', on: true }, { name: 'Mr Mew', on: true }, { name: 'PSX echo', on: false }],
       slots: [
         { folder: 'ULUS104320000', title: 'Game data', detail: ['A A Lv5', 'St. Hermelin 1F', '0:00 BEGINNER'], modified: 1765200000 },

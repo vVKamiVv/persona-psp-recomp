@@ -2,3 +2,6 @@
 	path = external/psprecomp
 	url = https://github.com/vVKamiVv/psprecomp.git
 	branch = persona
+[submodule "external/RecompAchievements"]
+	path = external/RecompAchievements
+	url = https://github.com/elripalda/RecompAchievements.git

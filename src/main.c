@@ -37,6 +37,7 @@ void persona_audio_register(int speakers);        /* src/audio_persona.c */
 #include "overlay_persona.h"                      /* src/overlay_persona.c */
 #include "camera_persona.h"                        /* src/camera_persona.c */
 #include "mods_persona.h"                          /* src/mods_persona.c */
+#include "ra_persona.h"                            /* src/ra_persona.c */
 
 /* Facts about ULUS-10432's EBOOT (see docs/research.md). */
 #define BASE        0x08804000u  /* where the PSP loader puts the module */
@@ -501,6 +502,11 @@ static int run(int argc, char **argv) {
     /* PERSONA_SAVE_ROOT=<dir> keeps a run's saves in <dir>/ms instead, so runs side by side don't share them. */
     persona_savedata_register(getenv("PERSONA_SAVE_ROOT") ? getenv("PERSONA_SAVE_ROOT") : root);
     const double seconds = run_seconds(argc, argv);
+    /* RetroAchievements, when the launcher signed in (src/ra_persona.c). Played runs only: headless ones
+     * must repeat exactly. */
+    if (seconds <= 0)
+        persona_ra_start(getenv("PERSONA_SAVE_ROOT") ? getenv("PERSONA_SAVE_ROOT") : root,
+                         argc > 4 ? argv[4] : "Shin Megami Tensei - Persona.iso");
     /* Headless runs repeat: every clock the game reads follows virtual time,
      * from a fixed date, and psprecomp fixes the thread order, so host speed
      * cannot change what the game does. */
@@ -620,6 +626,8 @@ static void game_thread(void) {
 #endif
 
 int main(int argc, char **argv) {
+    /* The launcher's RetroAchievements sign-in: no window, no game. */
+    if (argc > 2 && strcmp(argv[1], "--ra-login") == 0) return persona_ra_login(argv[2]);
 #ifdef PERSONA_BAISER
     /* Window mode: the SDL3 window takes the main thread (macOS requires it), and
      * the whole game runs on a thread of its own, since psprecomp's boot thread is

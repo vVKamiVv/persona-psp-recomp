@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "overlay_persona.h"
 
@@ -209,9 +210,13 @@ static int text_width(const char *s, const char *end) {
 
 #define RGBA(r, g, b) (0xFF000000u | (uint32_t)(b) << 16 | (uint32_t)(g) << 8 | (uint32_t)(r))
 
+/* What fill draws into: the panel's g_px, or the popup's g_toast_px (which is TOAST_H_MAX rows). */
+static uint32_t *g_dst = g_px;
+static int g_dst_h = SCR_H;
+
 static void fill(int x0, int y0, int x1, int y1, uint32_t c) {
-    for (int y = y0 < 0 ? 0 : y0; y < y1 && y < SCR_H; y++)
-        for (int x = x0 < 0 ? 0 : x0; x < x1 && x < SCR_W; x++) g_px[y * SCR_W + x] = c;
+    for (int y = y0 < 0 ? 0 : y0; y < y1 && y < g_dst_h; y++)
+        for (int x = x0 < 0 ? 0 : x0; x < x1 && x < SCR_W; x++) g_dst[y * SCR_W + x] = c;
 }
 
 static int glyph(int x, int y, int g, uint32_t c) {
@@ -303,6 +308,43 @@ static void render(const persona_panel *p) {
     }
 }
 
+/* ---- the popup: a small panel in the top right corner for a few seconds ---- */
+
+#define TOAST_W     232
+#define TOAST_H_MAX 72               /* 8 + 5 lines of 11 + 4 */
+#define TOAST_X     (SCR_W - TOAST_W - 6)
+#define TOAST_Y     6
+static uint32_t g_toast_px[SCR_W * TOAST_H_MAX];      /* rows 0..g_toast_h, columns TOAST_X.. */
+static int      g_toast_h;
+static double   g_toast_until;
+
+static double now_s(void) {
+    struct timespec ts;
+    timespec_get(&ts, TIME_UTC);
+    return (double)ts.tv_sec + ts.tv_nsec / 1e9;
+}
+
+void persona_overlay_toast(const char *head, const char *title, const char *text, double seconds) {
+    font_init();
+    const int inner = TOAST_W - 2 * 8, x = TOAST_X + 8;
+    const char *ls[3], *le[3];
+    int lines = text && *text ? wrap(text, inner, ls, le, 3) : 0;
+    int has_title = title && *title;
+    int h = 8 + LINE_H * (1 + has_title + lines) + 4;
+    g_dst = g_toast_px;
+    g_dst_h = TOAST_H_MAX;
+    fill(TOAST_X, 0, TOAST_X + TOAST_W, h, RGBA(200, 200, 210));       /* border */
+    fill(TOAST_X + 1, 1, TOAST_X + TOAST_W - 1, h - 1, RGBA(22, 24, 38));
+    int y = 8;
+    draw(x, y, head, head + strlen(head), inner, RGBA(232, 192, 96));
+    if (has_title) draw(x, y += LINE_H, title, title + strlen(title), inner, RGBA(255, 255, 255));
+    for (int i = 0; i < lines; i++) draw(x, y += LINE_H, ls[i], le[i], inner, RGBA(190, 192, 205));
+    g_dst = g_px;
+    g_dst_h = SCR_H;
+    g_toast_h = h < TOAST_H_MAX ? h : TOAST_H_MAX;
+    g_toast_until = now_s() + seconds;
+}
+
 /* ---- painting into the game's framebuffer ---- */
 
 static uint32_t pack(uint32_t c, uint32_t fmt) {   /* 0xAABBGGRR to the display format */
@@ -315,21 +357,28 @@ static uint32_t pack(uint32_t c, uint32_t fmt) {   /* 0xAABBGGRR to the display 
     }
 }
 
-static void paint(uint32_t fb, uint32_t stride, uint32_t fmt) {
-    if (!g_visible || !fb) return;
+/* src's rows y0..y1, columns x0..x1, into the framebuffer dy rows lower. */
+static void blit(uint32_t fb, uint32_t stride, uint32_t fmt, const uint32_t *src, int x0, int y0, int x1, int y1, int dy) {
     uint32_t bpp = fmt == 3 ? 4 : 2;
     /* Written past psp_write: a renderer that keeps the framebuffer elsewhere is told first,
      * a row at a time, so it can take back the panel alone. */
-    for (int y = g_y0; y < g_y1; y++) {
-        uint8_t *row = psp_mem_ptr(fb + ((uint32_t)y * stride + (uint32_t)g_x0) * bpp, (uint32_t)(g_x1 - g_x0) * bpp);
+    for (int y = y0; y < y1; y++) {
+        uint32_t at = fb + ((uint32_t)(y + dy) * stride + (uint32_t)x0) * bpp;
+        uint8_t *row = psp_mem_ptr(at, (uint32_t)(x1 - x0) * bpp);
         if (!row) return;
-        psp_render_vram_access(fb + ((uint32_t)y * stride + (uint32_t)g_x0) * bpp, (uint32_t)(g_x1 - g_x0) * bpp, 1);
-        for (int x = g_x0; x < g_x1; x++) {
-            uint32_t v = pack(g_px[y * SCR_W + x], fmt);
-            if (bpp == 4) memcpy(row + (x - g_x0) * 4, &v, 4);
-            else { uint16_t s = (uint16_t)v; memcpy(row + (x - g_x0) * 2, &s, 2); }
+        psp_render_vram_access(at, (uint32_t)(x1 - x0) * bpp, 1);
+        for (int x = x0; x < x1; x++) {
+            uint32_t v = pack(src[y * SCR_W + x], fmt);
+            if (bpp == 4) memcpy(row + (x - x0) * 4, &v, 4);
+            else { uint16_t s = (uint16_t)v; memcpy(row + (x - x0) * 2, &s, 2); }
         }
     }
+}
+
+static void paint(uint32_t fb, uint32_t stride, uint32_t fmt) {
+    if (!fb) return;
+    if (g_visible) blit(fb, stride, fmt, g_px, g_x0, g_y0, g_x1, g_y1, 0);
+    if (g_toast_h && now_s() < g_toast_until) blit(fb, stride, fmt, g_toast_px, TOAST_X, 0, TOAST_X + TOAST_W, g_toast_h, TOAST_Y);
 }
 
 /* sceDisplaySetFrameBuf(topaddr, width, format, sync): paint the panel into the
