@@ -1328,7 +1328,7 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       top right corner, painted into each frame the game shows for a few seconds; all notices also go to the log.
     - **Mods** that replace or patch disc files (`persona_mods_changed_files`) hold the rules; texture packs don't.
     - **Tested** on Windows: sign-in, the token sign-in at start, the set loading ("0 of 118") and its popup in a
-      windowed run. An unlock in play is not seen yet, and Linux and macOS are not tried yet.
+      windowed run, and unlocks in play. Linux and macOS are not tried yet.
 
 Open issues:
 - Movies: only one movie at a time is modelled. (The decoder is drained at the end since item 47.)

@@ -75,7 +75,7 @@ game's files pause achievements; texture packs don't.
 | **Music and sound** | 🌕 Works | |
 | **Movies** | 🌕 Works | |
 | **Mods** | 🌓 With limits | Texture packs, replacement files and `.xdelta` patches; tried with GameBanana mods, not played through. |
-| **RetroAchievements** | 🌓 With limits | Casual mode. Sign-in and the set loading work; an unlock in play is not seen yet. |
+| **RetroAchievements** | 🌕 Works | Casual mode: sign-in, the set and unlocks in play. |
 | **Linux and macOS** | 🌑 Not tested | Built and link-checked in CI; not played yet. Reports are welcome. |
 
 Details are in [docs/research.md](docs/research.md).
