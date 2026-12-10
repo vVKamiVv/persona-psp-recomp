@@ -1,5 +1,7 @@
 <img src="docs/readme/hero.svg" width="100%" alt="Persona PSP recomp. Shin Megami Tensei: Persona, PSP, ULUS-10432. Persona, rebuilt to run natively on your PC: recompiled ahead of time into a native program, with no emulator and a GPU renderer for sharper pictures.">
 
+<a href="https://recomplauncher.com/game/persona-psp-recomp"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 # Persona PSP recomp
 
 Shin Megami Tensei: Persona for the PSP (ULUS-10432), recompiled into a native program for Windows, Linux and
@@ -29,7 +31,7 @@ whose fixes are offered upstream ([#43](https://github.com/sp00nznet/psprecomp/p
    - **macOS** (Apple Silicon): the `macos-arm64` zip. The first start is blocked once: allow it in System Settings,
      Privacy & Security.
 
-   [RecompLauncher](https://recomplauncher.com) can install it too.
+   [RecompLauncher](https://recomplauncher.com/game/persona-psp-recomp) can install it too.
 2. On **Setup**, choose your `.iso` of the US release (ULUS-10432). The game is built in about a minute.
 3. Press **Play**.
 
