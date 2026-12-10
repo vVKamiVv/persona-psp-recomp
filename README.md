@@ -1,28 +1,23 @@
-<div align="center">
-
-<img src="docs/readme/hero.svg" width="100%" alt="Persona PSP recomp. Shin Megami Tensei: Persona, PSP, ULUS-10432. Persona, rebuilt to run natively on your PC: the PSP remake, recompiled ahead of time into a native program, with no emulator in between and a GPU renderer for sharper pictures.">
-
-<a href="https://github.com/vVKamiVv/persona-psp-recomp/releases/latest"><img src="docs/readme/button-download.svg" height="44" alt="Download"></a>
-<a href="#building-from-source"><img src="docs/readme/button-build.svg" height="44" alt="Build it yourself"></a>
-<a href="https://github.com/vVKamiVv/persona-psp-recomp/issues"><img src="docs/readme/button-issues.svg" height="44" alt="Report an issue"></a>
-
-</div>
+<img src="docs/readme/hero.svg" width="100%" alt="Persona PSP recomp. Shin Megami Tensei: Persona, PSP, ULUS-10432. Persona, rebuilt to run natively on your PC: recompiled ahead of time into a native program, with no emulator and a GPU renderer for sharper pictures.">
 
 # Persona PSP recomp
 
-Website: [vvkamivv.github.io/persona-psp-recomp](https://vvkamivv.github.io/persona-psp-recomp/), with screenshots.
+Shin Megami Tensei: Persona for the PSP (ULUS-10432), recompiled into a native program for Windows, Linux and
+Apple Silicon Macs. No emulator runs it, and a GPU renderer draws it at up to 8 times the PSP's resolution.
 
-*Shin Megami Tensei: Persona* (PSP, ULUS-10432), recompiled into a native PC program. Built on
-[psprecomp](https://github.com/sp00nznet/psprecomp) through a [fork](https://github.com/vVKamiVv/psprecomp)
+Built on [psprecomp](https://github.com/sp00nznet/psprecomp) through a [fork](https://github.com/vVKamiVv/psprecomp)
 whose fixes are offered upstream ([#43](https://github.com/sp00nznet/psprecomp/pull/43) to
 [#46](https://github.com/sp00nznet/psprecomp/pull/46)).
+
+[Download](https://github.com/vVKamiVv/persona-psp-recomp/releases/latest) ·
+[Website and screenshots](https://vvkamivv.github.io/persona-psp-recomp/) ·
+[Report an issue](https://github.com/vVKamiVv/persona-psp-recomp/issues)
 
 > [!NOTE]
 > **Work in progress.** Tested from a new game into the other world's St. Hermelin.
 
 > [!TIP]
-> **You bring the game.** Nothing from the game is in this repository or its releases; the launcher
-> builds it from your own disc image.
+> **You bring the game.** Nothing from the game is in this repository or its releases; the launcher builds it from your own disc image.
 
 <img src="docs/readme/stripes.svg" width="100%" alt="">
 
@@ -60,20 +55,20 @@ supported.
 
 *How far the moon has turned.* Last tested 2026-12-09, on Windows 11.
 
-| Area | State | |
-|---|:-:|---|
-| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Launcher** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | Install, setup from the disc image, play and uninstall. Self-update is first tried from v0.1.0 to v0.1.1. |
-| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Boot, title screen, menus** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works |  |
-| <img src="docs/readme/moon-half.svg" width="22" align="top" alt=""> **Story** | <img src="docs/readme/bar-limits.svg" width="90" alt=""><br>With limits | From a new game through SEBEC into the other world's St. Hermelin, the Velvet Room included. |
-| <img src="docs/readme/moon-new.svg" width="22" align="top" alt=""> **The rest of the game** | <img src="docs/readme/bar-none.svg" width="90" alt=""><br>Not tested | Reports are welcome. |
-| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Saves** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | Agastya Tree saves, loading and Suspend. |
-| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **PPSSPP saves** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | Imported from the launcher's Saves screen. |
-| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **System dialogs** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | The save list and messages, with the firmware's "Saving…" and "completed" screens. |
-| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Graphics** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works | The GPU renderer; software when no GPU backend starts. |
-| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Music and sound** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works |  |
-| <img src="docs/readme/moon-full.svg" width="22" align="top" alt=""> **Movies** | <img src="docs/readme/bar-works.svg" width="90" alt=""><br>Works |  |
-| <img src="docs/readme/moon-half.svg" width="22" align="top" alt=""> **Mods** | <img src="docs/readme/bar-limits.svg" width="90" alt=""><br>With limits | Texture packs, replacement files and `.xdelta` patches; tried with GameBanana mods, not played through. |
-| <img src="docs/readme/moon-new.svg" width="22" align="top" alt=""> **Linux and macOS** | <img src="docs/readme/bar-none.svg" width="90" alt=""><br>Not tested | Built and link-checked in CI; not played yet. Reports are welcome. |
+| Area | State | Notes |
+|---|---|---|
+| **Launcher** | 🌕 Works | Install, setup from the disc image, play and uninstall. Self-update is first tried from v0.1.0 to v0.1.1. |
+| **Boot, title screen, menus** | 🌕 Works | |
+| **Story** | 🌓 With limits | From a new game through SEBEC into the other world's St. Hermelin, the Velvet Room included. |
+| **The rest of the game** | 🌑 Not tested | Reports are welcome. |
+| **Saves** | 🌕 Works | Agastya Tree saves, loading and Suspend. |
+| **PPSSPP saves** | 🌕 Works | Imported from the launcher's Saves screen. |
+| **System dialogs** | 🌕 Works | The save list and messages, with the firmware's "Saving…" and "completed" screens. |
+| **Graphics** | 🌕 Works | The GPU renderer; software when no GPU backend starts. |
+| **Music and sound** | 🌕 Works | |
+| **Movies** | 🌕 Works | |
+| **Mods** | 🌓 With limits | Texture packs, replacement files and `.xdelta` patches; tried with GameBanana mods, not played through. |
+| **Linux and macOS** | 🌑 Not tested | Built and link-checked in CI; not played yet. Reports are welcome. |
 
 Details are in [docs/research.md](docs/research.md).
 
