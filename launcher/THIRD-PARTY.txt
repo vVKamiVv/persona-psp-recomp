@@ -4,7 +4,7 @@ Third-party software in the Persona PSP recomp's release
 The launcher (Persona.exe, Persona-Setup.exe) and its setup kit (setup\) hold the software below. The setup kit
 builds the game on your PC from your own copy of it; no game data is included.
 
-The port itself, its launcher and BaiserPortableRenderer: MIT, see LICENSE.
+The port itself and its launcher: MIT, see LICENSE.
 
 In the setup kit (setup\)
 -------------------------
@@ -21,6 +21,9 @@ FFmpeg 4.4.5 (setup\lib\libavcodec.a, libavutil.a), built with only the H.264 de
 at3_standalone (setup\lib\libat3_standalone.a): FFmpeg's ATRAC3 and ATRAC3+ decoders as extracted by the PPSSPP
   project - LGPL-2.1 or later, setup\lib\at3_standalone-COPYING.LGPLv2.1. Source: third_party/at3_standalone in the
   port's repository.
+BaiserPortableRenderer (setup\lib\libbaiser.a, libbaiser_prims.a), the GPU renderer - Mozilla Public License 2.0,
+  https://mozilla.org/MPL/2.0/ (its releases up to 0.1.0 were MIT). Its source, for this and every version:
+  https://github.com/vVKamiVv/BaiserPortableRenderer
 SDL 3.4.22 (setup\lib\libSDL3.a) - zlib licence. https://libsdl.org
 Basis Universal 2.0.3 (in setup\lib\libbaiser_deps.a) - Apache-2.0. https://github.com/BinomialLLC/basis_universal
 miniz 3.1.2 (in setup\lib\libbaiser_deps.a) - MIT. https://github.com/richgel999/miniz
