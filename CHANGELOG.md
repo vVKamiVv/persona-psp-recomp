@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.1 (2026-12-10)
+
+0.2.0 for Linux and macOS: their builds stopped at a renderer test that expected the old anti-aliasing. The game is
+the same as 0.2.0 on every system.
+
 ## v0.2.0 (2026-12-10)
 
 - **RetroAchievements.** Sign in on the launcher's new Achievements screen, and the game's set on RetroAchievements
