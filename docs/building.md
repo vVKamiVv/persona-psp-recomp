@@ -100,6 +100,6 @@ its code is not shipped.
 3. Upload `Persona-Setup.exe`, its `.sig`, `latest.json`, the zip and `SHA256SUMS.txt` to the GitHub
    release `v<version>`. Installed launchers find it through `releases/latest/download/latest.json`.
 4. Publishing the release starts [release-unix.yml](../.github/workflows/release-unix.yml): it builds the
-   Linux AppImage and the macOS app with BaiserPortableRenderer v0.1.0, checks that the kit links, uploads
+   Linux AppImage and the macOS app with BaiserPortableRenderer v0.1.1, checks that the kit links, uploads
    them with RecompLauncher's downloads and adds them to `latest.json`. It signs with the same updater key,
    kept in the repository's secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
