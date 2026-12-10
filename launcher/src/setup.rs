@@ -31,7 +31,7 @@ use crate::{eboot, home, iso};
 pub const DISC_ID: &str = "ULUS10432";
 /// SHA-256 of the decrypted ELF of ULUS-10432 v1.00, the only executable the port is tested with.
 const ELF_SHA256: &str = "260691d0d0a0f797c71957f11cdbc62666c5f877ec139b2e742ff4c426c03926";
-/// Where the recompiled code is loaded; must match the port's own build (README, Build).
+/// Where the recompiled code is loaded; must match the port's own build (docs/building.md, Build).
 const BASE: &str = "0x08804000";
 
 /// Which input a failure is about, for RecompLauncher's `wrong-input` line.

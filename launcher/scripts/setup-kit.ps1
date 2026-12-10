@@ -26,7 +26,7 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $BuildDir = (Resolve-Path $BuildDir).Path
 $Zig = (Resolve-Path $Zig).Path
 # the kit links the GPU renderer and FFmpeg: a build without them cannot make one
-if (-not (Test-Path -LiteralPath "$BuildDir\baiser\libbaiser.a")) { throw "$BuildDir has no GPU renderer: configure it with PERSONA_BAISER_DIR (and FFMPEG_DIR), see the README." }
+if (-not (Test-Path -LiteralPath "$BuildDir\baiser\libbaiser.a")) { throw "$BuildDir has no GPU renderer: configure it with PERSONA_BAISER_DIR (and FFMPEG_DIR), see docs/building.md." }
 if (Test-Path -LiteralPath $OutDir) { throw "$OutDir exists: give a new folder." }
 New-Item -ItemType Directory -Path $OutDir | Out-Null
 $OutDir = (Resolve-Path $OutDir).Path

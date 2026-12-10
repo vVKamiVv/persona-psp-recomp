@@ -3,7 +3,7 @@
     python -I tools/scene_compare.py SCENE.txt [...] [--out build/compare] [--side port|ppsspp|both|none]
         [--ppsspp build/ppsspp_gui/PPSSPPWindows64.exe] [--port 45678]
 
-A scene file starts from saves and lists PERSONA_LIVE entries (README, "Testing"):
+A scene file starts from saves and lists PERSONA_LIVE entries (docs/running.md, "Scripted runs"):
 
     save build/save_backup/sebec_1f/ULUS104320009   the run's only saves (ULUS10432SYSI beside it is added)
     start/0.1                                       a press, as in PERSONA_LIVE
@@ -19,7 +19,7 @@ before each press and picture lands on the same scene in both. After every pictu
 words (party HP and SP, money, the dungeon cell and facing) are read on both sides too, so a
 run that went somewhere else shows up as a state difference, not only as a bad score.
 
-The port runs headless with PERSONA_LIVE. PPSSPP is the GUI build set up as in the README
+The port runs headless with PERSONA_LIVE. PPSSPP is the GUI build set up as in docs/running.md
 ("Comparing with PPSSPP"); a breakpoint on the game's sceDisplaySetFrameBuf stub stops it at
 every flip, where the script is played and pictures are read from VRAM. Its memory stick's
 SAVEDATA is replaced for each scene (the first run moves the folder there to SAVEDATA.orig).

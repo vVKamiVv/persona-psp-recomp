@@ -238,7 +238,7 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       converts the date. Fixed; the clock advances (0:01 after a minute).
 19. **Frame-by-frame capture** (2026-12-03). The window showed lines across the screen during
     fades and black boxes around sprites (the Agastya Tree). Scripts, captures and GE traces now
-    count presented frames instead of wall time, so runs repeat exactly (README: Scripted runs). Load
+    count presented frames instead of wall time, so runs repeat exactly (running.md: Scripted runs). Load
     Data from the title reaches the Infirmary at frame ~3565 with
     `PERSONA_INPUT="35:start,44:cross,50:cross,54:cross"`.
     - **Seams**: screens are drawn as tiles of triangle strips, and the rasterizer took every
@@ -279,7 +279,7 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - In the action phase the party members other than the actor draw as black silhouettes.
       PPSSPP draws them the same way (item 21), so this is the game's own effect.
 21. **Comparing with PPSSPP** (2026-12-03). The original game runs in PPSSPP under a script,
-    and its frames are scored against the port's (README: Comparing with PPSSPP).
+    and its frames are scored against the port's (running.md: Comparing with PPSSPP).
     - PPSSPP loads the EBOOT at the same base, 0x08804000, so guest addresses are the same in
       both. `tools/ppsspp_capture.py` breaks on the game's `sceDisplaySetFrameBuf` import stub
       (0x0898117C, module base 0x08804000 + 0x17D17C). It counts flips there, sends the
@@ -423,7 +423,7 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       drops no entry (a shot that found it full used to be ignored). Each is logged with its time, and a line starting `@<at> ` runs at
       that game time, so a log rewritten that way (`tools/live.py replay`) replays the session.
     - `PERSONA_SAVE_ROOT=<dir>` gives a run its own saves. `tools/live.py` starts a run on a copy
-      of saves and wraps the entries (README, "Testing"). `tools/host_threads.py <pid>` samples
+      of saves and wraps the entries (running.md, "Scripted runs"). `tools/host_threads.py <pid>` samples
       the instruction pointer of each host thread of a running game (Windows), to see where a hang
       spins.
     - Public CWCheat codes for the game are only partly usable in a static recompilation. Codes
@@ -484,7 +484,7 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     after the first load. Loads take a different time in each (PPSSPP draws the firmware's save
     dialogs and emulates the UMD's speed), so frame numbers drift apart, and a press that falls
     during a load is dropped on one side only.
-    - Method: one script runs on both sides (`tools/scene_compare.py`, README: Comparing with
+    - Method: one script runs on both sides (`tools/scene_compare.py`, running.md: Comparing with
       PPSSPP) and settles before each press and picture. New live entries in `src/main.c`:
       `settle` waits until 30 presented frames in a row hash the same, `until` until a memory
       word holds a value, `ignore` leaves a box out of the hash, `peek *PTR+OFF` reads through a
@@ -584,7 +584,7 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - Tools: `PSPRECOMP_VRAM_LOG=1` logs each new draw target, depth buffer, VRAM texture or
       CLUT, display buffer, movie destination and, per flip, the guest CPU's reads and writes
       of VRAM, once each with the flip number. `PERSONA_FRAME_LOG=1` (trace build) logs each
-      distinct caller of the frame step and of `sceDisplaySetFrameBuf` (README: Debugging).
+      distinct caller of the frame step and of `sceDisplaySetFrameBuf` (running.md: Debugging).
 34. **Dungeon walking and turning** (2026-12-05). Measured on B1F of the Underground Passage
     by dumping RAM at every flip during one turn and one step (a deterministic run with `@`
     entries, item 24), then finding the writers with `watch` in a trace build.
@@ -697,7 +697,7 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - Linux: built and run in WSL with Ubuntu 24.04, gcc 13 and Ninja, configured with
       `-DPERSONA_BAISER_DIR`, without FFmpeg (Ubuntu's `libavcodec-dev` and `libavutil-dev`
       exist, but were not used). SDL3's X11, Wayland and audio backends need the dev packages
-      listed in the README. Headless pictures at 10, 20 and 30 s of game time were byte-identical
+      listed in building.md. Headless pictures at 10, 20 and 30 s of game time were byte-identical
       to the Windows build's. Not yet tested on Linux: the window, and sound through speakers.
       Without `PERSONA_BAISER` a window still needs Windows (psprecomp's Win32 window).
     - macOS: Persona is not built or run there. BaiserPortableRenderer built and passed its
@@ -1028,7 +1028,7 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - With it on, the hospital field runs at 40 frames a second headless and about 37 in the
       window, where host noise adds to the measured work. Off (the default), frames keep a
       steady pace.
-    - `PERSONA_LIVE` (README: Scripted runs) now also works in window mode, its presses replacing the
+    - `PERSONA_LIVE` (running.md: Scripted runs) now also works in window mode, its presses replacing the
       keyboard's, so a script can be timed at real speed.
 
 47. **The last frames of a movie** (2026-12-06). At the end of a movie's stream,
@@ -1339,7 +1339,7 @@ Open issues:
 
 - Ghidra 12.2 with the ghidra-allegrex plugin, run headless, decompiles Allegrex code. Useful
   alongside the recomp for naming and understanding code. VFPU code decompiles poorly.
-- A portable PPSSPP with its WebSocket debugger works as a live reference (setup in README:
+- A portable PPSSPP with its WebSocket debugger works as a live reference (setup in running.md:
   Comparing with PPSSPP). With D3D11 and the software renderer, a screenshot is a VRAM read. Add
   breakpoints before `game.reset`, use only one debugger connection, and don't kill PPSSPP
   during graphics startup.
@@ -1358,7 +1358,7 @@ Open issues:
    (`Core/System.cpp`, `DumpFileIfEnabled`): the file goes to the sys `DUMP` directory, named
    `<discID>_<name>`, likely `ULUS10432_EBOOT.BIN`. It is **not rewritten if the file already
    exists**. It is the decrypted image before relocation, which is what the recompiler needs. The
-   folder is `PSP/SYSTEM/DUMP` under the memstick (README: Setup).
+   folder is `PSP/SYSTEM/DUMP` under the memstick (building.md: Setup).
 2. **pspdecrypt** ([John-K/pspdecrypt](https://github.com/John-K/pspdecrypt)): build it from source
    and run it on `EBOOT.BIN`. Fully scriptable, but needs a working C++ toolchain first.
 

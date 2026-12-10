@@ -77,7 +77,7 @@ if(PERSONA_BAISER_DIR)
     endif()
 endif()
 
-# The game: C generated from the player's own EBOOT by `allegrexrecomp emit` (see README), linked
+# The game: C generated from the player's own EBOOT by `allegrexrecomp emit` (see docs/building.md), linked
 # with the host. Without generated/ only the host, the recompiler and the tests are built.
 file(GLOB PERSONA_GENERATED CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/generated/*.c)
 option(PERSONA_HOST_ONLY "Build only the host, even with generated/ there" OFF)
@@ -106,7 +106,7 @@ if(PERSONA_GENERATED AND NOT PERSONA_HOST_ONLY)
         endif()
     endif()
 else()
-    message(STATUS "generated/ is empty: building the host without the game (see README to add it)")
+    message(STATUS "generated/ is empty: building the host without the game (see docs/building.md to add it)")
 endif()
 
 # Host-side tests: no game code, so they run without generated/ being linked in.
