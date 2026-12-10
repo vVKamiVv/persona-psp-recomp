@@ -58,7 +58,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: vVKamiVv/BaiserPortableRenderer
-          ref: v0.1.1
+          ref: v0.1.2
           path: bpr
           persist-credentials: false
       - name: Linux packages

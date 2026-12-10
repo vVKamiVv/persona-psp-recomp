@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.2 (2026-12-10)
+
+- **Sharper 2D above 1x.** The title screen, the Atlus logo and in-game text no longer show thin lines at the
+  edges of their pieces or blurred letters when the picture is scaled up, with or without anti-aliasing. The GPU
+  renderer moves to BaiserPortableRenderer 0.1.2.
+
 ## v0.2.1 (2026-12-10)
 
 0.2.0 for Linux and macOS: their builds stopped at a renderer test that expected the old anti-aliasing. The game is
