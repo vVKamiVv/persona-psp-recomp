@@ -8,11 +8,11 @@
  * and partial clears, transformed primitives, a target drawn as a texture,
  * targets 512 and 1024 rows tall, the stencil from triangles that overlap each
  * other, depth and a palette the GPU drew read back, mip levels of their own
- * sizes, slope mode, q <= 0 and a target drawn past its stride (the software's).
+ * sizes, slope mode, q <= 0 and a target drawn past its stride.
  * One frame each. Run with BPR_CHECK=1 and BPR_CHECK_DIR, the renderer compares
  * the two pictures at each present and writes the pair of any frame that
  * differs; a frame fails on any pixel that differs, and the run on a texture not
- * drawn or a primitive left to the software but frames 23 and 25's. Without
+ * drawn or a primitive left to the software. Without
  * BPR_CHECK the GPU draws alone and VRAM read back must hash as the software's
  * did (BPR_FEATURES_READS). BPR_FEATURES_OPTIONS=scale,msaa draws larger or with
  * MSAA, where edges can't be the software's: a frame fails on a mean over 8, and
@@ -31,7 +31,7 @@
 #define TEXF   0x08910000u      /* frame 8's textures, 0x2000 apart */
 #define TEXM   0x08940000u      /* frame 21's levels, 0x1000 apart */
 #define FRAMES 26
-#define SOFT   2                /* primitives left to the software: frames 23 and 25's */
+#define SOFT   0                /* primitives left to the software: none */
 #define ZBUF   0x04088000u
 #define FB16   0x04100000u      /* the 16-bit framebuffers */
 #define RTT    0x04150000u      /* a target drawn as a texture */
@@ -769,9 +769,9 @@ int main(void) {
     }
     bpr_backend.present(FB, 512, 3);
 
-    /* 23: a projected texture with a corner at q <= 0, left to the software (u / q has no GPU
-     * form past the horizon), between GPU draws with depth: the picture and depth go to VRAM
-     * before it and come back after, so the last quad tests against the depth it wrote. */
+    /* 23: a projected texture with a corner at q <= 0 (past the projector's horizon), between
+     * draws with depth: the GPU divides u and v by q per pixel, as the software does, and the
+     * last quad tests against the depth it wrote. */
     {
         psp_draw_state c = base();
         c.clear = c.clear_color = c.clear_alpha = c.clear_depth = 1;
@@ -844,8 +844,9 @@ int main(void) {
     }
 
     /* 25: a 256-wide target drawn past its stride: the PSP and the software go on into the
-     * next rows, so the software draws it (the GPU's columns past 256 map to no VRAM), between
-     * GPU draws. */
+     * next rows, which the GPU draws as a copy per stride (each quad narrower than it). The
+     * target sits inside DEEP's bytes, which frame 24 drew: the rows it doesn't draw over show
+     * those. */
     {
         bpr_backend.set_target(PAL, 256, 3);
         psp_draw_state g = base();
@@ -905,8 +906,7 @@ int main(void) {
     while (lf && fgets(line, sizeof line, lf)) {
         const char *m = strstr(line, "drawn again: mad ");
         if (m && atof(m + 17) > 0) { printf("FAIL a redraw differs: %s", line); failures++; }
-        /* What the GPU didn't draw: no texture left out, no primitive left to the software but
-         * frames 23 and 25's. */
+        /* What the GPU didn't draw: no texture left out, no primitive left to the software. */
         unsigned long long untextured, soft;
         if ((m = strstr(line, "not drawn: ")) != NULL &&
             sscanf(m, "not drawn: %llu textures; %llu primitives", &untextured, &soft) == 2) {
