@@ -9,9 +9,8 @@
 <meta property="og:description" content="Persona, rebuilt to run natively on your PC, with a GPU renderer up to 8× the PSP's resolution.">
 <meta property="og:image" content="https://vvkamivv.github.io/persona-psp-recomp/img/infirmary.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/Jost.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -20,15 +19,13 @@
 <div class="wrap">
 <a href="#top" class="logo tag tagin" aria-label="Persona PSP recomp, back to top"><b>Persona</b><span>PSP recomp</span></a>
 <nav class="main" aria-label="Main">
-<a href="#features" class="nv">Features</a>
 <a href="#gallery" class="nv">Screens</a>
 <a href="#status" class="nv">Status</a>
-<a href="#renderer" class="nv">Renderer</a>
 <a href="#download" class="nv">Download</a>
 <a href="#faq" class="nv">FAQ</a>
 <a href="https://github.com/vVKamiVv/persona-psp-recomp" class="nv hot">GitHub</a>
 </nav>
-<div class="dial" aria-hidden="true"><div class="moon turning"><i></i></div><span>5/8<br>MOON</span></div>
+<a href="#status" class="dial" aria-label="Status"><div class="moon" aria-hidden="true"><i></i></div><span>MOON</span></a>
 </div>
 </header>
 
@@ -43,7 +40,11 @@
 <a href="https://github.com/vVKamiVv/persona-psp-recomp/releases/latest" class="btn gold">Download</a>
 <a href="#download" class="btn plain">How setup works</a>
 </div>
-<div class="badge"><b>Version 0.2.2</b><span>Playable through SEBEC · Windows, Linux and macOS</span></div>
+<div class="note">
+<b>You bring the game · playable through SEBEC</b>
+<p>No ISO, EBOOT, assets, keys or generated code are shared here. You choose your own disc image, and the launcher builds the game from it on your PC.</p>
+<span class="chev" aria-hidden="true"></span>
+</div>
 </div>
 <div class="hero-shot rise2">
 <div class="bigmoon" aria-hidden="true"><i></i></div>
@@ -61,32 +62,11 @@
 <section id="features">
 <div class="wrap">
 <h2>What the port adds</h2>
-<p class="lead">The same game you remember, running as a native program, with a launcher that builds it from your own copy.</p>
+<p class="lead">The PSP game, built from your own disc image into a program for your PC.</p>
 <div class="grid">
-<div class="card"><div class="stat">8×</div><h3>Sharper picture</h3><p>The GPU renderer draws up to 8× the PSP’s resolution, with MSAA and no dithering.</p></div>
-<div class="card"><div class="stat">60+</div><h3>Smooth on fast displays</h3><p>In-between frames follow the game’s own camera on displays above 60 Hz.</p></div>
+<div class="card"><div class="stat">8<span>×</span></div><h3>Sharper picture</h3><p>The GPU renderer draws up to 8× the PSP’s resolution, with MSAA and no dithering.</p></div>
+<div class="card"><div class="stat">60<span>+</span></div><h3>Smooth on fast displays</h3><p>In-between frames follow the game’s own camera on displays above 60 Hz.</p></div>
 <div class="card"><div class="stat">0.997</div><h3>Faithful picture</h3><p>At 1× the GPU draws what the software renderer does, which matches PPSSPP across 78 scenes.</p></div>
-<div class="card"><div class="stat">Mods</div><h3>From GameBanana</h3><p>Texture packs, replacement files and .xdelta patches, switched on and off in the launcher.</p></div>
-<div class="card"><div class="stat">Import</div><h3>Your saves come along</h3><p>Saves from PPSSPP can be imported into the port.</p></div>
-<div class="card"><div class="stat">3</div><h3>Systems</h3><p>Windows 10 and later, Linux with glibc 2.35 (Steam Deck included) and Apple Silicon Macs.</p></div>
-</div>
-<div class="panels">
-<div class="facts">
-<div class="tabs"><span>Analyze</span><span>Project details</span></div>
-<dl>
-<div><dt>Order</dt><dd>Static recompilation</dd></div>
-<div><dt>Name</dt><dd>SMT: Persona (PSP)</dd></div>
-<div><dt>Disc</dt><dd>ULUS-10432</dd></div>
-<div><dt>Runs on</dt><dd>Windows, Linux, macOS</dd></div>
-<div><dt>Built on</dt><dd>psprecomp</dd></div>
-<div><dt>Condition</dt><dd>Version 0.2.2</dd></div>
-</dl>
-</div>
-<div class="note">
-<b>You bring the game</b>
-<p>No ISO, EBOOT, assets, keys or generated code are shared here. You choose your own disc image, and the launcher builds the game from it on your PC.</p>
-<span class="chev" aria-hidden="true"></span>
-</div>
 </div>
 </div>
 </section>
@@ -96,22 +76,23 @@
 <h2>Screens</h2>
 <p class="lead">Captured in the port with the GPU renderer at 4×, 1920×1088. Open one for the full size.</p>
 <div class="gallery">
-<figure><a href="img/title.jpg"><img src="img/title.jpg" width="1920" height="1088" loading="lazy" alt="The title screen."></a><figcaption>Title screen</figcaption></figure>
-<figure><a href="img/reception.jpg"><img src="img/reception.jpg" width="1920" height="1088" loading="lazy" alt="The reception desk of Mikage General Hospital."></a><figcaption>Mikage General Hospital</figcaption></figure>
-<figure><a href="img/tree.jpg"><img src="img/tree.jpg" width="1920" height="1088" loading="lazy" alt="The party at the Agastya Tree."></a><figcaption>Agastya Tree</figcaption></figure>
-<figure><a href="img/sebec.jpg"><img src="img/sebec.jpg" width="1920" height="1088" loading="lazy" alt="A first-person corridor in the SEBEC building, with the map and the party."></a><figcaption>SEBEC Building 1F</figcaption></figure>
+<figure><a href="img/sebec.jpg"><img src="img/sebec.jpg" width="1920" height="1088" loading="lazy" alt="A first-person corridor in the SEBEC building, with the map and the party."></a><figcaption>Dungeons: the map and party bars, as far as SEBEC</figcaption></figure>
+<figure><a href="img/tree.jpg"><img src="img/tree.jpg" width="1920" height="1088" loading="lazy" alt="The party at the Agastya Tree."></a><figcaption>The save point: saves and Suspend work</figcaption></figure>
+<figure><a href="img/reception.jpg"><img src="img/reception.jpg" width="1920" height="1088" loading="lazy" alt="The reception desk of Mikage General Hospital."></a><figcaption>Town: Mikage-cho’s rooms</figcaption></figure>
+<figure><a href="img/title.jpg"><img src="img/title.jpg" width="1920" height="1088" loading="lazy" alt="The title screen."></a><figcaption>Title screen and menus</figcaption></figure>
 </div>
 </div>
 </section>
+
+<div class="stripes" aria-hidden="true"></div>
 
 <section id="status">
 <div class="wrap">
 <div class="head">
 <div>
 <h2>How far the moon has turned</h2>
-<p class="lead">Each part of the game has a moon phase and a party bar. Last tested Dec 10, 2026.</p>
+<p class="lead">Full moon: works. Half moon: works with limits. New moon: not tested yet. Last tested Dec 10, 2026.</p>
 </div>
-<div class="legend"><span><i style="background:#7fe07a"></i>Works</span><span><i style="background:#a5308c"></i>Works with limits</span><span><i style="background:#3a3a46;outline:1px solid #6a5a8a"></i>Not tested</span></div>
 </div>
 <ul class="status">
 <li class="card works"><div class="moon" aria-hidden="true"><i></i></div><div><h3>Launcher <small>Works</small></h3><div class="bar"><i></i></div><p>Install, setup from the disc image, play, update and uninstall.</p></div></li>
@@ -139,9 +120,7 @@
 <h3>GPU renderer</h3>
 <p class="sub">Direct3D 12, Vulkan or Metal · the default</p>
 <ul>
-<li>Up to 8× the resolution with MSAA; 8× with 4× MSAA holds 60 fps</li>
-<li>Dithering off, for smooth gradients</li>
-<li>In-between frames for displays above 60 Hz</li>
+<li>8× with 4× MSAA holds 60 fps</li>
 <li>PPSSPP texture packs, several at once</li>
 </ul>
 </div>
@@ -150,8 +129,7 @@
 <p class="sub">The reference, and the fallback</p>
 <ul>
 <li>480×272, as on the PSP</li>
-<li>78 scenes compared with PPSSPP score 0.997 on average; title screens 1.000</li>
-<li>Takes over when no GPU backend starts</li>
+<li>Title screens match PPSSPP exactly (1.000)</li>
 </ul>
 </div>
 </div>
@@ -161,7 +139,7 @@
 <section id="download">
 <div class="wrap">
 <div class="need">
-<h2>Getting started</h2>
+<h2>Bring your copy of the game</h2>
 <p>The launcher does the work: it builds the game from your disc image in about a minute, then starts it.</p>
 <div class="box">
 <b>What you need</b>
@@ -171,10 +149,13 @@
 <li>About 1.4 GB of disk space</li>
 </ul>
 </div>
+<div class="buttons">
 <a href="https://github.com/vVKamiVv/persona-psp-recomp/releases/latest" class="btn gold">Latest release</a>
+<a href="https://recomplauncher.com/game/persona-psp-recomp" class="btn plain">Install with RecompLauncher</a>
+</div>
 </div>
 <ol class="steps">
-<li><span><small>Step 1 of 4</small><em>Download</em></span>Windows: <code>Persona-Setup.exe</code>. Linux: <code>Persona-x86_64.AppImage</code>. macOS: the <code>macos-arm64</code> zip; allow its first start in System Settings, Privacy &amp; Security. <a href="https://recomplauncher.com/game/persona-psp-recomp">RecompLauncher</a> can install it too.</li>
+<li><span><small>Step 1 of 4</small><em>Download</em></span>Windows: <code>Persona-Setup.exe</code>. Linux: <code>Persona-x86_64.AppImage</code>. macOS: the <code>macos-arm64</code> zip; allow its first start in System Settings, Privacy &amp; Security.</li>
 <li><span><small>Step 2 of 4</small><em>Choose your disc image</em></span>Point the launcher at your <code>.iso</code>. It checks the game is the US release.</li>
 <li><span><small>Step 3 of 4</small><em>Build</em></span>The launcher recompiles the game’s code to C and builds it on your PC with the compiler it ships. Nothing from the game is downloaded.</li>
 <li><span><small>Step 4 of 4</small><em>Play</em></span>Pick a resolution, anti-aliasing and mods on the launcher’s screens, then press Play.</li>
@@ -199,16 +180,24 @@
 <section class="follow">
 <div class="wrap">
 <div>
-<h2>Follow the journey to the end</h2>
-<p>Star the repository for release news, or report what you find in areas that haven’t been tested yet.</p>
+<h2>Past SEBEC, the game is untested</h2>
+<p>Play further, or on Linux or a Mac, and report what breaks. Star the repository for release news.</p>
 </div>
 <div class="buttons">
-<a href="https://github.com/vVKamiVv/persona-psp-recomp" class="btn gold">Star on GitHub</a>
+<a href="https://github.com/vVKamiVv/persona-psp-recomp" class="btn plain">Star on GitHub</a>
 <a href="https://github.com/vVKamiVv/persona-psp-recomp/issues" class="btn plain">Report an issue</a>
 </div>
 </div>
 </section>
 </main>
+<script>
+// The header moon shows how far the status list has turned: works = 1, with limits = 0.5, not tested = 0.
+const rows = document.querySelectorAll('.status li'), done = document.querySelectorAll('.status .works').length + document.querySelectorAll('.status .limits').length / 2;
+const phase = Math.round(8 * done / rows.length), dial = document.querySelector('.dial');
+dial.querySelector('i').style.transform = `translateX(${phase / 8 * 110}%)`;
+dial.querySelector('span').innerHTML = `${phase}/8<br>MOON`;
+dial.setAttribute('aria-label', `Status: ${phase}/8 moon`);
+</script>
 
 <footer>
 <div class="wrap">
