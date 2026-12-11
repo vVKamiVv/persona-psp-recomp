@@ -7,7 +7,8 @@
 <meta name="description" content="Shin Megami Tensei: Persona (PSP), rebuilt to run natively on Windows, Linux and macOS from your own copy.">
 <meta property="og:title" content="Persona PSP recomp">
 <meta property="og:description" content="Persona, rebuilt to run natively on your PC, with a GPU renderer up to 8× the PSP's resolution.">
-<meta property="og:image" content="img/infirmary.jpg">
+<meta property="og:image" content="https://vvkamivv.github.io/persona-psp-recomp/img/infirmary.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
@@ -42,7 +43,7 @@
 <a href="https://github.com/vVKamiVv/persona-psp-recomp/releases/latest" class="btn gold">Download</a>
 <a href="#download" class="btn plain">How setup works</a>
 </div>
-<div class="badge"><b>Version 0.1.1</b><span>Playable through SEBEC · Windows, Linux and macOS</span></div>
+<div class="badge"><b>Version 0.2.2</b><span>Playable through SEBEC · Windows, Linux and macOS</span></div>
 </div>
 <div class="hero-shot rise2">
 <div class="bigmoon" aria-hidden="true"><i></i></div>
@@ -78,7 +79,7 @@
 <div><dt>Disc</dt><dd>ULUS-10432</dd></div>
 <div><dt>Runs on</dt><dd>Windows, Linux, macOS</dd></div>
 <div><dt>Built on</dt><dd>psprecomp</dd></div>
-<div><dt>Condition</dt><dd>Version 0.1.1</dd></div>
+<div><dt>Condition</dt><dd>Version 0.2.2</dd></div>
 </dl>
 </div>
 <div class="note">
@@ -108,7 +109,7 @@
 <div class="head">
 <div>
 <h2>How far the moon has turned</h2>
-<p class="lead">Each part of the game has a moon phase and a party bar. Last tested Dec 9, 2026.</p>
+<p class="lead">Each part of the game has a moon phase and a party bar. Last tested Dec 10, 2026.</p>
 </div>
 <div class="legend"><span><i style="background:#7fe07a"></i>Works</span><span><i style="background:#a5308c"></i>Works with limits</span><span><i style="background:#3a3a46;outline:1px solid #6a5a8a"></i>Not tested</span></div>
 </div>
@@ -122,6 +123,7 @@
 <li class="card works"><div class="moon" aria-hidden="true"><i></i></div><div><h3>Graphics <small>Works</small></h3><div class="bar"><i></i></div><p>The GPU renderer; software when no GPU backend starts.</p></div></li>
 <li class="card works"><div class="moon" aria-hidden="true"><i></i></div><div><h3>Music, sound and movies <small>Works</small></h3><div class="bar"><i></i></div><p>Everything heard and seen so far plays.</p></div></li>
 <li class="card limits"><div class="moon" aria-hidden="true"><i></i></div><div><h3>Mods <small>With limits</small></h3><div class="bar"><i></i></div><p>Texture packs, replacement files and .xdelta patches; tried with GameBanana mods, not played through.</p></div></li>
+<li class="card works"><div class="moon" aria-hidden="true"><i></i></div><div><h3>RetroAchievements <small>Works</small></h3><div class="bar"><i></i></div><p>Casual mode: sign in on the launcher’s Achievements screen; unlocks pop up in play.</p></div></li>
 <li class="card untested"><div class="moon" aria-hidden="true"><i></i></div><div><h3>Linux and macOS <small>Not tested</small></h3><div class="bar"><i></i></div><p>Built and checked in CI; not played yet. Reports are welcome.</p></div></li>
 </ul>
 </div>
@@ -131,7 +133,7 @@
 <div class="wrap">
 <div class="sebec tag tagin">SEBEC laboratory</div>
 <h2>Two ways to see Mikage-cho</h2>
-<p class="lead">Like Maki’s two selves, the port has a pair: BaiserPortableRenderer, the GPU renderer that draws the game, and the faithful software renderer, which takes over when no GPU backend starts.</p>
+<p class="lead">The port has two renderers: BaiserPortableRenderer, the GPU renderer that draws the game, and the faithful software renderer, which takes over when no GPU backend starts.</p>
 <div class="pair">
 <div class="light">
 <h3>GPU renderer</h3>
@@ -172,7 +174,7 @@
 <a href="https://github.com/vVKamiVv/persona-psp-recomp/releases/latest" class="btn gold">Latest release</a>
 </div>
 <ol class="steps">
-<li><span><small>Step 1 of 4</small><em>Download</em></span>Windows: <code>Persona-Setup.exe</code>. Linux: <code>Persona-x86_64.AppImage</code>. macOS: the <code>macos-arm64</code> zip; allow its first start in System Settings, Privacy &amp; Security. <a href="https://recomplauncher.com">RecompLauncher</a> can install it too.</li>
+<li><span><small>Step 1 of 4</small><em>Download</em></span>Windows: <code>Persona-Setup.exe</code>. Linux: <code>Persona-x86_64.AppImage</code>. macOS: the <code>macos-arm64</code> zip; allow its first start in System Settings, Privacy &amp; Security. <a href="https://recomplauncher.com/game/persona-psp-recomp">RecompLauncher</a> can install it too.</li>
 <li><span><small>Step 2 of 4</small><em>Choose your disc image</em></span>Point the launcher at your <code>.iso</code>. It checks the game is the US release.</li>
 <li><span><small>Step 3 of 4</small><em>Build</em></span>The launcher recompiles the game’s code to C and builds it on your PC with the compiler it ships. Nothing from the game is downloaded.</li>
 <li><span><small>Step 4 of 4</small><em>Play</em></span>Pick a resolution, anti-aliasing and mods on the launcher’s screens, then press Play.</li>
