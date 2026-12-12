@@ -179,26 +179,57 @@ function render() {
   mods.replaceChildren();
   if (!state.mods.length) mods.append(el('div', 'empty', 'No mods yet. Add one from the GameBanana tab, or its .zip or .7z.'));
   $('mods-rebuild').hidden = !state.mods_changed || !state.saved_iso;
-  for (const m of state.mods) {
-    const row = el('div', 'row' + (firstMods ? ' rise2' : ''));
+  const saveMods = async () => {
+    try { await invoke('save_settings', { settings: s }); await refresh(); } catch (e) { showError(e); }
+  };
+  state.mods.forEach((m, i) => {
+    const row = el('div', 'row mod-row' + (firstMods ? ' rise2' : ''));
+    // the order the game reads them in: the higher wins a file (src/mods.rs ordered)
+    const order = el('div', 'mod-order');
+    for (const [text, to, what] of [['▲', i - 1, 'Up'], ['▼', i + 1, 'Down']]) {
+      const b = el('button', 'icon-btn', text);
+      b.type = 'button';
+      b.setAttribute('aria-label', 'Move ' + m.name + ' ' + what.toLowerCase());
+      b.disabled = to < 0 || to >= state.mods.length;
+      b.title = 'Move ' + what.toLowerCase();
+      b.dataset.move = m.name + '\n' + what;
+      b.onclick = async () => {
+        const names = state.mods.map((x) => x.name);
+        [names[i], names[to]] = [names[to], names[i]];
+        s.mod_order = names;
+        await saveMods();
+        // the rows are drawn again: the keyboard stays on the mod that moved
+        const again = [...document.querySelectorAll('[data-move]')].find((x) => x.dataset.move === b.dataset.move);
+        (again && !again.disabled ? again : again?.parentElement.querySelector('button:not(:disabled)'))?.focus();
+      };
+      order.append(b);
+    }
     const names = el('span');
     names.append(el('span', 'row-name', m.name));
-    if (m.build) names.append(el('span', 'row-hint', 'Changes the EBOOT or the disc: built into the game'));
+    const o = m.origin;
+    const facts = [m.kind + (m.build ? ', built into the game' : ''), o ? 'GameBanana: ' + o.page : '', o?.version ? 'version ' + o.version : ''];
+    names.append(el('span', 'row-hint', facts.filter(Boolean).join(' · ')));
+    if (o?.note) {
+      const note = el('span', 'row-note', o.note);
+      note.title = o.note;
+      names.append(note);
+    }
     if (m.patches?.length) {
       // several patches for the same file (a mod's 20, 30 and 60 fps versions): the player picks one
       const pick = el('select', 'patch-pick');
       pick.setAttribute('aria-label', 'Patch of ' + m.name);
-      for (const [value, text] of [['', 'Whichever fits'], ...m.patches.map((p) => [p, p])]) {
+      for (const [value, text] of [['', 'Whichever fits'], ...m.patches.map((p) => [p, patchLabel(p, m.patches)])]) {
         const o = el('option', null, text);
         o.value = value;
         pick.append(o);
       }
       // a pick whose file is gone counts as no pick, as in src/mods.rs chosen
       pick.value = m.patches.includes(s.mod_patch[m.name]) ? s.mod_patch[m.name] : '';
-      pick.onchange = async () => {
+      pick.title = pick.value;
+      pick.onchange = () => {
         if (pick.value) s.mod_patch[m.name] = pick.value;
         else delete s.mod_patch[m.name];
-        try { await invoke('save_settings', { settings: s }); await refresh(); } catch (e) { showError(e); }
+        saveMods();
       };
       names.append(pick);
     }
@@ -220,13 +251,24 @@ function render() {
         }
         s.mods_off = s.mods_off.filter((n) => n !== m.name).concat(on ? [] : [m.name]);
         s.code_mods = s.code_mods.filter((n) => n !== m.name).concat(on && m.build ? [m.name] : []);
-        try { await invoke('save_settings', { settings: s }); await refresh(); } catch (e) { showError(e); }
+        saveMods();
       };
       chips.append(c);
     }
-    row.append(label, chips);
+    const del = el('button', 'icon-btn del', '');
+    del.type = 'button';
+    del.title = 'Delete';
+    del.setAttribute('aria-label', 'Delete ' + m.name);
+    del.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9M7 7v4.5M9 7v4.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>';
+    del.onclick = async () => {
+      const yes = preview || await T.dialog.ask('Delete “' + m.name + '”? Its folder is removed from the mods folder for good: this can’t be undone.',
+        { title: 'Delete a mod', kind: 'warning', okLabel: 'Delete', cancelLabel: 'Keep' });
+      if (!yes) return;
+      try { await invoke('delete_mod', { name: m.name }); await refresh(); } catch (e) { showError(e); }
+    };
+    row.append(order, label, chips, del);
     mods.append(row);
-  }
+  });
 
   // Controls
   const keys = $('keys');
@@ -257,6 +299,12 @@ function render() {
   $('uninstall-open').hidden = !p.installed;
 }
 
+// A patch's name in the picker: its file's, without the extension; with its folders when two share a name.
+function patchLabel(path, all) {
+  const name = (p) => p.split('/').pop().replace(/\.(xdelta|vcdiff)$/i, '');
+  return all.filter((p) => name(p) === name(path)).length > 1 ? path.replace(/\.(xdelta|vcdiff)$/i, '') : name(path);
+}
+
 function setStep(id, cls, label, detail) {
   const st = $(id);
   st.className = 'step ' + cls;
@@ -281,7 +329,17 @@ function wire() {
   if (!preview) {
     const w = T.window.getCurrentWindow();
     $('win-min').onclick = () => w.minimize();
+    $('win-max').onclick = () => w.toggleMaximize();
     $('win-close').onclick = () => w.close();
+    // the button shows "restore" while the window is maximised, however it got so (a double click on the bar)
+    const maxIcon = async () => {
+      const max = await w.isMaximized();
+      $('max-one').toggleAttribute('hidden', max);
+      $('max-two').toggleAttribute('hidden', !max);
+      $('win-max').setAttribute('aria-label', max ? 'Restore' : 'Maximise');
+    };
+    w.onResized(maxIcon);
+    maxIcon();
   }
   document.addEventListener('keydown', (e) => {
     if (alone()) return;
@@ -404,9 +462,18 @@ function wire() {
     render();
   };
 
-  const addMod = async (path) => {
+  const addMod = async (path, replace = false) => {
     if (!path) return;
-    try { await invoke('add_mod', { path }); await refresh(); } catch (e) { showError(e); }
+    try {
+      await invoke('add_mod', { path, replace });
+      await refresh();
+    } catch (e) {
+      // a mod of that name is there: replace it (an update) only if the player says so, never a copy beside it
+      if (!e?.exists) { showError(e?.message ?? e); return; }
+      const yes = await T.dialog.ask('A mod named “' + e.message + '” is already in the mods folder. Replace it with this one?',
+        { title: 'Replace a mod', kind: 'warning', okLabel: 'Replace', cancelLabel: 'Keep the old one' });
+      if (yes) addMod(path, true);
+    }
   };
   $('mod-add').onclick = async () => !preview && addMod(await T.dialog.open({ title: 'A mod for Persona', filters: [{ name: 'Mod', extensions: ['zip', '7z'] }] }));
   $('mod-add-folder').onclick = async () => addMod(await pickFolder('A mod’s folder'));
@@ -423,7 +490,7 @@ function wire() {
       gbLoad(true);
     };
   }
-  $('gb-more').onclick = () => gbLoad(false);
+  $('gb-search').oninput = () => gbList();
   $('gb-page').onclick = () => !preview && gb.detail && T.opener.openUrl(gb.detail.page);
   listen('mod-progress', (ev) => {
     $('gb-bar').hidden = false;
@@ -462,44 +529,81 @@ function wire() {
 }
 
 // --- GameBanana (src/gamebanana.rs, src/hosts.rs): Persona's mods, one entry's files, downloads ---
-const gb = { sort: 'new', page: 0, more: false, items: [], pick: null, detail: null, busy: false, watch: 0 };
+const gb = { sort: 'new', cat: '', items: [], pick: null, detail: null, busy: false, watch: 0, loading: false, load: 0 };
 
-async function gbLoad(reset) {
-  if (reset) Object.assign(gb, { page: 0, items: [], more: false });
-  try {
-    const f = await invoke('gb_feed', { page: gb.page + 1, sort: gb.sort });
-    gb.page += 1;
-    gb.items.push(...f.items);
-    gb.more = f.more;
-  } catch (e) {
-    showError(e);
-  }
+// Every page of the feed at once: Persona has under a hundred entries, so search and categories see them all.
+// shortcut: up to 20 pages (about 300 entries); page through instead if the game's section grows past that.
+async function gbLoad() {
+  // a new load (another sort) leaves the one before it: its pages are dropped as they come
+  const load = ++gb.load;
+  gb.loading = true;
+  gb.items = [];
   gbList();
+  try {
+    for (let page = 1; page <= 20; page++) {
+      const f = await invoke('gb_feed', { page, sort: gb.sort });
+      if (load !== gb.load) return;
+      gb.items.push(...f.items);
+      gbList();
+      if (!f.more) break;
+    }
+  } catch (e) {
+    if (load === gb.load) showError(e);
+  } finally {
+    if (load === gb.load) {
+      gb.loading = false;
+      gbList();
+    }
+  }
 }
 
+// The mod an entry's file (`file`) or link (`link`) was installed as, from its persona-mod.json (src/mods.rs Origin).
+// A link is told apart by its address's key (src/gamebanana.rs link_key), not its place in the entry's list.
+const gbInstalled = (model, id, file, key) => state?.mods.find((m) => m.origin && m.origin.model === model && m.origin.id === id
+  && (file === undefined || (file === null ? m.origin.key === key : m.origin.file === file)));
+
 function gbList() {
+  // categories as GameBanana names them, from what is loaded
+  const cats = $('gb-cats');
+  const names = [...new Set(gb.items.map((it) => it.category).filter(Boolean))].sort();
+  if (gb.cat && !names.includes(gb.cat)) gb.cat = '';
+  cats.replaceChildren();
+  for (const c of ['', ...names]) {
+    const b = el('button', 'chip', c || 'All');
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(gb.cat === c));
+    b.onclick = () => { gb.cat = c; gbList(); };
+    cats.append(b);
+  }
+  const q = $('gb-search').value.trim().toLowerCase();
+  const shown = gb.items.filter((it) => (!gb.cat || it.category === gb.cat)
+    && (!q || [it.name, it.author, it.category].some((t) => t.toLowerCase().includes(q))));
   const list = $('gb-list');
   list.replaceChildren();
-  if (!gb.items.length) list.append(el('div', 'empty', 'Loading Persona’s mods from GameBanana…'));
-  for (const it of gb.items) {
-    const row = el('div', 'row' + (gb.pick === it ? ' sel' : ''));
-    const pick = el('button', 'row-pick');
-    pick.type = 'button';
+  if (!shown.length) {
+    list.append(el('div', 'empty', gb.loading ? 'Loading Persona’s mods from GameBanana…' : gb.items.length ? 'No mod matches.' : 'GameBanana didn’t answer. Try New or Popular again.'));
+  }
+  for (const it of shown) {
+    const card = el('button', 'gb-card' + (gb.pick === it ? ' sel' : ''));
+    card.type = 'button';
+    card.setAttribute('aria-pressed', String(gb.pick === it));
+    const art = el('span', 'gb-art');
     if (it.thumb) {
-      const img = el('img', 'gb-thumb');
+      const img = el('img');
       img.src = it.thumb;
       img.alt = '';
       img.loading = 'lazy';
-      pick.append(img);
+      art.append(img);
+    } else {
+      art.append(el('span', 'gb-letter', (it.name.trim()[0] || '?').toUpperCase()));
     }
-    const names = el('span');
-    names.append(el('span', 'row-name', it.name), el('span', 'row-hint', [it.category, it.author, it.model === 'Wip' ? 'work in progress' : ''].filter(Boolean).join(' · ')));
-    pick.append(names);
-    pick.onclick = () => gbPick(it);
-    row.append(pick);
-    list.append(row);
+    if (gbInstalled(it.model, it.id)) art.append(el('span', 'gb-badge', 'Installed'));
+    const body = el('span', 'gb-body');
+    body.append(el('span', 'gb-name', it.name), el('span', 'row-hint', [it.category, it.author, it.model === 'Wip' ? 'work in progress' : ''].filter(Boolean).join(' · ')));
+    card.append(art, body);
+    card.onclick = () => gbPick(it);
+    list.append(card);
   }
-  $('gb-more').hidden = !gb.more;
 }
 
 async function gbPick(it) {
@@ -509,10 +613,13 @@ async function gbPick(it) {
   gbList();
   $('gb-pick').hidden = true;
   $('gb-detail').hidden = false;
+  $('gb-side').scrollTop = 0;
   $('gb-name').textContent = it.name;
   $('gb-by').textContent = 'Loading…';
   $('gb-text').textContent = '';
+  $('gb-text').hidden = true;
   $('gb-license').textContent = '';
+  $('gb-shots').replaceChildren();
   $('gb-files').replaceChildren();
   $('gb-add').hidden = true;
   gbStatus('');
@@ -527,51 +634,85 @@ async function gbPick(it) {
   gbDetail();
 }
 
-const mb = (n) => (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + ' MB';
+const size = (n) => n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + ' MB';
 
 function gbDetail() {
   const d = gb.detail;
   $('gb-name').textContent = d.name;
   $('gb-by').textContent = 'By ' + d.author;
   $('gb-text').textContent = d.text;
+  $('gb-text').hidden = !d.text;
   $('gb-license').textContent = d.license ? 'Licence: ' + d.license : '';
+  // its pictures: the first large, the others to click into its place
+  const shots = $('gb-shots');
+  if (!shots.childElementCount && d.images.length) {
+    const big = el('img', 'gb-shot');
+    big.src = d.images[0];
+    big.alt = '';
+    shots.append(big);
+    if (d.images.length > 1) {
+      const strip = el('div', 'gb-strip');
+      for (const [k, u] of d.images.entries()) {
+        const b = el('button', 'gb-mini');
+        b.type = 'button';
+        b.setAttribute('aria-label', 'Picture ' + (k + 1) + ' of ' + d.images.length);
+        const img = el('img');
+        img.src = u;
+        img.alt = '';
+        b.append(img);
+        b.onclick = () => { big.src = u; };
+        strip.append(b);
+      }
+      shots.append(strip);
+    }
+  }
   const files = $('gb-files');
   files.replaceChildren();
-  const add = (name, hint, label, go) => {
-    const row = el('div', 'row');
+  const args = { model: gb.pick.model, id: gb.pick.id };
+  const row = (name, hint, mod, go) => {
+    const r = el('div', 'row gb-file');
     const names = el('span', 'row-pick');
     const text = el('span');
     text.append(el('span', 'row-name', name), el('span', 'row-hint', hint));
+    if (mod) text.append(el('span', 'row-hint ok', 'Installed as “' + mod.name + '”'));
     names.append(text);
-    const b = el('button', 'chip', label);
+    const b = el('button', 'chip' + (mod ? '' : ' go'), mod ? 'Reinstall' : 'Install');
     b.type = 'button';
     b.disabled = gb.busy;
     b.onclick = go;
-    row.append(names, b);
-    files.append(row);
+    r.append(names, b);
+    return r;
   };
-  const args = { model: gb.pick.model, id: gb.pick.id };
-  for (const f of d.files) {
-    const hint = [mb(f.size), f.version, f.archived ? 'an older file' : '', f.clean ? '' : 'not virus-checked by GameBanana', f.note].filter(Boolean).join(' · ');
-    add(f.name, hint, 'Install', () => gbInstall('gb_install', { ...args, file: f.id }));
-  }
-  for (const s of d.sources) add(s.label || 'Download', s.host, 'Install', () => gbInstall('gb_install_link', { ...args, index: s.index }, s.host));
+  const group = (title, rows, open = true) => {
+    if (!rows.length) return;
+    const box = el('details', 'gb-group');
+    box.open = open;
+    box.append(el('summary', null, title + ' (' + rows.length + ')'), ...rows);
+    files.append(box);
+  };
+  const fileRow = (f) => row(f.name, [size(f.size), f.version ? 'version ' + f.version : '', f.clean ? '' : 'not virus-checked by GameBanana', f.note].filter(Boolean).join(' · '),
+    gbInstalled(args.model, args.id, f.id), () => gbInstall('gb_install', { ...args, file: f.id }));
+  group('Files', d.files.filter((f) => !f.archived).map(fileRow));
+  group('Downloads on ' + [...new Set(d.sources.map((s) => s.host))].join(' and '), d.sources.map((s) => row(s.label || 'Download', s.host,
+    gbInstalled(args.model, args.id, null, s.key), () => gbInstall('gb_install_link', { ...args, index: s.index }, s.host))));
+  group('Older files', d.files.filter((f) => f.archived).map(fileRow), false);
   if (!d.files.length && !d.sources.length) files.append(el('div', 'empty', 'Nothing here to install: see its page.'));
 }
-
+async function gbDone(name) {
+  await refresh();
+  gbStatus('Installed as “' + name + '”: it is on the Mods screen.' + (state.mods.find((m) => m.name === name)?.build ? ' It changes the game’s code, so it starts switched off: turn it on there.' : ''));
+  gbList();
+}
 function gbStatus(text) {
   $('gb-status').hidden = !text;
   $('gb-status').textContent = text;
 }
-
 async function gbInstall(cmd, args, host) {
   gb.busy = true;
   gbDetail();
   gbStatus('Starting the download…');
   try {
-    const name = await invoke(cmd, args);
-    gbStatus('Added “' + name + '” to Mods.');
-    await refresh();
+    gbDone(await invoke(cmd, args));
   } catch (e) {
     if (e && e.browser) gbBrowser(args, e.message, host);
     else gbStatus(String(e && e.message ? e.message : e));
@@ -581,11 +722,9 @@ async function gbInstall(cmd, args, host) {
     if (gb.detail) gbDetail();
   }
 }
-
 // Drive or MEGA refused: the link opens in the player's browser, and the file it saves in Downloads is offered here.
 function gbBrowser(args, message, host) {
   const since = Date.now();
-  const name = gb.detail.name;
   invoke('gb_open_link', args).catch(showError);
   gbStatus(message + ' The link opened in your browser: download it there from ' + host + ', and it shows up here.');
   clearInterval(gb.watch);
@@ -599,16 +738,14 @@ function gbBrowser(args, message, host) {
     $('gb-add').onclick = async () => {
       $('gb-add').hidden = true;
       try {
-        const added = await invoke('add_mod', { path, name });
-        gbStatus('Added “' + added + '” to Mods.');
-        await refresh();
+        await gbDone(await invoke('gb_add_download', { path, ...args }));
+        if (gb.detail) gbDetail();
       } catch (e) {
         gbStatus(String(e));
       }
     };
   }, 2000);
 }
-
 function say(text) {
   $('update-msg').hidden = !text;
   $('update-msg').textContent = text;
@@ -641,10 +778,15 @@ function previewInvoke(cmd) {
       set_up: true, version: '0.1.1', home: '(preview)', recomplauncher: false,
       program: { setup: location.hash === '#install', installed: true, updates: true, folder: 'C:\\Users\\you\\AppData\\Local\\Programs\\Persona PSP Recomp',
         uninstall: location.hash === '#uninstall', update_error: null },
-      settings: { ...DEFAULTS, texture_pack: '', ppsspp_saves: '', mods_off: ['PSX echo'], code_mods: ['FPS'], mod_patch: {} },
+      settings: { ...DEFAULTS, texture_pack: '', ppsspp_saves: '', mods_off: ['PSX echo'], code_mods: ['FPS'], mod_patch: {}, mod_order: [] },
       ra_user: location.hash === '#ra' ? 'Player' : '',
-      mods: [{ name: 'HD UI', on: true }, { name: 'Mr Mew', on: true }, { name: 'PSX echo', on: false }, { name: 'Music Restoration', on: true, build: true },
-        { name: 'FPS', on: true, build: true, patches: ['US/PSP/original_to_20FPS.xdelta', 'US/PSP/original_to_30FPS.xdelta', 'US/PSP/original_to_60FPS.xdelta'] }],
+      mods: [{ name: 'HD UI', on: true, kind: 'Texture pack' }, { name: 'Mr Mew', on: true, kind: 'Texture pack', origin: { page: 'Mr.Mew over Mai’s Mr.Bear', model: 'Mod', id: 5, file: 1, link: null, version: '1.0', note: '' } },
+        { name: 'PSX echo', on: false, kind: 'Replaces game files' },
+        { name: 'Personaencountermod psx music v1', on: true, build: true, kind: 'Patches the EBOOT',
+          origin: { page: 'Persona Music Restoration', model: 'Wip', id: 2, file: 8, link: null, version: '', note: '(Version 2.3 only) Xdelta patches for the EBOOT to make it easy adding this mod by Megaflan' },
+          patches: ['US/Multiply the encounter rate (X0.5) [Between 5 and 6 steps]/Multiply the encounter rate (X0.5) [Between 5 and 6 steps].xdelta',
+            'US/Multiply the encounter rate (X2) [Between 18 and 24 steps]/Multiply the encounter rate (X2) [Between 18 and 24 steps].xdelta'] },
+        { name: 'FPS', on: true, build: true, kind: 'Patches the EBOOT', patches: ['US/PSP/original_to_20FPS.xdelta', 'US/PSP/original_to_30FPS.xdelta', 'US/PSP/original_to_60FPS.xdelta'] }],
       mods_changed: false, saved_iso: null,
       slots: [
         { folder: 'ULUS104320000', title: 'Game data', detail: ['A A Lv5', 'St. Hermelin 1F', '0:00 BEGINNER'], modified: 1765200000 },
@@ -654,7 +796,8 @@ function previewInvoke(cmd) {
     });
   }
   if (cmd === 'gb_feed') {
-    return Promise.resolve({ more: true, total: 83, items: [
+    return Promise.resolve({ more: false, total: 4, items: [
+      { id: 5, model: 'Mod', name: 'Mr.Mew over Mai’s Mr.Bear', category: 'Characters', author: 'Bluss', version: '1.0', likes: 0, modified: 0, thumb: '' },
       { id: 1, model: 'Mod', name: 'PS1-Style UI Textures', category: 'Textures', author: 'veegsredds', version: '1.4', likes: 0, modified: 0, thumb: '' },
       { id: 2, model: 'Wip', name: 'Persona Music Restoration', category: 'BGM', author: 'Someone', version: '', likes: 0, modified: 0, thumb: '' },
       { id: 3, model: 'Mod', name: 'Weaksona: All Personas 3x Weak to Everything', category: 'Modded Eboot’s', author: 'Someone', version: '', likes: 0, modified: 0, thumb: '' },
@@ -663,7 +806,8 @@ function previewInvoke(cmd) {
   if (cmd === 'gb_details') {
     return Promise.resolve({ name: 'Persona Music Restoration', author: 'Someone', license: 'CC BY-NC-ND 4.0', page: '',
       text: 'Restores the PS1 soundtrack.\n\n• USA and Japan\n• Works with the encounter mod', images: [],
-      files: [{ id: 9, name: 'persona_music_restoration_v15.zip', size: 187482843, note: '', version: '1.5', archived: true, clean: true }],
+      files: [{ id: 8, name: 'personaencountermod_psx_music_v1.7z', size: 31000, note: '(Version 2.3 only) Xdelta patches for the EBOOT', version: '', archived: false, clean: true },
+        { id: 9, name: 'persona_music_restoration_v15.zip', size: 187482843, note: '', version: '1.5', archived: true, clean: true }],
       sources: [{ index: 0, host: 'Google Drive', label: 'USA Version 2.3++ newest version' }, { index: 2, host: 'MEGA', label: 'Version 1.5 (Legacy)' }] });
   }
   return Promise.resolve();

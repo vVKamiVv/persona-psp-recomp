@@ -65,7 +65,7 @@ pub fn mods_changed(home: &Path) -> bool {
 /// The EBOOT and disc patches the game is built with: of mods that are on and that the player agreed to.
 pub fn built_mods(home: &Path) -> Vec<crate::mods::BuildPatch> {
     let s = load(home);
-    let all = crate::mods::build_patches(home, &|n| !s.mods_off.iter().any(|o| o == n) && s.code_mods.iter().any(|c| c == n));
+    let all = crate::mods::build_patches(home, &s.mod_order, &|n| !s.mods_off.iter().any(|o| o == n) && s.code_mods.iter().any(|c| c == n));
     crate::mods::chosen(home, all, &s.mod_patch)
 }
 
@@ -109,6 +109,8 @@ pub struct Settings {
     /// its path in the mod's folder, with '/'. shortcut: one pick per mod, so a mod with alternatives for both the
     /// EBOOT and the disc decides only the picked one's kind; key it by kind if such a mod turns up.
     pub mod_patch: std::collections::BTreeMap<String, String>,
+    /// mods by folder name, the first winning a file over later ones; mods not named follow by name
+    pub mod_order: Vec<String>,
 }
 
 impl Default for Settings {
@@ -128,6 +130,7 @@ impl Default for Settings {
             mods_off: Vec::new(),
             code_mods: Vec::new(),
             mod_patch: Default::default(),
+            mod_order: Vec::new(),
         }
     }
 }

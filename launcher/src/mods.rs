@@ -1,9 +1,11 @@
 //! Mods: a folder each in `<home>/mods` (under RecompLauncher its data folder's, which its "Open Mods Folder"
 //! button opens). The game reads them (src/mods_persona.c) from
-//! PERSONA_MODS, in name order, the first winning a file over later ones. A mod is on unless switched off
-//! (`Settings::mods_off`). Archives are unpacked as they come: the game looks through the whole folder.
+//! PERSONA_MODS, in the player's order (`Settings::mod_order`, then by name), the first winning a file over later
+//! ones. A mod is on unless switched off (`Settings::mods_off`). Archives are unpacked as they come: the game looks
+//! through the whole folder. A mod the launcher downloaded keeps where it came from in `persona-mod.json` (`Origin`),
+//! a name the game passes over as it is no disc file's.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -16,6 +18,59 @@ pub struct Mod {
     /// patches made for the same file, of which the player picks one (`Settings::mod_patch`): a mod's 20, 30
     /// and 60 fps versions, say. Empty when there is nothing to pick.
     pub patches: Vec<String>,
+    /// what it changes, in a few words
+    pub kind: &'static str,
+    /// where the launcher downloaded it from, if it did
+    pub origin: Option<Origin>,
+}
+
+/// A GameBanana entry's file (`file`) or other download (`link`, its place in the entry's list) a mod came from.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Origin {
+    /// the entry's name
+    pub page: String,
+    pub model: String,
+    pub id: u64,
+    pub file: Option<u64>,
+    pub link: Option<usize>,
+    /// a link's own: the MD5 of its address, as its place in the entry's list changes when the author edits it
+    pub key: String,
+    pub version: String,
+    /// what the entry says of this file
+    pub note: String,
+}
+
+const ORIGIN: &str = "persona-mod.json";
+
+pub fn origin(home: &Path, name: &str) -> Option<Origin> {
+    let p = dir(home).join(name).join(ORIGIN);
+    // the launcher writes a few hundred bytes; anything larger isn't its own
+    if fs::metadata(&p).ok()?.len() > 64 << 10 {
+        return None;
+    }
+    serde_json::from_slice(&fs::read(p).ok()?).ok()
+}
+
+/// Removes an origin a mod brought along: only the launcher's own downloads say where they came from.
+pub fn forget_origin(home: &Path, name: &str) {
+    let _ = fs::remove_file(dir(home).join(name).join(ORIGIN));
+}
+
+/// The mod folder a name takes, compared as Windows and macOS compare names (without case), if one is there.
+pub fn taken(home: &Path, name: &str) -> Option<String> {
+    names(&dir(home)).into_iter().find(|n| n.to_lowercase() == name.to_lowercase())
+}
+
+pub fn set_origin(home: &Path, name: &str, o: &Origin) -> Result<(), String> {
+    fs::write(dir(home).join(name).join(ORIGIN), serde_json::to_vec_pretty(o).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+}
+
+/// The mod already holding what `o` names (installed before), which a new download of it replaces.
+pub fn installed(home: &Path, o: &Origin) -> Option<String> {
+    names(&dir(home)).into_iter().find(|n| {
+        origin(home, n).is_some_and(|x| (x.model.as_str(), x.id, x.file, x.key.as_str()) == (o.model.as_str(), o.id, o.file, o.key.as_str()))
+    })
 }
 
 pub fn dir(home: &Path) -> PathBuf {
@@ -36,11 +91,27 @@ fn names(dir: &Path) -> Vec<String> {
     v
 }
 
+/// The mods' names in the player's order: those `order` names first, as it has them, then the rest by name.
+fn ordered(dir: &Path, order: &[String]) -> Vec<String> {
+    let mut v = names(dir);
+    v.sort_by_key(|n| (order.iter().position(|o| o == n).unwrap_or(usize::MAX), n.to_lowercase()));
+    v
+}
+
+/// A texture pack: textures.ini in the mod or a few folders down.
+fn has_textures(dir: &Path, depth: u32) -> bool {
+    let Ok(rd) = fs::read_dir(dir) else { return false };
+    rd.flatten().any(|e| {
+        let p = e.path();
+        if p.is_dir() { depth < 4 && has_textures(&p, depth + 1) } else { e.file_name().eq_ignore_ascii_case("textures.ini") }
+    })
+}
+
 /// The mods, each on unless switched off; one with EBOOT or disc patches only once the player agreed to it
 /// (`Settings::code_mods`), so that none of its files is used before.
 pub fn list(home: &Path, s: &crate::home::Settings) -> Vec<Mod> {
-    let built = build_patches(home, &|_| true);
-    names(&dir(home))
+    let built = build_patches(home, &[], &|_| true);
+    ordered(&dir(home), &s.mod_order)
         .into_iter()
         .map(|name| {
             let own: Vec<&BuildPatch> = built.iter().filter(|p| p.mod_name == name).collect();
@@ -50,9 +121,33 @@ pub fn list(home: &Path, s: &crate::home::Settings) -> Vec<Mod> {
                 .filter(|p| own.iter().filter(|q| q.kind == p.kind).count() > 1)
                 .map(|p| rel(home, p))
                 .collect();
-            Mod { on, build: !own.is_empty(), patches, name }
+            let has = |k| own.iter().any(|p| p.kind == k);
+            let kind = match (has(Kind::Eboot), has(Kind::Iso)) {
+                (true, true) => "Patches the EBOOT and the disc",
+                (true, false) => "Patches the EBOOT",
+                (false, true) => "Patches the disc",
+                _ if has_textures(&dir(home).join(&name), 0) => "Texture pack",
+                _ => "Replaces game files",
+            };
+            Mod { on, build: !own.is_empty(), patches, kind, origin: origin(home, &name), name }
         })
         .collect()
+}
+
+/// Deletes a mod's folder outright. Only a name from the mods folder's own list is taken, so nothing outside it.
+pub fn delete(home: &Path, name: &str) -> Result<(), String> {
+    if !names(&dir(home)).iter().any(|n| n == name) {
+        return Err("That mod is no longer in the mods folder.".into());
+    }
+    let p = dir(home).join(name);
+    // a link (or junction) to a folder elsewhere: the link goes, not what it points at
+    if fs::symlink_metadata(&p).map(|m| m.file_type().is_symlink()).unwrap_or(false) {
+        return fs::remove_dir(&p).or_else(|_| fs::remove_file(&p)).map_err(|e| format!("Cannot delete the mod: {e}"));
+    }
+    // out of the list first, whole, so a file in use leaves the mod as it was rather than half deleted
+    let gone = dir(home).join(format!(".{name}.{}.deleted", std::process::id()));
+    fs::rename(&p, &gone).map_err(|e| format!("Cannot delete the mod (is the game running?): {e}"))?;
+    fs::remove_dir_all(&gone).map_err(|e| format!("The mod is gone from the list, but some of its files are still in the mods folder: {e}"))
 }
 
 /// A patch's path in its mod's folder, with '/'.
@@ -134,11 +229,12 @@ fn find_patches(dir: &Path, depth: u32, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// The build-time patches of the mods `take` accepts, in the mods' order and by path within each.
-pub fn build_patches(home: &Path, take: &dyn Fn(&str) -> bool) -> Vec<BuildPatch> {
+/// The build-time patches of the mods `take` accepts, in the mods' order (`order`, then by name) and by path within
+/// each.
+pub fn build_patches(home: &Path, order: &[String], take: &dyn Fn(&str) -> bool) -> Vec<BuildPatch> {
     let d = dir(home);
     let mut v = Vec::new();
-    for name in names(&d).into_iter().filter(|n| take(n)) {
+    for name in ordered(&d, order).into_iter().filter(|n| take(n)) {
         let mut found = Vec::new();
         find_patches(&d.join(&name), 0, &mut found);
         v.extend(found.into_iter().filter_map(|path| Some(BuildPatch { kind: patch_kind(&path)?, mod_name: name.clone(), path })));
@@ -169,12 +265,19 @@ pub fn not_device(part: &str) -> String {
     if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$") || numbered { format!("_{part}") } else { part.to_string() }
 }
 
-/// A folder name from a mod's file name: no characters a file system refuses, " (2)" when taken.
-fn free_name(mods: &Path, wanted: &str) -> String {
+/// A folder name from a mod's file name: no characters a file system refuses.
+pub fn clean_name(wanted: &str) -> String {
     let clean: String = wanted.chars().map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { ' ' } else { c }).collect();
     let clean = clean.split_whitespace().collect::<Vec<_>>().join(" ");
-    let base = clean.trim_matches(|c| c == '.' || c == ' ').to_string();
-    let base = if base.is_empty() { "Mod".to_string() } else { not_device(&base) };
+    // short enough that the game's paths stay under Windows' 260 characters with the mod's own folders inside
+    let short: String = clean.chars().take(80).collect();
+    let base = short.trim_matches(|c| c == '.' || c == ' ').to_string();
+    if base.is_empty() { "Mod".to_string() } else { not_device(&base) }
+}
+
+/// `clean_name`, with " (2)" when taken.
+fn free_name(mods: &Path, wanted: &str) -> String {
+    let base = clean_name(wanted);
     let mut name = base.clone();
     let mut k = 2;
     while mods.join(&name).exists() {
@@ -273,16 +376,22 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Puts a mod (a folder, .zip or .7z) in the mods folder; returns its name there. An archive holding one
-/// folder becomes that folder, so the mod isn't nested a level deeper.
-pub fn add(home: &Path, source: &Path) -> Result<String, String> {
+/// The name `add` gives a mod: its folder's, or its archive's without the extension.
+pub fn name_for(source: &Path) -> String {
     let stem = if source.is_dir() { source.file_name() } else { source.file_stem() };
-    add_named(home, source, &stem.unwrap_or_default().to_string_lossy())
+    clean_name(&stem.unwrap_or_default().to_string_lossy())
+}
+
+/// Puts a mod (a folder, .zip or .7z) in the mods folder under `name_for`, in place of a mod of that name when
+/// `replace`; returns its name there. An archive holding one folder becomes that folder, so the mod isn't nested a
+/// level deeper.
+pub fn add(home: &Path, source: &Path, replace: bool) -> Result<String, String> {
+    add_named(home, source, &name_for(source), replace)
 }
 
 /// `add` under a name of the caller's (a GameBanana entry's), which also takes a lone file that isn't an archive
-/// (an .xdelta patch, a replacement file) as a mod of that one file.
-pub fn add_named(home: &Path, source: &Path, wanted: &str) -> Result<String, String> {
+/// (an .xdelta patch, a replacement file) as a mod of that one file. Without `replace`, a name taken gets " (2)".
+pub fn add_named(home: &Path, source: &Path, wanted: &str, replace: bool) -> Result<String, String> {
     let mods = dir(home);
     fs::create_dir_all(&mods).map_err(|e| format!("Cannot create the mods folder: {e}"))?;
     // a folder holding the mods folder would be copied into itself
@@ -291,9 +400,11 @@ pub fn add_named(home: &Path, source: &Path, wanted: &str) -> Result<String, Str
             return Err("That folder holds the mods folder itself: choose the mod's own folder.".into());
         }
     }
-    let name = free_name(&mods, wanted);
-    let part = mods.join(format!(".{name}.part"));
-    let _ = fs::remove_dir_all(&part);
+    let name = if replace { clean_name(wanted) } else { free_name(&mods, wanted) };
+    // names of this add's own, so two adds at once never clear each other's
+    static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let tag = format!("{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    let part = mods.join(format!(".{name}.{tag}.part"));
     let ext = source.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     let unpacked = if source.is_dir() {
         copy_dir(source, &part).map_err(|e| e.to_string())
@@ -322,7 +433,24 @@ pub fn add_named(home: &Path, source: &Path, wanted: &str) -> Result<String, Str
                 .contains(&n.as_str())
         };
         let from = if real.len() == 1 && real[0].is_dir() && !telling(real[0]) { real[0].clone() } else { part.clone() };
-        fs::rename(&from, mods.join(&name)).map_err(|e| e.to_string())
+        let target = mods.join(&name);
+        if !target.exists() {
+            return fs::rename(&from, &target).map_err(|e| e.to_string());
+        }
+        // the mod it replaces steps aside first and comes back if the new one can't take its place
+        let old = mods.join(format!(".{name}.{tag}.old"));
+        fs::rename(&target, &old).map_err(|e| format!("the mod it replaces is in use: {e}"))?;
+        match fs::rename(&from, &target) {
+            Ok(()) => {
+                let _ = fs::remove_dir_all(&old);
+                Ok(())
+            }
+            Err(e) => match fs::rename(&old, &target) {
+                Ok(()) => Err(e.to_string()),
+                // kept, not deleted: the old mod is still there under its hidden name
+                Err(_) => Err(format!("{e}; the old copy is in the mods folder as {}", old.file_name().unwrap_or_default().to_string_lossy())),
+            },
+        }
     });
     let _ = fs::remove_dir_all(&part);
     placed.map_err(|e| format!("Cannot add the mod: {e}")).map(|()| name)
@@ -364,10 +492,10 @@ mod tests {
         let src = home.join("Echo");
         fs::create_dir_all(src.join("sdata")).unwrap();
         fs::write(src.join("sdata").join("SE_SYS.BIN"), "x").unwrap();
-        assert_eq!(add(&home, &src).unwrap(), "Echo");
+        assert_eq!(add(&home, &src, false).unwrap(), "Echo");
         assert!(dir(&home).join("Echo").join("sdata").join("SE_SYS.BIN").is_file());
-        assert!(add(&home, &home).is_err());
-        assert!(add(&home, &dir(&home)).is_err());
+        assert!(add(&home, &home, false).is_err());
+        assert!(add(&home, &dir(&home), false).is_err());
         assert_eq!(inside(&home, "./"), None);
     }
 
@@ -377,9 +505,9 @@ mod tests {
         let src = home.join("Mr Mew");
         fs::create_dir_all(src.join("inner").join("Characters")).unwrap();
         fs::write(src.join("inner").join("textures.ini"), "[options]").unwrap();
-        assert_eq!(add(&home, &src).unwrap(), "Mr Mew");
+        assert_eq!(add(&home, &src, false).unwrap(), "Mr Mew");
         assert!(home.join("mods").join("Mr Mew").join("textures.ini").is_file(), "the single folder is lifted");
-        assert_eq!(add(&home, &src).unwrap(), "Mr Mew (2)");
+        assert_eq!(add(&home, &src, false).unwrap(), "Mr Mew (2)");
         let s = crate::home::Settings { mods_off: vec!["Mr Mew".into()], ..Default::default() };
         let env = env(&home, &s).unwrap();
         assert!(env.ends_with("Mr Mew (2)") && !env.contains('\n'), "only the mods that are on: {env}");
@@ -391,11 +519,12 @@ mod tests {
         let home = temp("lone");
         let f = home.join("patch.xdelta");
         fs::write(&f, b"\xd6\xc3\xc4\x00").unwrap();
-        assert_eq!(add_named(&home, &f, "Some: Mod?").unwrap(), "Some Mod");
+        assert_eq!(add_named(&home, &f, "Some: Mod?", false).unwrap(), "Some Mod");
         assert!(dir(&home).join("Some Mod").join("patch.xdelta").is_file());
         let r = home.join("x.rar");
         fs::write(&r, b"Rar!").unwrap();
-        assert!(add_named(&home, &r, "R").unwrap_err().contains("RAR"));
+        assert!(add_named(&home, &r, "R", false).unwrap_err().contains("RAR"));
+        assert_eq!(clean_name(&"é".repeat(200)).chars().count(), 80, "a long name is cut, on a character");
         let _ = fs::remove_dir_all(&home);
     }
 
@@ -413,12 +542,12 @@ mod tests {
         fs::write(m.join("JP").join("All.xdelta"), patch("out.bin//EBOOT.BIN/")).unwrap();
         fs::write(m.join("Disc.xdelta"), patch("new.iso//Persona.iso/")).unwrap();
         fs::write(m.join("SE_SYS.BIN.xdelta"), patch("a//SE_SYS.BIN/")).unwrap();
-        let found = build_patches(&home, &|_| true);
+        let found = build_patches(&home, &[], &|_| true);
         let kinds: Vec<(String, Kind)> =
             found.iter().map(|p| (p.path.file_name().unwrap().to_string_lossy().into_owned(), p.kind)).collect();
         assert_eq!(kinds, [("All.xdelta".into(), Kind::Eboot), ("Disc.xdelta".into(), Kind::Iso)], "the JP copy and the disc file's patch stay out");
         assert_eq!(fingerprint(&home, &found).lines().count(), 2);
-        assert!(build_patches(&home, &|n| n != "Weak").is_empty(), "a mod left out");
+        assert!(build_patches(&home, &[], &|n| n != "Weak").is_empty(), "a mod left out");
 
         // two patches for the EBOOT: the player picks one; the disc patch stays either way
         fs::create_dir_all(m.join("US")).unwrap();
@@ -427,11 +556,41 @@ mod tests {
         assert_eq!(list(&home, &s)[0].patches, ["All.xdelta", "US/Sixty.xdelta"]);
         let names = |picks: &[(&str, &str)]| -> Vec<String> {
             let picks = picks.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
-            chosen(&home, build_patches(&home, &|_| true), &picks).iter().map(|p| rel(&home, p)).collect()
+            chosen(&home, build_patches(&home, &[], &|_| true), &picks).iter().map(|p| rel(&home, p)).collect()
         };
         assert_eq!(names(&[]), ["All.xdelta", "Disc.xdelta", "US/Sixty.xdelta"], "no pick: all, tried in order");
         assert_eq!(names(&[("Weak", "US/Sixty.xdelta")]), ["Disc.xdelta", "US/Sixty.xdelta"]);
         assert_eq!(names(&[("Weak", "Gone.xdelta")]).len(), 3, "a pick no longer there");
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_mod_is_replaced_found_by_origin_ordered_and_deleted() {
+        let home = temp("replace");
+        let src = home.join("Pack");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join("textures.ini"), "1").unwrap();
+        assert_eq!(add(&home, &src, false).unwrap(), "Pack");
+        fs::write(src.join("textures.ini"), "2").unwrap();
+        assert_eq!(add(&home, &src, true).unwrap(), "Pack", "replaced, not \"Pack (2)\"");
+        assert_eq!(fs::read_to_string(dir(&home).join("Pack").join("textures.ini")).unwrap(), "2");
+        assert_eq!(fs::read_dir(dir(&home)).unwrap().count(), 1, "no .part or .old left behind");
+        assert_eq!(taken(&home, "pack").as_deref(), Some("Pack"));
+
+        let o = Origin { page: "P".into(), model: "Mod".into(), id: 7, file: Some(9), ..Default::default() };
+        set_origin(&home, "Pack", &o).unwrap();
+        assert_eq!(installed(&home, &o).as_deref(), Some("Pack"));
+        assert_eq!(installed(&home, &Origin { file: Some(8), ..o.clone() }), None, "another file of the entry");
+
+        fs::create_dir_all(dir(&home).join("Another")).unwrap();
+        let s = crate::home::Settings { mod_order: vec!["Pack".into()], ..Default::default() };
+        let l = list(&home, &s);
+        assert_eq!(l.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["Pack", "Another"], "the player's order first");
+        assert_eq!((l[0].kind, l[0].origin.as_ref()), ("Texture pack", Some(&o)));
+
+        assert!(delete(&home, "../Pack").is_err() && delete(&home, "Gone").is_err());
+        delete(&home, "Pack").unwrap();
+        assert!(!dir(&home).join("Pack").exists() && src.join("textures.ini").is_file());
         let _ = fs::remove_dir_all(&home);
     }
 

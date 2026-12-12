@@ -330,7 +330,7 @@ mod tests {
         for v in std::env::var("PERSONA_DL_ADD").unwrap_or_default().split(',').filter(|v| !v.is_empty()) {
             let (file, name) = v.split_once('|').unwrap();
             let t = std::time::Instant::now();
-            let r = crate::mods::add_named(&home, Path::new(file), name);
+            let r = crate::mods::add_named(&home, Path::new(file), name, false);
             eprintln!("add {name}: {r:?} in {:.1}s", t.elapsed().as_secs_f64());
         }
         tauri::async_runtime::block_on(async {
@@ -342,7 +342,7 @@ mod tests {
             }
             for v in std::env::var("PERSONA_DL_LINKS").unwrap_or_default().split(',').filter(|v| !v.is_empty()) {
                 let (m, id, index) = split(v);
-                let (url, _) = crate::gamebanana::source_url(&m, id, index as usize).await.unwrap();
+                let (url, ..) = crate::gamebanana::source_url(&m, id, index as usize).await.unwrap();
                 let t = std::time::Instant::now();
                 let r = fetch(&home, &url, &progress).await;
                 let size = r.as_ref().ok().and_then(|p| std::fs::metadata(p).ok()).map(|m| m.len());
