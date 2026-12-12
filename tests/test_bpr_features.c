@@ -31,8 +31,8 @@
 #define TEXF   0x08910000u      /* frame 8's textures, 0x2000 apart */
 #define TEXM   0x08940000u      /* frame 21's levels, 0x1000 apart */
 #define FRAMES 26
-/* primitives left to the software: none from BaiserPortableRenderer 0.2.0 (ab6e0f2); 0.1.x, which releases still
- * pin, leaves frames 23 and 25's */
+/* primitives left to the software: none from BaiserPortableRenderer 0.2.0 (ab6e0f2); 0.1.x leaves frames 23 and
+ * 25's */
 #define SOFT   (strncmp(BPR_VERSION, "0.1.", 4) == 0 ? 2 : 0)
 #define ZBUF   0x04088000u
 #define FB16   0x04100000u      /* the 16-bit framebuffers */
