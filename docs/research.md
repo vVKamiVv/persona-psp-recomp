@@ -1330,6 +1330,19 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - **Tested** on Windows: sign-in, the token sign-in at start, the set loading ("0 of 118") and its popup in a
       windowed run, and unlocks in play. Linux and macOS are not tried yet.
 
+54. **Dungeon encounter steps** (2026-12-11). A dungeon's random battles wait for a step countdown, the byte at
+    `[0x08CCBD5C]+0x38` (the one `tools/live.py noencounters` holds). Two places, 0x0885D514 and 0x0885DDCC, load it
+    from a table of one byte per dungeon area (the u16 at `+0x24`, 38 entries) at 0x08A92AFC, image offset 0x28EAFC
+    (0x28EBBC in the decrypted EBOOT's file). The US table holds 9 to 12, with two areas at 0. Once the countdown is
+    0 the game rolls on every step. Megaflan's Persona Encounter Mod (romhacking.net hack 6599) rewrites this table
+    in the decrypted EBOOT with 2, 4, 6, 8 or 0.5 times the values, which leaves the roll as it was.
+    - **In the port.** `PERSONA_ENCOUNTER_STEPS=<percent>` (src/main.c) scales the table in memory once the image
+      is placed: each non-zero byte times the percentage, rounded, kept within 1 to 255. The launcher's Options
+      screen sets it ("Dungeon battles": ×½, Normal, ×2, ×4, ×6, ×8). Nothing of the mod is used, only the
+      location and the idea; the city map's encounters (a float step length at 0x08A5DBF8) are not part of it.
+    - **Tested** at 200 % in SEBEC 1F (area 8, 12 steps in the game): the table read back doubled (18 to 24), and
+      the countdown started at 24 when the next battle began.
+
 Open issues:
 - Movies: only one movie at a time is modelled. (The decoder is drained at the end since item 47.)
 - `sceAudioChangeChannelVolume` is ignored, and ATRAC streaming (`AddStreamData` into a

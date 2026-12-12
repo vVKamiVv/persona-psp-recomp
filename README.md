@@ -50,6 +50,12 @@ screen. The game's set runs in casual mode, and unlocks show in the top-right co
 token is kept, in `retroachievements.json` beside the saves, never the password. Mods that replace or patch the
 game's files pause achievements; texture packs don't.
 
+**Dungeon battles**, on the launcher's Options screen, sets how many steps you walk in a
+dungeon before a random battle can happen. The game counts 9 to 12 steps; the choices are ×½, Normal, ×2, ×4, ×6
+and ×8 of that. After those steps, battles come as often as in the original. The city map is not affected. The
+choice applies the next time you press Play. The idea comes from Megaflan's
+[Persona Encounter Mod](https://www.romhacking.net/hacks/6599/); none of its files are used.
+
 <img src="docs/readme/stripes.svg" width="100%" alt="">
 
 ## What the port adds
@@ -91,11 +97,11 @@ PSP recomps can use it.
 
 | GPU renderer (Direct3D 12, Vulkan or Metal) | Software renderer |
 |---|---|
-| Up to 8× the resolution, with MSAA | 480×272, as on the PSP |
+| Up to 8× the resolution, with MSAA (smoothed edges) | 480×272, as on the PSP |
 | The same picture as the software at 1×, pixel for pixel | Matches PPSSPP at 0.997 over 78 scenes |
 | Smooth gradients, anisotropic filtering, in-between frames above 60 Hz, texture packs | |
 
-All of it is set on the launcher's Graphics screen.
+All of it is set on the launcher's Options screen.
 
 <img src="docs/readme/stripes.svg" width="100%" alt="">
 

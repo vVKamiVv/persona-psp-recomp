@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Dungeon battles option.** The launcher's Graphics screen is now Options, with a "Dungeon battles" setting: the
+  steps a dungeon walk takes before random battles can start, from half to eight times the game's 9 to 12. The
+  idea comes from Megaflan's Persona Encounter Mod.
+
 ## v0.2.2 (2026-12-10)
 
 - **Sharper 2D above 1x.** The title screen, the Atlus logo and in-game text no longer show thin lines at the
