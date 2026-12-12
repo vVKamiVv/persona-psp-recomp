@@ -1354,8 +1354,16 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       or 1 vblanks at the first wait and skips the second; unset, the game paces itself. The launcher's Options
       screen sets it ("Dungeon frame rate"). Nothing of the mod is used.
     - **Tested** in SEBEC 1F, headless: vblanks between dungeon frames read 1 2 1 2 unset, and 1, 2 and 3 every
-      frame at 60, 30 and 20; a five-cell walk ended on the same cell at 60 and 20. Not yet tried: in-between
-      frames and PSP timing together with it.
+      frame at 60, 30 and 20; a five-cell walk ended on the same cell at 60 and 20.
+    - **Where the flag is on.** Its one setter is the call at 0x08854C08, in the dungeon's walking loop. Counted
+      per 60 frames at 60: on for every frame while walking in SEBEC 1F, off in battle (and its results screen),
+      in the dungeon's Command menu and on the city map, which keep their own pace (60 frames in 60 vblanks).
+    - **With PSP timing**, still in SEBEC 1F: 90 vblanks per 60 dungeon frames unset (the same as without it), and
+      60, 120 and 180 at 60, 30 and 20.
+    - **With in-between frames** (GPU renderer, `PERSONA_CAMERA_LOG`): a walk with turns had all 124 camera checks
+      exact at every setting, the step and turn motion per game frame being the same at any rate. The renderer
+      times its frames in between from the measured gap between game frames (4 to 100 ms), which covers 20 a
+      second. How it looks on a display above 60 Hz is not checked.
 
 Open issues:
 - Movies: only one movie at a time is modelled. (The decoder is drained at the end since item 47.)
