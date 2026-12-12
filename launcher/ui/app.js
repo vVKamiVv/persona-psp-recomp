@@ -58,6 +58,9 @@ const ROWS = [
   { key: 'psp_timing', name: 'PSP timing', hint: 'Heavy rooms slow down as on the PSP',
     opts: [['Off', false], ['On', true]],
     desc: 'Makes each frame take as long as it would have on the PSP, including slowdown in heavy rooms. Off by default.' },
+  { key: 'dungeon_fps', name: 'Dungeon frame rate', hint: 'Sets the walking speed too',
+    opts: [['Game’s own', 0], ['20', 20], ['30', 30], ['60', 60]],
+    desc: 'The game runs first-person dungeons at about 40 frames a second, unevenly. 30 makes them steady, 20 is the PlayStation original’s pace, and 60 doubles the speed: the game moves a set step each frame, so walking and turning get faster with the frame rate. The idea comes from Quantum_Dog’s Persona 1 FPS mod.' },
   { key: 'encounter_steps', name: 'Dungeon battles', hint: 'Steps before random battles can start',
     opts: [['×½', 50], ['Normal', 100], ['×2', 200], ['×4', 400], ['×6', 600], ['×8', 800]],
     desc: 'In dungeons the game counts 9 to 12 steps before random battles can start, then rolls on each step. This sets that count: ×2 makes it 18 to 24, ×½ makes it 5 or 6. After the count, battles come as often as before. The idea comes from Megaflan’s Persona Encounter Mod.' },
@@ -65,7 +68,7 @@ const ROWS = [
     opts: [['Off', false], ['On', true]],
     desc: 'Starts the game in borderless fullscreen. F11 switches between window and fullscreen while you play.' },
 ];
-const DEFAULTS = { scale: 0, msaa: 1, anisotropy: 1, smooth_gradients: false, inbetween_frames: false, psp_timing: false, encounter_steps: 100, fullscreen: false };
+const DEFAULTS = { scale: 0, msaa: 1, anisotropy: 1, smooth_gradients: false, inbetween_frames: false, psp_timing: false, encounter_steps: 100, dungeon_fps: 0, fullscreen: false };
 
 const KEYS = [
   ['✕', 'Confirm', 'Z'], ['○', 'Cancel', 'X'], ['□', 'Square', 'A'], ['△', 'Menu', 'S'],

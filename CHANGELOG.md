@@ -5,6 +5,9 @@
 - **Dungeon battles option.** The launcher's Graphics screen is now Options, with a "Dungeon battles" setting: the
   steps a dungeon walk takes before random battles can start, from half to eight times the game's 9 to 12. The
   idea comes from Megaflan's Persona Encounter Mod.
+- **Dungeon frame rate option.** First-person dungeons run at about 40 frames a second, unevenly. The new "Dungeon
+  frame rate" setting makes them a steady 30, the PlayStation original's 20, or 60, which also doubles the walking
+  speed. The idea comes from Quantum_Dog's Persona 1 FPS mod.
 
 ## v0.2.2 (2026-12-10)
 

@@ -79,6 +79,8 @@ pub struct Settings {
     pub psp_timing: bool,
     /// steps before a dungeon's random battles can start, in percent of the game's own (100 = as it was)
     pub encounter_steps: u32,
+    /// frames a second in dungeons: 0 = the game's own (uneven, about 40), else 20, 30 or 60
+    pub dungeon_fps: u32,
     /// a PPSSPP texture pack folder; empty = none
     pub texture_pack: String,
     pub fullscreen: bool,
@@ -98,6 +100,7 @@ impl Default for Settings {
             inbetween_frames: false,
             psp_timing: false,
             encounter_steps: 100,
+            dungeon_fps: 0,
             texture_pack: String::new(),
             fullscreen: false,
             ppsspp_saves: String::new(),
@@ -163,6 +166,9 @@ impl Settings {
             env.push(("PERSONA_TEXTURES", self.texture_pack.clone()));
         }
         env.push(("PERSONA_PSP_SPEED", on(self.psp_timing)));
+        if matches!(self.dungeon_fps, 20 | 30 | 60) {
+            env.push(("PERSONA_DUNGEON_FPS", self.dungeon_fps.to_string()));
+        }
         if self.encounter_steps != 100 {
             env.push(("PERSONA_ENCOUNTER_STEPS", self.encounter_steps.clamp(10, 2000).to_string()));
         }
@@ -190,8 +196,9 @@ mod tests {
         assert!(env.contains(&("PERSONA_RENDERER", "baiser".into())));
         assert!(env.contains(&("PERSONA_SCALE", "4".into())));
         assert!(!env.iter().any(|(k, _)| *k == "PERSONA_MSAA" || *k == "PERSONA_ANISOTROPY" || *k == "PERSONA_ENCOUNTER_STEPS"));
-        let s = Settings { encounter_steps: 200, ..s };
+        let s = Settings { encounter_steps: 200, dungeon_fps: 60, ..s };
         assert!(s.env().contains(&("PERSONA_ENCOUNTER_STEPS", "200".into())));
+        assert!(s.env().contains(&("PERSONA_DUNGEON_FPS", "60".into())));
     }
 
     #[test]
