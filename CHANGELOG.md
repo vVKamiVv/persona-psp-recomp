@@ -1,6 +1,8 @@
 # Changelog
 
-## v0.3.0 (2026-12-12)
+## v0.3.1 (2026-12-12)
+
+0.3.0 was built but never published; its changes are here, with the mod management that followed it.
 
 - **Dungeon battles option.** The launcher's Graphics screen is now Options, with a "Dungeon battles" setting: the
   steps a dungeon walk takes before random battles can start, from half to eight times the game's 9 to 12. The
