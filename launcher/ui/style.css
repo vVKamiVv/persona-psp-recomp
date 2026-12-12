@@ -270,5 +270,6 @@ main { position: relative; z-index: 1; flex: 1 1 auto; min-height: 0; }
 .check { display: flex; align-items: center; gap: 6px; color: var(--mute); font-size: 14px; cursor: pointer; }
 .check input { accent-color: var(--gold, #f0b030); }
 .update-chip { margin-left: auto; margin-right: 12px; }
-#update-msg { white-space: pre-line; }
+/* a long note scrolls, so the buttons above it stay in the window */
+#update-msg { white-space: pre-line; max-height: 140px; overflow: auto; user-select: text; }
 .hints.alone span:not(.right) { visibility: hidden; }
