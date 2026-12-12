@@ -265,9 +265,23 @@ pub fn not_device(part: &str) -> String {
     if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$") || numbered { format!("_{part}") } else { part.to_string() }
 }
 
-/// A folder name from a mod's file name: no characters a file system refuses.
+/// A folder name from a mod's file name: no characters a file system refuses, and plain ASCII.
+/// shortcut: ASCII because BaiserPortableRenderer opens a texture pack's files with fopen, which on Windows takes
+/// only the ANSI code page ("–" or "’" in the folder's name and the pack reads as empty); keep any character once
+/// it opens UTF-8 paths.
 pub fn clean_name(wanted: &str) -> String {
-    let clean: String = wanted.chars().map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { ' ' } else { c }).collect();
+    let ascii: String = wanted
+        .chars()
+        .filter_map(|c| match c {
+            '–' | '—' | '‐' | '‑' | '−' => Some('-'),
+            '‘' | '’' | '´' | '`' => Some('\''),
+            '…' => Some('.'),
+            c if c.is_ascii() => Some(c),
+            c if c.is_whitespace() => Some(' '),
+            _ => None,
+        })
+        .collect();
+    let clean: String = ascii.chars().map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { ' ' } else { c }).collect();
     let clean = clean.split_whitespace().collect::<Vec<_>>().join(" ");
     // short enough that the game's paths stay under Windows' 260 characters with the mod's own folders inside
     let short: String = clean.chars().take(80).collect();
@@ -401,6 +415,9 @@ pub fn add_named(home: &Path, source: &Path, wanted: &str, replace: bool) -> Res
         }
     }
     let name = if replace { clean_name(wanted) } else { free_name(&mods, wanted) };
+    // a mod replaced from a folder whose name was made before names became plain ASCII: the new copy takes the clean
+    // name, and the old folder goes once it is in place
+    let stale = (replace && name != wanted && names(&mods).iter().any(|n| n == wanted)).then(|| wanted.to_string());
     // names of this add's own, so two adds at once never clear each other's
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let tag = format!("{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
@@ -453,7 +470,11 @@ pub fn add_named(home: &Path, source: &Path, wanted: &str, replace: bool) -> Res
         }
     });
     let _ = fs::remove_dir_all(&part);
-    placed.map_err(|e| format!("Cannot add the mod: {e}")).map(|()| name)
+    placed.map_err(|e| format!("Cannot add the mod: {e}"))?;
+    if let Some(old) = stale {
+        let _ = delete(home, &old);
+    }
+    Ok(name)
 }
 
 #[cfg(test)]
@@ -524,7 +545,9 @@ mod tests {
         let r = home.join("x.rar");
         fs::write(&r, b"Rar!").unwrap();
         assert!(add_named(&home, &r, "R", false).unwrap_err().contains("RAR"));
-        assert_eq!(clean_name(&"é".repeat(200)).chars().count(), 80, "a long name is cut, on a character");
+        assert_eq!(clean_name(&"x".repeat(200)).chars().count(), 80, "a long name is cut");
+        assert_eq!(clean_name("HD UI – Version 3.33 (Mai’s) “é”"), "HD UI - Version 3.33 (Mai's)", "ASCII only, for the renderer's fopen");
+        assert_eq!(clean_name("ペルソナ"), "Mod");
         let _ = fs::remove_dir_all(&home);
     }
 
@@ -591,6 +614,11 @@ mod tests {
         assert!(delete(&home, "../Pack").is_err() && delete(&home, "Gone").is_err());
         delete(&home, "Pack").unwrap();
         assert!(!dir(&home).join("Pack").exists() && src.join("textures.ini").is_file());
+
+        // replacing a folder named before names were ASCII: one plain-named folder is left
+        fs::create_dir_all(dir(&home).join("HD – UI")).unwrap();
+        assert_eq!(add_named(&home, &src, "HD – UI", true).unwrap(), "HD - UI");
+        assert!(!dir(&home).join("HD – UI").exists() && dir(&home).join("HD - UI").join("textures.ini").is_file());
         let _ = fs::remove_dir_all(&home);
     }
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Texture packs from Google Drive or MEGA links work again.** 0.3.1 named such a mod "Page – link" with an en
+  dash, and the GPU renderer can't open a texture pack's files under a name like that, so the pack was skipped.
+  New mod folders get names in plain characters, and reinstalling a mod renames its folder. To fix a pack
+  installed with 0.3.1, delete it and install it again, or rename its folder to use a plain "-".
+
 ## v0.3.1 (2026-12-12)
 
 0.3.0 was built but never published; its changes are here, with the mod management that followed it.

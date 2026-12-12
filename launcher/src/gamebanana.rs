@@ -348,7 +348,7 @@ pub async fn source_url(model: &str, id: u64, index: usize) -> Result<(String, c
     let s = p.sources.get(index).ok_or("That link is no longer on the mod's page.")?;
     host_of(&s.url).ok_or("The launcher can't download from that site.")?;
     let label = plain(&s.description);
-    let wanted = if several && !label.is_empty() { format!("{} – {label}", p.name) } else { p.name.clone() };
+    let wanted = if several && !label.is_empty() { format!("{} - {label}", p.name) } else { p.name.clone() };
     let o = crate::mods::Origin { page: p.name.clone(), model: model.into(), id, link: Some(index), key: link_key(&s.url), note: label, ..Default::default() };
     Ok((s.url.clone(), o, wanted))
 }
