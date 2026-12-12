@@ -1343,6 +1343,20 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - **Tested** at 200 % in SEBEC 1F (area 8, 12 steps in the game): the table read back doubled (18 to 24), and
       the countdown started at 24 when the next battle began.
 
+55. **Dungeon frame rate** (2026-12-12). Every game frame waits a vblank in the frame function at 0x0880582C
+    (`sceDisplayWaitVblankCB` at 0x08805854). A dungeon frame sets the word at 0x08AF5828 (0x0880535C) and, at the
+    end, waits a second vblank (0x0880595C) when both of its frame-time measures (0x08AF5810, 0x08AF5814) are under
+    100. The measure includes that second wait, so dungeon frames alternate one and two vblanks: about 40 a second,
+    uneven (logged in SEBEC 1F: 1 2 1 2 ...). The game moves a set step per frame, so the frame rate is the walking
+    speed. Quantum_Dog's Persona 1 FPS mod (GameBanana 534851) rewrites those 56 bytes of the EBOOT for 20, 30
+    (steady) or 60 frames a second.
+    - **In the port.** `PERSONA_DUNGEON_FPS=20|30|60` (src/hle_persona.c) gives each frame with the flag set 3, 2
+      or 1 vblanks at the first wait and skips the second; unset, the game paces itself. The launcher's Options
+      screen sets it ("Dungeon frame rate"). Nothing of the mod is used.
+    - **Tested** in SEBEC 1F, headless: vblanks between dungeon frames read 1 2 1 2 unset, and 1, 2 and 3 every
+      frame at 60, 30 and 20; a five-cell walk ended on the same cell at 60 and 20. Not yet tried: in-between
+      frames and PSP timing together with it.
+
 Open issues:
 - Movies: only one movie at a time is modelled. (The decoder is drained at the end since item 47.)
 - `sceAudioChangeChannelVolume` is ignored, and ATRAC streaming (`AddStreamData` into a

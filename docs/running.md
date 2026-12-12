@@ -30,6 +30,9 @@ Options, all off by default:
   a save. The folder is PPSSPP's memory stick or its `PSP/SAVEDATA`. PPSSPP keeps Persona's saves
   encrypted; the port decrypts them into its own folder and leaves saves it already has
   untouched (item 48).
+- `PERSONA_DUNGEON_FPS=20|30|60` sets the frame rate of first-person dungeons, which the game otherwise runs
+  unevenly at about 40; the game moves a set step per frame, so it sets the walking speed too (item 55). The
+  launcher's "Dungeon frame rate" option sets it.
 - `PERSONA_ENCOUNTER_STEPS=<percent>` scales the steps a dungeon walk takes before random battles can start:
   200 doubles them, 50 halves them (item 54). The launcher's "Dungeon battles" option sets it.
 - `PERSONA_PSP_SPEED=1` makes each frame take as many vblanks as its CPU and GPU work would take

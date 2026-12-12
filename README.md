@@ -56,6 +56,11 @@ and ×8 of that. After those steps, battles come as often as in the original. Th
 choice applies the next time you press Play. The idea comes from Megaflan's
 [Persona Encounter Mod](https://www.romhacking.net/hacks/6599/); none of its files are used.
 
+**Dungeon frame rate**, on the same screen, sets how fast first-person dungeons run. The game runs them at about
+40 frames a second, unevenly; the choices are a steady 30, 20 like the PlayStation original, or 60. The game moves
+a set step each frame, so 60 also doubles the walking speed. The idea comes from Quantum_Dog's
+[Persona 1 FPS mod](https://gamebanana.com/mods/534851); none of its files are used.
+
 <img src="docs/readme/stripes.svg" width="100%" alt="">
 
 ## What the port adds

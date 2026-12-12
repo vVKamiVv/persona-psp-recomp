@@ -168,7 +168,22 @@ static void hle_RegisterSubIntrHandler(void) {
     psp_hle_register(0xCA04A2B9, "InterruptManager", "sceKernelRegisterSubIntrHandler", hle_RegisterSubIntrHandler);
 }
 
-static void hle_WaitVblankCB(void)    { psp_hle_call(0x46F186C3); } /* sceDisplayWaitVblankStartCB */
+/* Every frame waits a vblank (the call returning to FRAME_WAIT_RET). Dungeon frames set DUNGEON_FLAG and may
+ * wait a second one (the call returning to DUNGEON_WAIT_RET): only when the frame before measured fast, and that
+ * measure includes the second wait, so they alternate one and two vblanks (40 a second, uneven).
+ * PERSONA_DUNGEON_FPS=60, 30 or 20 instead gives every dungeon frame 1, 2 or 3 vblanks. The game moves a fixed
+ * step each frame, so 60 doubles the speed and 20 is the PlayStation original's pace. */
+#define FRAME_WAIT_RET   0x0880585Cu
+#define DUNGEON_WAIT_RET 0x08805964u
+#define DUNGEON_FLAG     0x08AF5828u
+static int g_dungeon_vblanks;                        /* 0 = the game's own pacing */
+static void hle_WaitVblankCB(void) {                  /* sceDisplayWaitVblankStartCB, as many times as wanted */
+    int n = 1;
+    if (g_dungeon_vblanks && psp_cpu.r[31] == DUNGEON_WAIT_RET) n = 0;
+    else if (g_dungeon_vblanks && psp_cpu.r[31] == FRAME_WAIT_RET && psp_read32(DUNGEON_FLAG)) n = g_dungeon_vblanks;
+    if (!n) { psp_ret(0); return; }
+    while (n--) psp_hle_call(0x46F186C3);
+}
 static void hle_GetVcount(void)       { psp_ret((uint32_t)psp_display_vblanks()); }
 static void hle_GetFramePerSec(void)  { psp_cpu.f[0] = 59.9400599f; }
 
@@ -336,6 +351,9 @@ static void hle_ok(void) { psp_ret(0); }
 static void hle_LoadModule(void) { psp_ret(0x00002000u); } /* a positive module id */
 
 void persona_hle_register(void) {
+    const char *fps = getenv("PERSONA_DUNGEON_FPS");
+    g_dungeon_vblanks = !fps ? 0 : atoi(fps) == 60 ? 1 : atoi(fps) == 30 ? 2 : atoi(fps) == 20 ? 3 : 0;
+    if (g_dungeon_vblanks) fprintf(stderr, "persona: dungeons at %s frames a second\n", fps);
     psp_hle_register(0x89AA9906, "IoFileMgrForUser", "sceIoOpenAsync",   hle_OpenAsync);
     psp_hle_register(0xA0B5A7C2, "IoFileMgrForUser", "sceIoReadAsync",   hle_ReadAsync);
     psp_hle_register(0x71B19E77, "IoFileMgrForUser", "sceIoLseekAsync",  hle_LseekAsync);
