@@ -30,6 +30,8 @@ Options, all off by default:
   a save. The folder is PPSSPP's memory stick or its `PSP/SAVEDATA`. PPSSPP keeps Persona's saves
   encrypted; the port decrypts them into its own folder and leaves saves it already has
   untouched (item 48).
+- `PERSONA_ENCOUNTER_STEPS=<percent>` scales the steps a dungeon walk takes before random battles can start:
+  200 doubles them, 50 halves them (item 54). The launcher's "Dungeon battles" option sets it.
 - `PERSONA_PSP_SPEED=1` makes each frame take as many vblanks as its CPU and GPU work would take
   on a PSP, so the game slows down where the PSP did (item 46).
 - `PERSONA_AUDIO_WAV=build/audio.wav` writes the game's sound to a WAV file instead of the

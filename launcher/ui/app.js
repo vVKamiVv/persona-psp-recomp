@@ -23,7 +23,7 @@ const el = (tag, cls, text) => {
   return e;
 };
 
-const NAMES = { play: 'PSP recomp', saves: 'Saves', graphics: 'Graphics', mods: 'Mods', controls: 'Controls', achievements: 'Achievements', setup: 'Setup', about: 'About',
+const NAMES = { play: 'PSP recomp', saves: 'Saves', graphics: 'Options', mods: 'Mods', controls: 'Controls', achievements: 'Achievements', setup: 'Setup', about: 'About',
   install: 'Install', uninstall: 'Uninstall' };
 // the install and uninstall screens stand alone: no tabs, no Esc
 const alone = () => screen === 'install' || screen === 'uninstall';
@@ -58,11 +58,14 @@ const ROWS = [
   { key: 'psp_timing', name: 'PSP timing', hint: 'Heavy rooms slow down as on the PSP',
     opts: [['Off', false], ['On', true]],
     desc: 'Makes each frame take as long as it would have on the PSP, including slowdown in heavy rooms. Off by default.' },
+  { key: 'encounter_steps', name: 'Dungeon battles', hint: 'Steps before random battles can start',
+    opts: [['×½', 50], ['Normal', 100], ['×2', 200], ['×4', 400], ['×6', 600], ['×8', 800]],
+    desc: 'In dungeons the game counts 9 to 12 steps before random battles can start, then rolls on each step. This sets that count: ×2 makes it 18 to 24, ×½ makes it 5 or 6. After the count, battles come as often as before. The idea comes from Megaflan’s Persona Encounter Mod.' },
   { key: 'fullscreen', name: 'Fullscreen', hint: 'Borderless; F11 switches in game',
     opts: [['Off', false], ['On', true]],
     desc: 'Starts the game in borderless fullscreen. F11 switches between window and fullscreen while you play.' },
 ];
-const DEFAULTS = { scale: 0, msaa: 1, anisotropy: 1, smooth_gradients: false, inbetween_frames: false, psp_timing: false, fullscreen: false };
+const DEFAULTS = { scale: 0, msaa: 1, anisotropy: 1, smooth_gradients: false, inbetween_frames: false, psp_timing: false, encounter_steps: 100, fullscreen: false };
 
 const KEYS = [
   ['✕', 'Confirm', 'Z'], ['○', 'Cancel', 'X'], ['□', 'Square', 'A'], ['△', 'Menu', 'S'],

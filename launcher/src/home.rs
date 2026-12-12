@@ -77,6 +77,8 @@ pub struct Settings {
     pub inbetween_frames: bool,
     /// each frame takes as long as on the PSP, slowdown included
     pub psp_timing: bool,
+    /// steps before a dungeon's random battles can start, in percent of the game's own (100 = as it was)
+    pub encounter_steps: u32,
     /// a PPSSPP texture pack folder; empty = none
     pub texture_pack: String,
     pub fullscreen: bool,
@@ -95,6 +97,7 @@ impl Default for Settings {
             smooth_gradients: false,
             inbetween_frames: false,
             psp_timing: false,
+            encounter_steps: 100,
             texture_pack: String::new(),
             fullscreen: false,
             ppsspp_saves: String::new(),
@@ -160,6 +163,9 @@ impl Settings {
             env.push(("PERSONA_TEXTURES", self.texture_pack.clone()));
         }
         env.push(("PERSONA_PSP_SPEED", on(self.psp_timing)));
+        if self.encounter_steps != 100 {
+            env.push(("PERSONA_ENCOUNTER_STEPS", self.encounter_steps.clamp(10, 2000).to_string()));
+        }
         if self.fullscreen {
             env.push(("BPR_FULLSCREEN", "1".into()));
         }
@@ -183,7 +189,9 @@ mod tests {
         let env = s.env();
         assert!(env.contains(&("PERSONA_RENDERER", "baiser".into())));
         assert!(env.contains(&("PERSONA_SCALE", "4".into())));
-        assert!(!env.iter().any(|(k, _)| *k == "PERSONA_MSAA" || *k == "PERSONA_ANISOTROPY"));
+        assert!(!env.iter().any(|(k, _)| *k == "PERSONA_MSAA" || *k == "PERSONA_ANISOTROPY" || *k == "PERSONA_ENCOUNTER_STEPS"));
+        let s = Settings { encounter_steps: 200, ..s };
+        assert!(s.env().contains(&("PERSONA_ENCOUNTER_STEPS", "200".into())));
     }
 
     #[test]

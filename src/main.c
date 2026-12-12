@@ -46,6 +46,25 @@ void persona_audio_register(int speakers);        /* src/audio_persona.c */
 #define MODINFO     (BASE + 0x17D638u)
 #define GP          (BASE + 0x2634C0u + 0x962D0u)  /* module info's gp is relative to the data segment */
 #define HEAP_LO     0x08C00000u  /* psprecomp's default heap start (sysmem.c) */
+#define STEP_TABLE  (BASE + 0x28EAFCu)  /* steps before a dungeon's random battles can start, a byte per dungeon */
+#define STEP_COUNT  38u
+
+/* PERSONA_ENCOUNTER_STEPS=<percent> scales the steps a dungeon walk takes before random battles can
+ * start: 200 doubles them, 50 halves them (100, the default, leaves the game's 9 to 12). The game copies
+ * the dungeon's byte into its step countdown ([0x08CCBD5C]+0x38, at 0x0885D514 and 0x0885DDCC); once that
+ * reaches zero its own roll decides each step, so this sets the quiet stretch, not the roll. */
+static void encounter_steps(void) {
+    const char *e = getenv("PERSONA_ENCOUNTER_STEPS");
+    const long pct = e ? strtol(e, NULL, 10) : 100;
+    if (pct == 100 || pct < 10 || pct > 2000) return;
+    for (uint32_t a = STEP_TABLE; a < STEP_TABLE + STEP_COUNT; a++) {
+        const uint32_t v = psp_read8(a);
+        if (!v) continue;                              /* no countdown in that one: leave it */
+        const uint32_t n = (uint32_t)((v * pct + 50) / 100);
+        psp_write8(a, (uint8_t)(n < 1 ? 1 : n > 255 ? 255 : n));
+    }
+    fprintf(stderr, "persona: dungeon steps before battles at %ld%%\n", pct);
+}
 
 /* Scripted input for headless runs: PERSONA_INPUT="4:cross,8.5:start,12:up/2" presses
  * each button at that many seconds for PRESS_S (or holds it as long as /s
@@ -520,6 +539,7 @@ static int run(int argc, char **argv) {
         fprintf(stderr, "persona: cannot place the image at 0x%08X\n", BASE);
         return 1;
     }
+    encounter_steps();
     /* The image runs past the heap's start; reserve the overlap so the
      * allocator never hands out memory the module occupies.
      * shortcut: relies on first-fit from the heap bottom; replace with a heap-range API if psprecomp grows one. */
