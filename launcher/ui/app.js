@@ -184,6 +184,24 @@ function render() {
     const names = el('span');
     names.append(el('span', 'row-name', m.name));
     if (m.build) names.append(el('span', 'row-hint', 'Changes the EBOOT or the disc: built into the game'));
+    if (m.patches?.length) {
+      // several patches for the same file (a mod's 20, 30 and 60 fps versions): the player picks one
+      const pick = el('select', 'patch-pick');
+      pick.setAttribute('aria-label', 'Patch of ' + m.name);
+      for (const [value, text] of [['', 'Whichever fits'], ...m.patches.map((p) => [p, p])]) {
+        const o = el('option', null, text);
+        o.value = value;
+        pick.append(o);
+      }
+      // a pick whose file is gone counts as no pick, as in src/mods.rs chosen
+      pick.value = m.patches.includes(s.mod_patch[m.name]) ? s.mod_patch[m.name] : '';
+      pick.onchange = async () => {
+        if (pick.value) s.mod_patch[m.name] = pick.value;
+        else delete s.mod_patch[m.name];
+        try { await invoke('save_settings', { settings: s }); await refresh(); } catch (e) { showError(e); }
+      };
+      names.append(pick);
+    }
     const label = el('span', 'row-pick');
     label.append(el('span', 'cursor', ''), names);
     const chips = el('div', 'chips');
@@ -623,9 +641,10 @@ function previewInvoke(cmd) {
       set_up: true, version: '0.1.1', home: '(preview)', recomplauncher: false,
       program: { setup: location.hash === '#install', installed: true, updates: true, folder: 'C:\\Users\\you\\AppData\\Local\\Programs\\Persona PSP Recomp',
         uninstall: location.hash === '#uninstall', update_error: null },
-      settings: { ...DEFAULTS, texture_pack: '', ppsspp_saves: '', mods_off: ['PSX echo'], code_mods: [] },
+      settings: { ...DEFAULTS, texture_pack: '', ppsspp_saves: '', mods_off: ['PSX echo'], code_mods: ['FPS'], mod_patch: {} },
       ra_user: location.hash === '#ra' ? 'Player' : '',
-      mods: [{ name: 'HD UI', on: true }, { name: 'Mr Mew', on: true }, { name: 'PSX echo', on: false }, { name: 'Music Restoration', on: true, build: true }],
+      mods: [{ name: 'HD UI', on: true }, { name: 'Mr Mew', on: true }, { name: 'PSX echo', on: false }, { name: 'Music Restoration', on: true, build: true },
+        { name: 'FPS', on: true, build: true, patches: ['US/PSP/original_to_20FPS.xdelta', 'US/PSP/original_to_30FPS.xdelta', 'US/PSP/original_to_60FPS.xdelta'] }],
       mods_changed: false, saved_iso: null,
       slots: [
         { folder: 'ULUS104320000', title: 'Game data', detail: ['A A Lv5', 'St. Hermelin 1F', '0:00 BEGINNER'], modified: 1765200000 },

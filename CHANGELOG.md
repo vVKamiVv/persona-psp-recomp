@@ -16,7 +16,8 @@
   .vcdiff files) now work: the launcher builds them into the game during setup. Each one starts switched off.
   Turning it on shows a warning you must accept, because the mod's code runs on your PC with your account's
   rights. After switching one on or off, the game can't start until you press "Build again" on the Mods screen.
-  A disc mod keeps a patched copy of the disc image beside your own, so it needs that much more disk space.
+  A mod with several patches for the same file, such as one per frame rate, gets a list on the Mods screen to
+  pick the one to build in; left on "Whichever fits", the first that fits your copy is used. A disc mod keeps a patched copy of the disc image beside your own, so it needs that much more disk space.
   RetroAchievements don't unlock while any of these mods is built in. Only this port's own launcher can turn
   them on; RecompLauncher can't.
 

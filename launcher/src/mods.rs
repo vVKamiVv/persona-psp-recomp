@@ -13,6 +13,9 @@ pub struct Mod {
     pub on: bool,
     /// holds patches for the EBOOT or the disc, applied when the game is built (`build_patches`)
     pub build: bool,
+    /// patches made for the same file, of which the player picks one (`Settings::mod_patch`): a mod's 20, 30
+    /// and 60 fps versions, say. Empty when there is nothing to pick.
+    pub patches: Vec<String>,
 }
 
 pub fn dir(home: &Path) -> PathBuf {
@@ -40,11 +43,32 @@ pub fn list(home: &Path, s: &crate::home::Settings) -> Vec<Mod> {
     names(&dir(home))
         .into_iter()
         .map(|name| {
-            let build = built.iter().any(|p| p.mod_name == name);
-            let on = !s.mods_off.contains(&name) && (!build || s.code_mods.contains(&name));
-            Mod { on, name, build }
+            let own: Vec<&BuildPatch> = built.iter().filter(|p| p.mod_name == name).collect();
+            let on = !s.mods_off.contains(&name) && (own.is_empty() || s.code_mods.contains(&name));
+            let patches = own
+                .iter()
+                .filter(|p| own.iter().filter(|q| q.kind == p.kind).count() > 1)
+                .map(|p| rel(home, p))
+                .collect();
+            Mod { on, build: !own.is_empty(), patches, name }
         })
         .collect()
+}
+
+/// A patch's path in its mod's folder, with '/'.
+fn rel(home: &Path, p: &BuildPatch) -> String {
+    let base = dir(home).join(&p.mod_name);
+    let r = p.path.strip_prefix(&base).unwrap_or(&p.path);
+    r.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")
+}
+
+/// The patches left once the player's picks are made: of a mod's patches for the same file, only the one picked.
+/// A mod with no pick, or a pick no longer there, keeps them all, tried in order (`setup::apply_mods`).
+pub fn chosen(home: &Path, all: Vec<BuildPatch>, picks: &std::collections::BTreeMap<String, String>) -> Vec<BuildPatch> {
+    let picked = |p: &BuildPatch| picks.get(&p.mod_name) == Some(&rel(home, p));
+    // the (mod, kind) pairs a pick that is still there decides
+    let decided: Vec<(String, Kind)> = all.iter().filter(|p| picked(p)).map(|p| (p.mod_name.clone(), p.kind)).collect();
+    all.into_iter().filter(|p| picked(p) || !decided.contains(&(p.mod_name.clone(), p.kind))).collect()
 }
 
 /// The game's PERSONA_MODS: the folders of the mods that are on, one per line.
@@ -395,6 +419,19 @@ mod tests {
         assert_eq!(kinds, [("All.xdelta".into(), Kind::Eboot), ("Disc.xdelta".into(), Kind::Iso)], "the JP copy and the disc file's patch stay out");
         assert_eq!(fingerprint(&home, &found).lines().count(), 2);
         assert!(build_patches(&home, &|n| n != "Weak").is_empty(), "a mod left out");
+
+        // two patches for the EBOOT: the player picks one; the disc patch stays either way
+        fs::create_dir_all(m.join("US")).unwrap();
+        fs::write(m.join("US").join("Sixty.xdelta"), patch("o//EBOOT.BIN/")).unwrap();
+        let s = crate::home::Settings::default();
+        assert_eq!(list(&home, &s)[0].patches, ["All.xdelta", "US/Sixty.xdelta"]);
+        let names = |picks: &[(&str, &str)]| -> Vec<String> {
+            let picks = picks.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+            chosen(&home, build_patches(&home, &|_| true), &picks).iter().map(|p| rel(&home, p)).collect()
+        };
+        assert_eq!(names(&[]), ["All.xdelta", "Disc.xdelta", "US/Sixty.xdelta"], "no pick: all, tried in order");
+        assert_eq!(names(&[("Weak", "US/Sixty.xdelta")]), ["Disc.xdelta", "US/Sixty.xdelta"]);
+        assert_eq!(names(&[("Weak", "Gone.xdelta")]).len(), 3, "a pick no longer there");
         let _ = fs::remove_dir_all(&home);
     }
 
