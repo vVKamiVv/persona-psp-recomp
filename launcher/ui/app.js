@@ -179,6 +179,12 @@ function render() {
   mods.replaceChildren();
   if (!state.mods.length) mods.append(el('div', 'empty', 'No mods yet. Add one from the GameBanana tab, or its .zip or .7z.'));
   $('mods-rebuild').hidden = !state.mods_changed || !state.saved_iso;
+  // EBOOT mods the game was built with that change the same code (src/setup.rs merge): the higher one kept it
+  const clashes = state.mod_conflicts ?? [];
+  $('mods-conflicts').hidden = !clashes.length;
+  $('mods-conflicts-text').textContent = clashes.map(([w, l]) => '“' + w + '” and “' + l + '” change the same part of the game’s code. “' + w
+    + '”, higher in the list, keeps it, and that part of “' + l + '” is left out, so “' + l + '” may not work fully. To swap them, move “' + l
+    + '” above “' + w + '” and press Build again.').join('\n\n') + (clashes.length && state.mods_changed ? '\n\n(From the last build: build again to check your changes.)' : '');
   const saveMods = async () => {
     try { await invoke('save_settings', { settings: s }); await refresh(); } catch (e) { showError(e); }
   };
@@ -209,6 +215,10 @@ function render() {
     const o = m.origin;
     const facts = [m.kind + (m.build ? ', built into the game' : ''), o ? 'GameBanana: ' + o.page : '', o?.version ? 'version ' + o.version : ''];
     names.append(el('span', 'row-hint', facts.filter(Boolean).join(' · ')));
+    // the loser may be the disc mods' EBOOT, named "A + B"
+    for (const [w, l] of clashes.filter(([, l]) => l === m.name || l.split(' + ').includes(m.name))) {
+      names.append(el('span', 'row-hint warn', 'Part of it is left out: it clashes with “' + w + '”, higher in the list'));
+    }
     if (o?.note) {
       const note = el('span', 'row-note', o.note);
       note.title = o.note;
@@ -787,7 +797,7 @@ function previewInvoke(cmd) {
           patches: ['US/Multiply the encounter rate (X0.5) [Between 5 and 6 steps]/Multiply the encounter rate (X0.5) [Between 5 and 6 steps].xdelta',
             'US/Multiply the encounter rate (X2) [Between 18 and 24 steps]/Multiply the encounter rate (X2) [Between 18 and 24 steps].xdelta'] },
         { name: 'FPS', on: true, build: true, kind: 'Patches the EBOOT', patches: ['US/PSP/original_to_20FPS.xdelta', 'US/PSP/original_to_30FPS.xdelta', 'US/PSP/original_to_60FPS.xdelta'] }],
-      mods_changed: false, saved_iso: null,
+      mods_changed: false, saved_iso: null, mod_conflicts: [['FPS', 'Personaencountermod psx music v1']],
       slots: [
         { folder: 'ULUS104320000', title: 'Game data', detail: ['A A Lv5', 'St. Hermelin 1F', '0:00 BEGINNER'], modified: 1765200000 },
         { folder: 'ULUS104320001', title: 'Game data', detail: ['A A Lv9', 'SEBEC B1', '6:41 BEGINNER'], modified: 1765290000 },

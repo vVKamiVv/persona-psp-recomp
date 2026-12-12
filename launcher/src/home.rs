@@ -69,6 +69,15 @@ pub fn built_mods(home: &Path) -> Vec<crate::mods::BuildPatch> {
     crate::mods::chosen(home, all, &s.mod_patch)
 }
 
+/// Where the EBOOT mods the game was built with changed the same code: (the one that kept it, the one left out).
+pub fn mod_conflicts(home: &Path) -> Vec<(String, String)> {
+    std::fs::read_to_string(game_dir(home).join(crate::setup::CONFLICTS))
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| l.split_once('\t').map(|(w, l)| (w.to_string(), l.to_string())))
+        .collect()
+}
+
 /// The copy of the disc image an earlier setup kept, which a new setup can build from again.
 pub fn saved_iso(home: &Path) -> Option<std::path::PathBuf> {
     Some(game_dir(home).join("Persona.iso")).filter(|p| p.is_file())
