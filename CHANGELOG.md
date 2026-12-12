@@ -20,6 +20,16 @@
   pick the one to build in; left on "Whichever fits", the first that fits your copy is used. A disc mod keeps a patched copy of the disc image beside your own, so it needs that much more disk space.
   RetroAchievements don't unlock while any of these mods is built in. Only this port's own launcher can turn
   them on; RecompLauncher can't.
+- **Managing mods.** The Mods screen can delete a mod (its folder is removed for good, after you confirm) and
+  sets the order mods are read in with arrows: where two mods change the same file, the higher one wins. Adding a
+  mod that is already there asks to replace it rather than adding a second copy. Each mod shows what it changes
+  and, for one from GameBanana, which page it came from and its version. The patch list shows file names, not
+  folder paths.
+- **GameBanana tab layout.** Mods show as cards with their pictures, all loaded at once, with a search box and
+  categories. A mod's page shows its pictures, groups its files, its Google Drive and MEGA links and its older files,
+  and marks what is installed; installing it again replaces the old copy. A file from a page that offers several
+  is named after the file, not the page.
+- **Maximize button.** The launcher window can be maximized from its title bar, or by double-clicking the bar.
 - **Renderer 0.2.0.** The GPU renderer moves to BaiserPortableRenderer 0.2.0, which also draws on the GPU two
   cases it used to leave to the slower software path: a projected texture with a corner behind its projector,
   and a picture drawn past the width of its buffer. The game looks the same.

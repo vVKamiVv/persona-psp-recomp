@@ -68,6 +68,8 @@ struct ApiImage {
     base: String,
     #[serde(rename = "_sFile220")]
     file220: String,
+    #[serde(rename = "_sFile530")]
+    file530: String,
 }
 
 #[derive(Deserialize, Default)]
@@ -208,6 +210,8 @@ pub struct File {
 #[derive(Serialize)]
 pub struct Source {
     pub index: usize,
+    /// `link_key` of its address, which the mods installed from it keep
+    pub key: String,
     pub host: &'static str,
     pub label: String,
 }
@@ -303,19 +307,50 @@ pub async fn details(model: &str, id: u64) -> Result<Details, String> {
             .sources
             .iter()
             .enumerate()
-            .filter_map(|(index, s)| Some(Source { index, host: host_of(&s.url)?, label: plain(&s.description) }))
+            .filter_map(|(index, s)| Some(Source { index, host: host_of(&s.url)?, label: plain(&s.description), key: link_key(&s.url) }))
             .collect(),
         page: if p.page.starts_with("https://gamebanana.com/") { p.page } else { format!("https://gamebanana.com/{}s/{id}", model.to_lowercase()) },
-        images: p.media.images.iter().map(|i| image(&i.base, &i.file220)).filter(|u| !u.is_empty()).take(4).collect(),
+        images: p
+            .media
+            .images
+            .iter()
+            .map(|i| image(&i.base, if i.file530.is_empty() { &i.file220 } else { &i.file530 }))
+            .filter(|u| !u.is_empty())
+            .take(4)
+            .collect(),
     })
 }
 
-/// The address of an entry's other download (`Source::index`), looked up again on its page, and the entry's name.
-pub async fn source_url(model: &str, id: u64, index: usize) -> Result<(String, String), String> {
+/// What tells a link apart: the MD5 of its address (not the address, which for MEGA holds the file's key).
+fn link_key(url: &str) -> String {
+    use md5::{Digest, Md5};
+    format!("{:x}", Md5::digest(url.as_bytes()))
+}
+
+/// How many downloads an entry offers: its files and the links the launcher can fetch.
+fn downloads(p: &ApiPage) -> usize {
+    p.files.len() + p.sources.iter().filter(|s| host_of(&s.url).is_some()).count()
+}
+
+/// A file's name as a mod's: without the extension, '_' as spaces, the first letter a capital.
+fn pretty(file: &str) -> String {
+    let stem = Path::new(file).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let words = stem.replace('_', " ").split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut c = words.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
+/// The address of an entry's other download (`Source::index`), looked up again on its page, where it came from, and
+/// the mod's name: the entry's, with the link's label when the entry offers several downloads.
+pub async fn source_url(model: &str, id: u64, index: usize) -> Result<(String, crate::mods::Origin, String), String> {
     let p = page(model, id).await?;
-    let s = p.sources.into_iter().nth(index).ok_or("That link is no longer on the mod's page.")?;
+    let several = downloads(&p) > 1;
+    let s = p.sources.get(index).ok_or("That link is no longer on the mod's page.")?;
     host_of(&s.url).ok_or("The launcher can't download from that site.")?;
-    Ok((s.url, p.name))
+    let label = plain(&s.description);
+    let wanted = if several && !label.is_empty() { format!("{} – {label}", p.name) } else { p.name.clone() };
+    let o = crate::mods::Origin { page: p.name.clone(), model: model.into(), id, link: Some(index), key: link_key(&s.url), note: label, ..Default::default() };
+    Ok((s.url.clone(), o, wanted))
 }
 
 /// HTML as plain text: line breaks where blocks end, tags dropped, entities read.
@@ -459,11 +494,25 @@ pub fn md5_of(path: &Path) -> std::io::Result<String> {
     Ok(format!("{:x}", h.finalize()))
 }
 
-/// Adds a downloaded file to the mods folder under `name` and removes the download.
-pub async fn add_download(home: &Path, path: PathBuf, name: String) -> Result<String, String> {
+/// Adds a downloaded file to the mods folder: in place of the mod it was installed as before, else under `wanted`
+/// (" (2)" when taken). The mod keeps where it came from.
+pub fn add_from(home: &Path, path: &Path, wanted: &str, o: &crate::mods::Origin) -> Result<String, String> {
+    let name = match crate::mods::installed(home, o) {
+        Some(n) => crate::mods::add_named(home, path, &n, true)?,
+        None => crate::mods::add_named(home, path, wanted, false)?,
+    };
+    // the mod is in place either way: what follows (the code-mod consent, lib.rs added) must still run
+    if let Err(e) = crate::mods::set_origin(home, &name, o) {
+        eprintln!("persona: {name}: where it came from can't be kept: {e}");
+    }
+    Ok(name)
+}
+
+/// `add_from`, then removes the download.
+pub async fn add_download(home: &Path, path: PathBuf, wanted: String, o: crate::mods::Origin) -> Result<String, String> {
     let home = home.to_path_buf();
     tauri::async_runtime::spawn_blocking(move || {
-        let r = crate::mods::add_named(&home, &path, &name);
+        let r = add_from(&home, &path, &wanted, &o);
         let _ = std::fs::remove_file(&path);
         r
     })
@@ -472,7 +521,7 @@ pub async fn add_download(home: &Path, path: PathBuf, name: String) -> Result<St
 }
 
 /// Downloads one of an entry's files from GameBanana, checks it against the MD5 GameBanana lists, and adds it to
-/// the mods folder under the entry's name. The file is looked up again on the entry's page, so only a file that
+/// the mods folder: under the entry's name, or the file's when the entry offers several downloads. The file is looked up again on the entry's page, so only a file that
 /// page lists is fetched, and only from GameBanana's own download address.
 pub async fn install(home: &Path, model: &str, id: u64, file: u64, progress: &(dyn Fn(f64) + Sync)) -> Result<String, String> {
     let p = page(model, id).await?;
@@ -488,8 +537,17 @@ pub async fn install(home: &Path, model: &str, id: u64, file: u64, progress: &(d
         let _ = std::fs::remove_file(&path);
         return Err("The download doesn't match GameBanana's checksum: try again.".into());
     }
-    let name = if p.name.trim().is_empty() { f.name.clone() } else { p.name.clone() };
-    add_download(home, path, name).await
+    let wanted = if downloads(&p) > 1 || p.name.trim().is_empty() { pretty(&f.name) } else { p.name.clone() };
+    let o = crate::mods::Origin {
+        page: p.name.clone(),
+        model: model.into(),
+        id,
+        file: Some(file),
+        version: f.version.clone(),
+        note: plain(&f.description),
+        ..Default::default()
+    };
+    add_download(home, path, wanted, o).await
 }
 
 #[cfg(test)]
@@ -533,6 +591,13 @@ mod tests {
         eprintln!("{}: {} files, sources {:?}", d.name, d.files.len(), d.sources.iter().map(|s| (s.host, s.label.as_str())).collect::<Vec<_>>());
         assert!(d.sources.iter().any(|s| s.host == "Google Drive") && d.sources.iter().any(|s| s.host == "MEGA"));
         assert!(d.text.len() > 100 && !d.text.contains('<'), "plain text");
+    }
+
+    #[test]
+    fn a_file_name_becomes_a_mod_name() {
+        assert_eq!(pretty("personaencountermod_psx_music_v1.7z"), "Personaencountermod psx music v1");
+        assert_eq!(pretty("persona_music_restoration_v15.zip"), "Persona music restoration v15");
+        assert_eq!(pretty(""), "");
     }
 
     #[test]

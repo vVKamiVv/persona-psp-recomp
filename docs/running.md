@@ -41,7 +41,9 @@ Options, all off by default:
   EBOOT or for the whole disc image: one whose source file name (the name xdelta3 stores in the patch, else
   the patch's own name without its extension) contains "eboot" or ends in ".iso". The launcher applies
   those when it builds the game (item 56). The launcher sets this option from the mods switched on in
-  `<home>/mods`.
+  `<home>/mods`, in the order set on its Mods screen (`mod_order` in settings.json, then by name). A mod the
+  launcher downloaded keeps where it came from in `persona-mod.json`, which the game passes over like any file
+  not named like one of the disc's.
 - `PERSONA_BUILT_MODS=1` tells the game it was built with EBOOT or disc mods; RetroAchievements then stay
   paused, so nothing unlocks (src/ra_persona.c; any value counts). The launcher sets it when
   `game/mods.txt` lists any built-in patches.

@@ -169,30 +169,61 @@ fn play_game(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 /// A mod just added that changes the EBOOT or the disc starts switched off: the player turns it on, and agrees
-/// to it, on the Mods screen (`Settings::code_mods`).
-fn added(name: String) -> String {
+/// to it, on the Mods screen (`Settings::code_mods`). A mod that replaced one keeps that one's name, which may have
+/// been agreed to, so a settings file that can't be written is an error, not passed over.
+fn added(name: String) -> Result<String, String> {
     let home = home::dir();
-    if !mods::build_patches(&home, &|n| n == name).is_empty() {
+    if !mods::build_patches(&home, &[], &|n| n == name).is_empty() {
         let mut s = home::load(&home);
         s.mods_off.retain(|n| n != &name);
         s.mods_off.push(name.clone());
         s.code_mods.retain(|n| n != &name);
-        let _ = home::save(&home, &s);
+        home::save(&home, &s).map_err(|e| format!("“{name}” was added, but it couldn't be switched off: {e}. Switch it off on the Mods screen."))?;
     }
-    name
+    Ok(name)
 }
 
-/// Puts a mod (its folder, .zip or .7z, or a lone patch) in the mods folder, under `name` when given (the
-/// GameBanana entry a browser download came from).
+#[derive(Serialize)]
+struct AddFailed {
+    message: String,
+    /// a mod of that name is there already (`message` is its name): the page asks before replacing it
+    exists: bool,
+}
+
+/// Puts a mod (its folder, .zip or .7z) in the mods folder, in place of the mod of the same name when `replace`.
 #[tauri::command]
-async fn add_mod(path: PathBuf, name: Option<String>) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || match name {
-        Some(n) => mods::add_named(&home::dir(), &path, &n),
-        None => mods::add(&home::dir(), &path),
+async fn add_mod(path: PathBuf, replace: bool) -> Result<String, AddFailed> {
+    let taken = mods::taken(&home::dir(), &mods::name_for(&path));
+    if let (false, Some(name)) = (replace, &taken) {
+        return Err(AddFailed { message: name.clone(), exists: true });
+    }
+    // without `replace`, one of that name added meanwhile gets " (2)": nothing is replaced unasked. Replacing keeps the
+    // old folder's name as it was spelled, and with it the mod's settings.
+    tauri::async_runtime::spawn_blocking(move || {
+        let wanted = taken.filter(|_| replace).unwrap_or_else(|| mods::name_for(&path));
+        let name = mods::add_named(&home::dir(), &path, &wanted, replace)?;
+        mods::forget_origin(&home::dir(), &name);
+        Ok(name)
     })
     .await
-    .map_err(|e| e.to_string())?
-    .map(added)
+    .map_err(|e| e.to_string())
+    .and_then(|r| r)
+    .and_then(added)
+    .map_err(|message| AddFailed { message, exists: false })
+}
+
+/// Deletes a mod outright, and what the settings kept about it.
+#[tauri::command]
+async fn delete_mod(name: String) -> Result<(), String> {
+    let home = home::dir();
+    let (h, n) = (home.clone(), name.clone());
+    tauri::async_runtime::spawn_blocking(move || mods::delete(&h, &n)).await.map_err(|e| e.to_string())??;
+    let mut s = home::load(&home);
+    s.mods_off.retain(|n| n != &name);
+    s.code_mods.retain(|n| n != &name);
+    s.mod_order.retain(|n| n != &name);
+    s.mod_patch.remove(&name);
+    home::save(&home, &s).map_err(|e| e.to_string())
 }
 
 /// One page of Persona's mods on GameBanana.
@@ -215,7 +246,7 @@ fn mod_progress(app: &tauri::AppHandle) -> impl Fn(f64) + Sync + '_ {
 /// Downloads one of an entry's files from GameBanana and adds it; the page hears `mod-progress`.
 #[tauri::command]
 async fn gb_install(app: tauri::AppHandle, model: String, id: u64, file: u64) -> Result<String, String> {
-    gamebanana::install(&home::dir(), &model, id, file, &mod_progress(&app)).await.map(added)
+    gamebanana::install(&home::dir(), &model, id, file, &mod_progress(&app)).await.and_then(added)
 }
 
 /// Downloads an entry's Google Drive or MEGA file and adds it. `browser` in the error: the page offers the
@@ -223,16 +254,27 @@ async fn gb_install(app: tauri::AppHandle, model: String, id: u64, file: u64) ->
 #[tauri::command]
 async fn gb_install_link(app: tauri::AppHandle, model: String, id: u64, index: usize) -> Result<String, hosts::Failed> {
     let home = home::dir();
-    let (url, name) = gamebanana::source_url(&model, id, index).await.map_err(|message| hosts::Failed { message, browser: false })?;
+    let (url, origin, wanted) = gamebanana::source_url(&model, id, index).await.map_err(|message| hosts::Failed { message, browser: false })?;
     let path = hosts::fetch(&home, &url, &mod_progress(&app)).await?;
-    gamebanana::add_download(&home, path, name).await.map(added).map_err(|message| hosts::Failed { message, browser: false })
+    gamebanana::add_download(&home, path, wanted, origin).await.and_then(added).map_err(|message| hosts::Failed { message, browser: false })
 }
 
 /// Opens an entry's Google Drive or MEGA link in the player's browser.
 #[tauri::command]
 async fn gb_open_link(model: String, id: u64, index: usize) -> Result<(), String> {
-    let (url, _) = gamebanana::source_url(&model, id, index).await?;
+    let (url, ..) = gamebanana::source_url(&model, id, index).await?;
     tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
+/// Adds the file the player's browser saved for an entry's link (`gb_open_link`) as that link's mod. The file stays
+/// in Downloads.
+#[tauri::command]
+async fn gb_add_download(path: PathBuf, model: String, id: u64, index: usize) -> Result<String, String> {
+    let (_, origin, wanted) = gamebanana::source_url(&model, id, index).await?;
+    tauri::async_runtime::spawn_blocking(move || gamebanana::add_from(&home::dir(), &path, &wanted, &origin))
+        .await
+        .map_err(|e| e.to_string())?
+        .and_then(added)
 }
 
 /// The newest file the player's browser finished saving in Downloads since `since` (ms after 1970).
@@ -426,11 +468,13 @@ pub fn run() {
             save_settings,
             start_setup,
             add_mod,
+            delete_mod,
             gb_feed,
             gb_details,
             gb_install,
             gb_install_link,
             gb_open_link,
+            gb_add_download,
             latest_download,
             play_game,
             open_folder,

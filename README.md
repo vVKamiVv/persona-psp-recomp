@@ -44,7 +44,9 @@ after uninstalling), `~/.local/share/persona-psp-recomp` on Linux and
 mods and downloads a mod's files, Google Drive and MEGA links included. When a site turns the download away, the
 launcher opens the link in your browser, and an **Add** button puts the file in Mods once it is in Downloads. You
 can also add a `.zip`, `.7z` or folder on the Mods screen. Texture packs, replacement files and `.xdelta` patches
-work. Each mod is a folder in `mods` beside the saves (under RecompLauncher, its "Open Mods Folder").
+work. Each mod is a folder in `mods` beside the saves (under RecompLauncher, its "Open Mods Folder"). On the Mods
+screen, the arrows set which mod wins when two change the same file (the higher one), and the bin icon deletes a
+mod for good. Installing or adding a mod that is already there replaces it.
 
 Mods that patch the game's program (its EBOOT) or the whole disc image are built into the game during setup. Each
 starts switched off. Turning it on shows a warning, because the mod's code runs on your PC with your account's
