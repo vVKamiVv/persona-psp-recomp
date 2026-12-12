@@ -37,6 +37,8 @@ header { position: relative; z-index: 3; height: 60px; flex: none; display: flex
 nav { display: flex; gap: 4px; margin-left: auto; }
 .tab { position: relative; border: 0; cursor: pointer; font: 600 18px var(--cond); padding: 9px 15px; background: var(--chip); color: #fff; transition: background-color .2s; }
 .tab:hover { background: var(--plum); }
+/* nine tabs in the narrowest window (1024 wide) */
+@media (max-width: 1150px) { .tab { padding: 9px 8px; font-size: 17px; } nav { gap: 3px; } }
 .tab[aria-current="page"] { background: var(--chip-on); }
 .tab[aria-current="page"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 3px; background: var(--pink); transform-origin: left; animation: grow .35s ease-out both; }
 .dial { margin-left: 6px; }
@@ -136,6 +138,16 @@ main { position: relative; z-index: 1; flex: 1 1 auto; min-height: 0; }
 .chip { border: 0; cursor: pointer; font: 600 16px var(--cond); padding: 5px 11px; background: #2a1f3c; color: var(--mute); }
 .chip[aria-pressed="true"] { background: var(--plum); color: #fff; }
 .chip:disabled { cursor: default; }
+
+/* GameBanana */
+.gb-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.gb-thumb { flex: none; width: 72px; height: 40px; object-fit: cover; background: #1a1040; }
+.gb-side { overflow: auto; padding-top: 0; }
+.gb-detail { display: flex; flex-direction: column; gap: 8px; }
+.gb-title { font: 600 24px/1.15 var(--cond); }
+.gb-text { max-height: 180px; overflow: auto; white-space: pre-line; font-size: 14px; color: var(--soft); background: var(--ink); border: 1px solid var(--line); padding: 10px 12px; user-select: text; }
+#gb-files .row { min-height: 44px; }
+#gb-more { align-self: flex-start; }
 
 /* Controls */
 .keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

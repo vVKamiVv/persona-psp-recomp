@@ -66,10 +66,14 @@ pub fn start(home: &Path, fullscreen: bool) -> Result<Child, String> {
     // image, root (saves land in <home>/ms), 0 = run in a window until closed, the disc image. Relative to the
     // home: the game is a C program and gets its arguments in the ANSI code page, which may not hold every
     // character of the home's path.
-    cmd.args(["game/EBOOT.reloc.prx", ".", "0", "game/Persona.iso"])
+    // the disc image a mod patched, when there is one (`setup.rs` apply_mods)
+    let disc = if game.join(crate::setup::MODDED_ISO).is_file() { "game/Persona.modded.iso" } else { "game/Persona.iso" };
+    cmd.args(["game/EBOOT.reloc.prx", ".", "0", disc])
         .current_dir(home)
         .envs(settings.env())
-        .envs(crate::mods::env(home, &settings.mods_off).map(|m| ("PERSONA_MODS", m)))
+        .envs(crate::mods::env(home, &settings).map(|m| ("PERSONA_MODS", m)))
+        // built with EBOOT or disc mods: RetroAchievements pause, as for mods the game applies (src/ra_persona.c)
+        .envs(std::fs::read(game.join("mods.txt")).is_ok_and(|t| !t.is_empty()).then_some(("PERSONA_BUILT_MODS", "1")))
         .stdin(Stdio::null())
         .stdout(log.try_clone().map_err(|e| e.to_string())?)
         .stderr(log);

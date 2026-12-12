@@ -53,6 +53,19 @@ pub fn is_set_up(home: &Path) -> bool {
     let version = std::fs::read_to_string(g.join("version.txt")).unwrap_or_default();
     version.trim() == env!("CARGO_PKG_VERSION")
         && [crate::GAME_EXE, "EBOOT.reloc.prx", "Persona.iso"].iter().all(|f| g.join(f).is_file())
+        && !mods_changed(home)
+}
+
+/// The EBOOT and disc mods that are on aren't those the game was built with (`game/mods.txt`).
+pub fn mods_changed(home: &Path) -> bool {
+    let built = std::fs::read_to_string(game_dir(home).join("mods.txt")).unwrap_or_default();
+    built != crate::mods::fingerprint(home, &built_mods(home))
+}
+
+/// The EBOOT and disc patches the game is built with: of mods that are on and that the player agreed to.
+pub fn built_mods(home: &Path) -> Vec<crate::mods::BuildPatch> {
+    let s = load(home);
+    crate::mods::build_patches(home, &|n| !s.mods_off.iter().any(|o| o == n) && s.code_mods.iter().any(|c| c == n))
 }
 
 /// The copy of the disc image an earlier setup kept, which a new setup can build from again.
@@ -88,6 +101,9 @@ pub struct Settings {
     pub ppsspp_saves: String,
     /// mods switched off, by folder name (src/mods.rs)
     pub mods_off: Vec<String>,
+    /// mods with EBOOT or disc patches the player agreed to build into the game: such a mod changes the game's
+    /// code, so it is built in only when on and named here (`built_mods`)
+    pub code_mods: Vec<String>,
 }
 
 impl Default for Settings {
@@ -105,6 +121,7 @@ impl Default for Settings {
             fullscreen: false,
             ppsspp_saves: String::new(),
             mods_off: Vec::new(),
+            code_mods: Vec::new(),
         }
     }
 }

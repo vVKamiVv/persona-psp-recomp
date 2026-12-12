@@ -8,6 +8,17 @@
 - **Dungeon frame rate option.** First-person dungeons run at about 40 frames a second, unevenly. The new "Dungeon
   frame rate" setting makes them a steady 30, the PlayStation original's 20, or 60, which also doubles the walking
   speed. The idea comes from Quantum_Dog's Persona 1 FPS mod.
+- **GameBanana tab.** The launcher lists Persona's mods on GameBanana and installs the files a mod's page offers.
+  Google Drive and MEGA links on that page download inside the launcher too. When Drive or MEGA turns the
+  download away (a quota, a sign-in), the launcher opens the link in your browser; once the file is in your
+  Downloads folder, an "Add" button puts it in Mods.
+- **EBOOT and disc mods.** Mods that patch the game's EBOOT (its program) or the whole disc image (.xdelta or
+  .vcdiff files) now work: the launcher builds them into the game during setup. Each one starts switched off.
+  Turning it on shows a warning you must accept, because the mod's code runs on your PC with your account's
+  rights. After switching one on or off, the game can't start until you press "Build again" on the Mods screen.
+  A disc mod keeps a patched copy of the disc image beside your own, so it needs that much more disk space.
+  RetroAchievements don't unlock while any of these mods is built in. Only this port's own launcher can turn
+  them on; RecompLauncher can't.
 
 ## v0.2.2 (2026-12-10)
 

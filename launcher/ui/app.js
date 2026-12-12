@@ -23,7 +23,7 @@ const el = (tag, cls, text) => {
   return e;
 };
 
-const NAMES = { play: 'PSP recomp', saves: 'Saves', graphics: 'Options', mods: 'Mods', controls: 'Controls', achievements: 'Achievements', setup: 'Setup', about: 'About',
+const NAMES = { play: 'PSP recomp', saves: 'Saves', graphics: 'Options', mods: 'Mods', gamebanana: 'GameBanana', controls: 'Controls', achievements: 'Achievements', setup: 'Setup', about: 'About',
   install: 'Install', uninstall: 'Uninstall' };
 // the install and uninstall screens stand alone: no tabs, no Esc
 const alone = () => screen === 'install' || screen === 'uninstall';
@@ -36,6 +36,7 @@ function show(name) {
   $('tabs').hidden = alone();
   document.querySelector('.hints').classList.toggle('alone', alone());
   render();
+  if (name === 'gamebanana' && !gb.items.length) gbLoad(true);
 }
 
 // --- Graphics rows: each maps to one setting (src/home.rs Settings) ---
@@ -102,7 +103,7 @@ function render() {
   const last = latestSlot();
   $('last-head').textContent = last ? 'Last save · slot ' + (parseInt(last.folder.slice(-4), 10) + 1) : 'No saves yet';
   $('last-text').textContent = last ? [last.detail[1], last.detail[0], 'Saved ' + when(last.modified)].filter(Boolean).join(' · ')
-    : state.set_up ? 'Press Play and start a new game.' : state.saved_iso ? 'This launcher version builds the game again: press Build on the Setup screen.' : 'Set the game up first, on the Setup screen.';
+    : state.set_up ? 'Press Play and start a new game.' : state.mods_changed ? 'EBOOT or disc mods changed: press Build again on the Mods screen.' : state.saved_iso ? 'This launcher version builds the game again: press Build on the Setup screen.' : 'Set the game up first, on the Setup screen.';
   const facts = $('launch-facts');
   facts.replaceChildren();
   const scale = s.scale === 0 ? 'Fits the display' : s.scale + '× · ' + 480 * s.scale + '×' + 272 * s.scale;
@@ -176,23 +177,32 @@ function render() {
   const mods = $('mods');
   const firstMods = !mods.childElementCount;
   mods.replaceChildren();
-  if (!state.mods.length) mods.append(el('div', 'empty', 'No mods yet. Add one from GameBanana, as its .zip or .7z.'));
+  if (!state.mods.length) mods.append(el('div', 'empty', 'No mods yet. Add one from the GameBanana tab, or its .zip or .7z.'));
+  $('mods-rebuild').hidden = !state.mods_changed || !state.saved_iso;
   for (const m of state.mods) {
     const row = el('div', 'row' + (firstMods ? ' rise2' : ''));
     const names = el('span');
     names.append(el('span', 'row-name', m.name));
+    if (m.build) names.append(el('span', 'row-hint', 'Changes the EBOOT or the disc: built into the game'));
     const label = el('span', 'row-pick');
     label.append(el('span', 'cursor', ''), names);
     const chips = el('div', 'chips');
+    // a mod that changes the game's code counts as on only once the player agreed to it (src/mods.rs list)
+    const isOn = m.on;
     for (const [text, on] of [['Off', false], ['On', true]]) {
       const c = el('button', 'chip', text);
       c.type = 'button';
-      c.setAttribute('aria-pressed', String(m.on === on));
-      c.onclick = () => {
+      c.setAttribute('aria-pressed', String(isOn === on));
+      c.onclick = async () => {
+        if (on === isOn) return;
+        if (on && m.build && !s.code_mods.includes(m.name) && !preview) {
+          const yes = await T.dialog.ask('“' + m.name + '” changes the game’s code: its EBOOT or its disc. It is built into the game and runs on this PC '
+            + 'with your account’s rights, so turn it on only if you trust where it came from.', { title: 'A mod that changes the game', kind: 'warning', okLabel: 'Turn on', cancelLabel: 'Keep off' });
+          if (!yes) return;
+        }
         s.mods_off = s.mods_off.filter((n) => n !== m.name).concat(on ? [] : [m.name]);
-        m.on = on;
-        saveSettings();
-        render();
+        s.code_mods = s.code_mods.filter((n) => n !== m.name).concat(on && m.build ? [m.name] : []);
+        try { await invoke('save_settings', { settings: s }); await refresh(); } catch (e) { showError(e); }
       };
       chips.append(c);
     }
@@ -382,6 +392,26 @@ function wire() {
   };
   $('mod-add').onclick = async () => !preview && addMod(await T.dialog.open({ title: 'A mod for Persona', filters: [{ name: 'Mod', extensions: ['zip', '7z'] }] }));
   $('mod-add-folder').onclick = async () => addMod(await pickFolder('A mod’s folder'));
+  $('mod-browse').onclick = () => show('gamebanana');
+  $('mod-rebuild').onclick = () => {
+    isoPath ??= state.saved_iso;
+    show('setup');
+    $('build').click();
+  };
+  for (const c of $('gb-sort').children) {
+    c.onclick = () => {
+      gb.sort = c.dataset.sort;
+      for (const o of $('gb-sort').children) o.setAttribute('aria-pressed', String(o === c));
+      gbLoad(true);
+    };
+  }
+  $('gb-more').onclick = () => gbLoad(false);
+  $('gb-page').onclick = () => !preview && gb.detail && T.opener.openUrl(gb.detail.page);
+  listen('mod-progress', (ev) => {
+    $('gb-bar').hidden = false;
+    $('gb-bar').querySelector('.bar-fill').style.width = (ev.payload.fraction * 100).toFixed(1) + '%';
+    gbStatus('Downloading… ' + Math.round(ev.payload.fraction * 100) + '%');
+  });
   $('iso-pick').onclick = async () => {
     if (preview) return;
     const f = await T.dialog.open({ title: 'Your disc image of Persona', filters: [{ name: 'Disc image', extensions: ['iso'] }] });
@@ -411,6 +441,154 @@ function wire() {
       show('play');
     }
   });
+}
+
+// --- GameBanana (src/gamebanana.rs, src/hosts.rs): Persona's mods, one entry's files, downloads ---
+const gb = { sort: 'new', page: 0, more: false, items: [], pick: null, detail: null, busy: false, watch: 0 };
+
+async function gbLoad(reset) {
+  if (reset) Object.assign(gb, { page: 0, items: [], more: false });
+  try {
+    const f = await invoke('gb_feed', { page: gb.page + 1, sort: gb.sort });
+    gb.page += 1;
+    gb.items.push(...f.items);
+    gb.more = f.more;
+  } catch (e) {
+    showError(e);
+  }
+  gbList();
+}
+
+function gbList() {
+  const list = $('gb-list');
+  list.replaceChildren();
+  if (!gb.items.length) list.append(el('div', 'empty', 'Loading Persona’s mods from GameBanana…'));
+  for (const it of gb.items) {
+    const row = el('div', 'row' + (gb.pick === it ? ' sel' : ''));
+    const pick = el('button', 'row-pick');
+    pick.type = 'button';
+    if (it.thumb) {
+      const img = el('img', 'gb-thumb');
+      img.src = it.thumb;
+      img.alt = '';
+      img.loading = 'lazy';
+      pick.append(img);
+    }
+    const names = el('span');
+    names.append(el('span', 'row-name', it.name), el('span', 'row-hint', [it.category, it.author, it.model === 'Wip' ? 'work in progress' : ''].filter(Boolean).join(' · ')));
+    pick.append(names);
+    pick.onclick = () => gbPick(it);
+    row.append(pick);
+    list.append(row);
+  }
+  $('gb-more').hidden = !gb.more;
+}
+
+async function gbPick(it) {
+  gb.pick = it;
+  gb.detail = null;
+  clearInterval(gb.watch);
+  gbList();
+  $('gb-pick').hidden = true;
+  $('gb-detail').hidden = false;
+  $('gb-name').textContent = it.name;
+  $('gb-by').textContent = 'Loading…';
+  $('gb-text').textContent = '';
+  $('gb-license').textContent = '';
+  $('gb-files').replaceChildren();
+  $('gb-add').hidden = true;
+  gbStatus('');
+  try {
+    const d = await invoke('gb_details', { model: it.model, id: it.id });
+    if (gb.pick !== it) return;
+    gb.detail = d;
+  } catch (e) {
+    gbStatus(String(e));
+    return;
+  }
+  gbDetail();
+}
+
+const mb = (n) => (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + ' MB';
+
+function gbDetail() {
+  const d = gb.detail;
+  $('gb-name').textContent = d.name;
+  $('gb-by').textContent = 'By ' + d.author;
+  $('gb-text').textContent = d.text;
+  $('gb-license').textContent = d.license ? 'Licence: ' + d.license : '';
+  const files = $('gb-files');
+  files.replaceChildren();
+  const add = (name, hint, label, go) => {
+    const row = el('div', 'row');
+    const names = el('span', 'row-pick');
+    const text = el('span');
+    text.append(el('span', 'row-name', name), el('span', 'row-hint', hint));
+    names.append(text);
+    const b = el('button', 'chip', label);
+    b.type = 'button';
+    b.disabled = gb.busy;
+    b.onclick = go;
+    row.append(names, b);
+    files.append(row);
+  };
+  const args = { model: gb.pick.model, id: gb.pick.id };
+  for (const f of d.files) {
+    const hint = [mb(f.size), f.version, f.archived ? 'an older file' : '', f.clean ? '' : 'not virus-checked by GameBanana', f.note].filter(Boolean).join(' · ');
+    add(f.name, hint, 'Install', () => gbInstall('gb_install', { ...args, file: f.id }));
+  }
+  for (const s of d.sources) add(s.label || 'Download', s.host, 'Install', () => gbInstall('gb_install_link', { ...args, index: s.index }, s.host));
+  if (!d.files.length && !d.sources.length) files.append(el('div', 'empty', 'Nothing here to install: see its page.'));
+}
+
+function gbStatus(text) {
+  $('gb-status').hidden = !text;
+  $('gb-status').textContent = text;
+}
+
+async function gbInstall(cmd, args, host) {
+  gb.busy = true;
+  gbDetail();
+  gbStatus('Starting the download…');
+  try {
+    const name = await invoke(cmd, args);
+    gbStatus('Added “' + name + '” to Mods.');
+    await refresh();
+  } catch (e) {
+    if (e && e.browser) gbBrowser(args, e.message, host);
+    else gbStatus(String(e && e.message ? e.message : e));
+  } finally {
+    gb.busy = false;
+    $('gb-bar').hidden = true;
+    if (gb.detail) gbDetail();
+  }
+}
+
+// Drive or MEGA refused: the link opens in the player's browser, and the file it saves in Downloads is offered here.
+function gbBrowser(args, message, host) {
+  const since = Date.now();
+  const name = gb.detail.name;
+  invoke('gb_open_link', args).catch(showError);
+  gbStatus(message + ' The link opened in your browser: download it there from ' + host + ', and it shows up here.');
+  clearInterval(gb.watch);
+  gb.watch = setInterval(async () => {
+    const path = await invoke('latest_download', { since }).catch(() => null);
+    if (!path) return;
+    clearInterval(gb.watch);
+    const file = path.split(/[\\/]/).pop();
+    $('gb-add').hidden = false;
+    $('gb-add').textContent = 'Add ' + file;
+    $('gb-add').onclick = async () => {
+      $('gb-add').hidden = true;
+      try {
+        const added = await invoke('add_mod', { path, name });
+        gbStatus('Added “' + added + '” to Mods.');
+        await refresh();
+      } catch (e) {
+        gbStatus(String(e));
+      }
+    };
+  }, 2000);
 }
 
 function say(text) {
@@ -445,15 +623,29 @@ function previewInvoke(cmd) {
       set_up: true, version: '0.1.1', home: '(preview)', recomplauncher: false,
       program: { setup: location.hash === '#install', installed: true, updates: true, folder: 'C:\\Users\\you\\AppData\\Local\\Programs\\Persona PSP Recomp',
         uninstall: location.hash === '#uninstall', update_error: null },
-      settings: { ...DEFAULTS, texture_pack: '', ppsspp_saves: '', mods_off: ['PSX echo'] },
+      settings: { ...DEFAULTS, texture_pack: '', ppsspp_saves: '', mods_off: ['PSX echo'], code_mods: [] },
       ra_user: location.hash === '#ra' ? 'Player' : '',
-      mods: [{ name: 'HD UI', on: true }, { name: 'Mr Mew', on: true }, { name: 'PSX echo', on: false }],
+      mods: [{ name: 'HD UI', on: true }, { name: 'Mr Mew', on: true }, { name: 'PSX echo', on: false }, { name: 'Music Restoration', on: true, build: true }],
+      mods_changed: false, saved_iso: null,
       slots: [
         { folder: 'ULUS104320000', title: 'Game data', detail: ['A A Lv5', 'St. Hermelin 1F', '0:00 BEGINNER'], modified: 1765200000 },
         { folder: 'ULUS104320001', title: 'Game data', detail: ['A A Lv9', 'SEBEC B1', '6:41 BEGINNER'], modified: 1765290000 },
         { folder: 'ULUS10432CNTI', title: 'Game data', detail: ['A A Lv9', 'Infirmary', '6:55 BEGINNER'], modified: 1765295000 },
       ],
     });
+  }
+  if (cmd === 'gb_feed') {
+    return Promise.resolve({ more: true, total: 83, items: [
+      { id: 1, model: 'Mod', name: 'PS1-Style UI Textures', category: 'Textures', author: 'veegsredds', version: '1.4', likes: 0, modified: 0, thumb: '' },
+      { id: 2, model: 'Wip', name: 'Persona Music Restoration', category: 'BGM', author: 'Someone', version: '', likes: 0, modified: 0, thumb: '' },
+      { id: 3, model: 'Mod', name: 'Weaksona: All Personas 3x Weak to Everything', category: 'Modded Eboot’s', author: 'Someone', version: '', likes: 0, modified: 0, thumb: '' },
+    ] });
+  }
+  if (cmd === 'gb_details') {
+    return Promise.resolve({ name: 'Persona Music Restoration', author: 'Someone', license: 'CC BY-NC-ND 4.0', page: '',
+      text: 'Restores the PS1 soundtrack.\n\n• USA and Japan\n• Works with the encounter mod', images: [],
+      files: [{ id: 9, name: 'persona_music_restoration_v15.zip', size: 187482843, note: '', version: '1.5', archived: true, clean: true }],
+      sources: [{ index: 0, host: 'Google Drive', label: 'USA Version 2.3++ newest version' }, { index: 2, host: 'MEGA', label: 'Version 1.5 (Legacy)' }] });
   }
   return Promise.resolve();
 }

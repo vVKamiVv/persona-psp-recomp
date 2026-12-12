@@ -8,6 +8,10 @@
 //!    own code (prebuilt beside the launcher) into `persona.exe`.
 //! 5. The ISO is copied in, since the game reads its data from it.
 //!
+//! Mods that change the EBOOT's code or the whole disc are applied before step 3 (`apply_mods`): xdelta patches
+//! (`xdelta.rs`) to the disc image, which becomes `Persona.modded.iso` beside the player's own, then to the
+//! decrypted EBOOT. `game/mods.txt` records which, so turning such a mod on or off builds the game again.
+//!
 //! Compiled objects are kept in `<home>/.objcache/`, named by a hash of the code and the flags, so a setup
 //! run again only compiles what changed. Everything else is written to `<home>/.setup/` and moved into
 //! `<home>/game/` only when every step
@@ -26,13 +30,20 @@ use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
-use crate::{eboot, home, iso};
+use crate::{eboot, home, iso, mods, xdelta};
+
+/// The disc image a mod patched, in `game/` beside the player's own, which stays for building again.
+pub const MODDED_ISO: &str = "Persona.modded.iso";
 
 pub const DISC_ID: &str = "ULUS10432";
 /// SHA-256 of the decrypted ELF of ULUS-10432 v1.00, the only executable the port is tested with.
 const ELF_SHA256: &str = "260691d0d0a0f797c71957f11cdbc62666c5f877ec139b2e742ff4c426c03926";
 /// Where the recompiled code is loaded; must match the port's own build (docs/building.md, Build).
 const BASE: &str = "0x08804000";
+/// The size of the image `relocate` writes, which the game checks at start (src/main.c IMAGE_SIZE).
+const IMAGE_SIZE: u64 = 0x0051_484C;
+/// The disc image a mod's patch may write: far above Persona's (0.8 GB) with music added.
+const MAX_ISO: u64 = 4 << 30;
 
 /// Which input a failure is about, for RecompLauncher's `wrong-input` line.
 #[derive(Debug, PartialEq)]
@@ -100,31 +111,227 @@ fn read_iso(path: &Path) -> Result<Vec<u8>, Error> {
         .ok_or_else(|| err(Input::Iso, "The disc image has no EBOOT.BIN: the dump is incomplete."))
 }
 
-/// The ELF, from the ISO or from a PPSSPP-decrypted EBOOT given instead.
+/// The decrypted EBOOT, from the ISO or from a PPSSPP-decrypted EBOOT given instead, whole as PPSSPP dumps it
+/// (a few bytes past the ELF, which mods' EBOOT patches are made against); its ELF is checked.
 fn elf(iso_path: &Path, eboot: Option<&Path>) -> Result<Vec<u8>, Error> {
-    let elf = match eboot {
+    let whole = match eboot {
         Some(p) => {
             read_iso(iso_path)?; // the game reads the ISO: it must be Persona's, whichever executable is used
-            let mut b = std::fs::read(p).map_err(|e| err(Input::Eboot, format!("Cannot read {}: {e}", p.display())))?;
+            let b = std::fs::read(p).map_err(|e| err(Input::Eboot, format!("Cannot read {}: {e}", p.display())))?;
             if !b.starts_with(b"\x7fELF") {
                 return Err(err(Input::Eboot, "This isn't a decrypted EBOOT: it should start with 7F 45 4C 46 (ELF)."));
             }
-            // PPSSPP's dump has a few bytes past the ELF: keep the size the ELF itself ends at.
-            let end = elf_end(&b).unwrap_or(b.len());
-            b.truncate(end);
             b
         }
         None => {
             let container = read_iso(iso_path)?;
-            eboot::decrypt(&container).map_err(|e| err(Input::Iso, format!("The disc's EBOOT.BIN: {e}.")))?
+            eboot::decrypt_whole(&container).map_err(|e| err(Input::Iso, format!("The disc's EBOOT.BIN: {e}.")))?
         }
     };
-    let hash = format!("{:x}", Sha256::digest(&elf));
+    let end = elf_end(&whole).unwrap_or(whole.len()).min(whole.len());
+    let hash = format!("{:x}", Sha256::digest(&whole[..end]));
     if hash != ELF_SHA256 {
         let input = if eboot.is_some() { Input::Eboot } else { Input::Iso };
         return Err(err(input, "This executable isn't the one the port is built for (Persona, US, v1.00)."));
     }
-    Ok(elf)
+    Ok(whole)
+}
+
+/// The C `allegrexrecomp emit` wrote holds two strings from the ELF, both inside comments: the module name
+/// (" * Module: name" in every file's header) and the import library names ("/* lib :: NID 0x… */" in
+/// persona_imports.c). A patched EBOOT could close the comment with either and add C of its own, so after a
+/// build with mods every line that can hold them must have exactly the form emit gives it.
+fn generated_plain(gen: &Path) -> std::io::Result<bool> {
+    use std::io::BufRead;
+    // runs of exactly eight upper-case hex digits (emit's %08X) become '#', other digit runs '9' ("0x" too)
+    fn shape(line: &str) -> String {
+        let (mut out, mut run) = (String::new(), String::new());
+        for c in line.chars().chain(std::iter::once('\0')) {
+            if c.is_ascii_digit() || ('A'..='F').contains(&c) {
+                run.push(c);
+                continue;
+            }
+            if run.len() == 8 {
+                out.push('#');
+            } else if !run.is_empty() && run.chars().all(|c| c.is_ascii_digit()) {
+                out.push('9');
+            } else {
+                out.push_str(&run);
+            }
+            run.clear();
+            if c != '\0' {
+                out.push(c);
+            }
+        }
+        out
+    }
+    let plain = |n: &str, max: usize| (1..=max).contains(&n.len()) && n.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_');
+    let module = |n: &str| n == "(unknown)" || plain(&n.replace(['.', '-'], "_"), 28);
+    for entry in std::fs::read_dir(gen)? {
+        let path = entry?.path();
+        let file = std::io::BufReader::new(std::fs::File::open(&path)?);
+        if path.file_name().is_some_and(|n| n == "persona_imports.c") {
+            let mut body = false;
+            for line in file.lines() {
+                let line = line?;
+                if !body {
+                    body = line == "#include <psprecomp/hle.h>";
+                    continue;
+                }
+                let nid = line.strip_prefix("/* ").and_then(|l| l.strip_suffix(" */")).and_then(|l| l.split_once(" :: NID 0x"));
+                let ok = match nid {
+                    Some((lib, id)) => plain(lib, 31) && shape(id) == "#",
+                    None => matches!(
+                        shape(&line).as_str(),
+                        "" | "/* not present in the import table */"
+                            | "void psp_import_#(void) { PSP_ENTER(9x#u); psp_hle_call(9x#u); }"
+                            | "void psp_import_#(void) { psp_unimplemented(9x#u, \"unlisted import\"); }"
+                    ),
+                };
+                if !ok {
+                    return Ok(false);
+                }
+            }
+            if !body {
+                return Ok(false);
+            }
+            continue;
+        }
+        // the header is at the top; a module name, at most 28 bytes, can't hold the 50-byte line that follows it
+        let head: Vec<String> = file.lines().take(8).collect::<Result<_, _>>()?;
+        for (i, line) in head.iter().enumerate() {
+            let Some(rest) = line.strip_prefix(" * Module: ") else { continue };
+            let ok = match rest.split_once("   --   unit ") {
+                Some((name, unit)) => module(name) && shape(unit) == "9 of 9, functions 9..9 of 9.",
+                None => {
+                    module(rest)
+                        && head.get(i + 1).is_some_and(|n| shape(n) == " * 9 recompiled functions, 9 imported firmware calls.")
+                }
+            };
+            if !ok {
+                return Ok(false);
+            }
+        }
+    }
+    Ok(true)
+}
+
+/// A patched disc image holds the whole volume its descriptor names: a patch cut short at a window's end
+/// otherwise leaves a short image that still applied cleanly.
+fn iso_whole(path: &Path) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut pvd = [0u8; 132];
+    let read = std::fs::File::open(path).and_then(|mut f| {
+        f.seek(SeekFrom::Start(16 * 2048))?;
+        f.read_exact(&mut pvd)?;
+        f.metadata()
+    });
+    let Ok(meta) = read else { return false };
+    let blocks = u32::from_le_bytes([pvd[80], pvd[81], pvd[82], pvd[83]]) as u64;
+    let block = u16::from_le_bytes([pvd[128], pvd[129]]) as u64;
+    &pvd[1..6] == b"CD001" && meta.len() >= blocks * block
+}
+
+/// The EBOOT of a disc image a mod patched: decrypted already, as such mods often leave it, or encrypted.
+fn modded_eboot(iso: &Path) -> Result<Vec<u8>, Error> {
+    let b = read_iso(iso).map_err(|e| err(Input::None, format!("The modded disc image: {e}")))?;
+    if b.starts_with(b"\x7fELF") {
+        return Ok(b);
+    }
+    eboot::decrypt_whole(&b).map_err(|e| err(Input::None, format!("The modded disc's EBOOT.BIN: {e}.")))
+}
+
+/// Applies the mods' build-time patches (`mods::build_patches`): the disc's first, since EBOOT patches may be made
+/// for a modded disc's EBOOT, then the EBOOT's. An EBOOT patch may be made for the decrypted EBOOT (PPSSPP's dump) or
+/// for the disc's EBOOT.BIN as it is, encrypted (as GameBanana's are: extracted from the disc, patched, put back);
+/// the second is tried while the EBOOT is still the disc's. A patch made for another file (another region, another
+/// mod) is passed over; a mod none of whose patches fit stops the setup, since the player
+/// would otherwise play without it. Returns the EBOOT, whole, and the modded disc image, if any.
+fn apply_mods(
+    stage: &Path,
+    iso_path: &Path,
+    whole: Vec<u8>,
+    patches: &[mods::BuildPatch],
+    progress: &(dyn Fn(&str, f64) + Sync),
+) -> Result<(Vec<u8>, Option<PathBuf>), Error> {
+    use std::io::{BufReader, BufWriter, Cursor, Write};
+    // A mod counts as applied when any of its patches fits: mods ship alternatives, of either kind (a region's
+    // patch each, or Music Restoration's full disc patch beside an EBOOT patch that updates an older install).
+    let mut fitted: Vec<&str> = Vec::new();
+    let refused = |p: &mods::BuildPatch, e: xdelta::Error| {
+        let file = p.path.file_name().unwrap_or_default().to_string_lossy();
+        err(Input::None, format!("The mod “{}” can't be applied ({file}: {e}).", p.mod_name))
+    };
+    let open = |p: &Path| std::fs::File::open(p).map(BufReader::new).map_err(io("Reading a mod"));
+    let mut modded: Option<PathBuf> = None;
+    for (k, p) in patches.iter().filter(|p| p.kind == mods::Kind::Iso).enumerate() {
+        progress(&format!("Applying “{}” to your disc image", p.mod_name), 0.01);
+        let from = modded.clone().unwrap_or_else(|| iso_path.to_path_buf());
+        let to = stage.join(format!("modded{k}.iso"));
+        let mut out = BufWriter::new(std::fs::File::create(&to).map_err(io("Writing the modded disc image"))?);
+        let mut src = std::fs::File::open(&from).map_err(io("Reading the disc image"))?;
+        let r = xdelta::apply(&mut src, &mut open(&p.path)?, &mut out, MAX_ISO).and_then(|_| out.flush().map_err(Into::into));
+        drop(out);
+        match r {
+            Ok(()) => {
+                if !iso_whole(&to) {
+                    let _ = std::fs::remove_file(&to);
+                    return Err(refused(p, xdelta::Error::Bad));
+                }
+                if let Some(old) = modded.replace(to) {
+                    let _ = std::fs::remove_file(old);
+                }
+                fitted.push(&p.mod_name);
+            }
+            Err(xdelta::Error::Checksum | xdelta::Error::Bad) => {
+                let _ = std::fs::remove_file(&to);
+            }
+            Err(e) => return Err(refused(p, e)),
+        }
+    }
+    // the disc's EBOOT.BIN, encrypted, while `whole` is still what it decrypts to
+    let mut container = read_iso(modded.as_deref().unwrap_or(iso_path)).ok().filter(|b| b.starts_with(b"~PSP"));
+    let mut whole = match &modded {
+        Some(iso) => modded_eboot(iso)?,
+        None => whole,
+    };
+    for p in patches.iter().filter(|p| p.kind == mods::Kind::Eboot) {
+        progress(&format!("Applying “{}” to the game's code", p.mod_name), 0.02);
+        let fit = |src: &[u8]| -> Result<Option<Vec<u8>>, Error> {
+            let mut out = Vec::new();
+            match xdelta::apply(&mut Cursor::new(src), &mut open(&p.path)?, &mut out, 64 << 20) {
+                Ok(_) => Ok(Some(out)),
+                Err(xdelta::Error::Checksum | xdelta::Error::Bad) => Ok(None),
+                Err(e) => Err(refused(p, e)),
+            }
+        };
+        let out = match fit(&whole)? {
+            Some(out) => Some(out),
+            None => match &container {
+                Some(c) => fit(c)?,
+                None => None,
+            },
+        };
+        let Some(out) = out else { continue };
+        if out.starts_with(b"\x7fELF") {
+            whole = out;
+            container = None;
+        } else if out.starts_with(b"~PSP") {
+            whole = eboot::decrypt_whole(&out).map_err(|_| refused(p, xdelta::Error::Bad))?;
+            container = Some(out);
+        } else {
+            return Err(refused(p, xdelta::Error::Bad));
+        }
+        fitted.push(&p.mod_name);
+    }
+    if let Some(p) = patches.iter().find(|p| !fitted.contains(&p.mod_name.as_str())) {
+        let what = if p.kind == mods::Kind::Iso { "disc image" } else { "EBOOT" };
+        return Err(err(
+            Input::None,
+            format!("The mod “{}” was made for another copy of the {what} than yours: switch it off in Mods.", p.mod_name),
+        ));
+    }
+    Ok((whole, modded))
 }
 
 /// Where an ELF32 ends: the end of its section header table, or of its last segment.
@@ -261,11 +468,18 @@ fn build(home: &Path, stage: &Path, iso_path: &Path, eboot: Option<&Path>, progr
         .ok_or_else(|| err(Input::None, "The launcher's setup folder is missing or damaged: download the launcher again."))?;
 
     progress("Checking your copy of the game", 0.0);
-    let elf_bytes = elf(iso_path, eboot)?;
+    let whole = elf(iso_path, eboot)?;
     let gen = stage.join("generated");
     let out = stage.join("game");
     std::fs::create_dir_all(&gen).map_err(io("Creating the setup folder"))?;
     std::fs::create_dir_all(&out).map_err(io("Creating the setup folder"))?;
+    let patches = home::built_mods(home);
+    // taken now: a patch changed while the game builds is then found changed afterwards
+    let fingerprint = mods::fingerprint(home, &patches);
+    let (mut elf_bytes, modded) =
+        if patches.is_empty() { (whole, None) } else { apply_mods(stage, iso_path, whole, &patches, progress)? };
+    let end = elf_end(&elf_bytes).unwrap_or(elf_bytes.len()).min(elf_bytes.len());
+    elf_bytes.truncate(end);
     std::fs::write(stage.join("EBOOT.elf"), &elf_bytes).map_err(io("Writing the decrypted executable"))?;
 
     progress("Recompiling the game's code into C", 0.03);
@@ -273,7 +487,13 @@ fn build(home: &Path, stage: &Path, iso_path: &Path, eboot: Option<&Path>, progr
     // allegrexrecomp is a C program and gets its arguments in the ANSI code page: relative paths, from the
     // staging folder, keep a home with other characters in it working.
     run(Command::new(&recomp).current_dir(stage).args(["emit", "EBOOT.elf", "generated", "persona", "--base", BASE]), "Recompiling")?;
+    if !patches.is_empty() && !generated_plain(&gen).map_err(io("Reading the generated code"))? {
+        return Err(err(Input::None, "An EBOOT mod changes the game's module or import names in a way the port can't build safely: switch it off in Mods."));
+    }
     run(Command::new(&recomp).current_dir(stage).args(["relocate", "EBOOT.elf", BASE, "game/EBOOT.reloc.prx"]), "Relocating")?;
+    if std::fs::metadata(out.join("EBOOT.reloc.prx")).map(|m| m.len()).ok() != Some(IMAGE_SIZE) {
+        return Err(err(Input::None, "An EBOOT mod changes the size of the game's code, which the port can't run: switch it off in Mods."));
+    }
 
     let mut sources: Vec<PathBuf> = std::fs::read_dir(&gen)
         .map_err(io("Reading the generated code"))?
@@ -382,6 +602,10 @@ fn build(home: &Path, stage: &Path, iso_path: &Path, eboot: Option<&Path>, progr
         copy_with_progress(iso_path, &out.join("Persona.iso"), &|f| progress("Copying your disc image", 0.88 + 0.11 * f))
             .map_err(io("Copying the disc image"))?;
     }
+    if let Some(m) = &modded {
+        std::fs::rename(m, out.join(MODDED_ISO)).map_err(io("Keeping the modded disc image"))?;
+    }
+    std::fs::write(out.join("mods.txt"), fingerprint).map_err(io("Finishing setup"))?;
     std::fs::write(out.join("version.txt"), env!("CARGO_PKG_VERSION")).map_err(io("Finishing setup"))?;
 
     // Swap the new game in whole; saves and settings live outside `game/` and are never touched.
@@ -413,6 +637,29 @@ fn build(home: &Path, stage: &Path, iso_path: &Path, eboot: Option<&Path>, progr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn generated_names_must_have_emits_form() {
+        let dir = std::env::temp_dir().join(format!("persona-gen-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let imports = "/* header */\n#include <psprecomp/hle.h>\n\n/* sceGe_user :: NID 0xB7660A23 */\nvoid psp_import_0898138C(void) { PSP_ENTER(0x0898138Cu); psp_hle_call(0xB7660A23u); }\n\n";
+        let h = "/* Generated\n *\n * Module: pspsys\n * 15467 recompiled functions, 174 imported firmware calls.\n */\n";
+        let unit = "/* Generated\n *\n * Module: pspsys   --   unit 1 of 242, functions 0..63 of 15467.\n */\n";
+        let write = |i: &str, h: &str, u: &str| {
+            std::fs::write(dir.join("persona_imports.c"), i).unwrap();
+            std::fs::write(dir.join("persona_funcs.h"), h).unwrap();
+            std::fs::write(dir.join("persona_funcs_000.c"), u).unwrap();
+            generated_plain(&dir).unwrap()
+        };
+        assert!(write(imports, h, unit), "the game's own output");
+        let evil_lib = imports.replace("/* sceGe_user", "/* x */ int a;\n\n/* q");
+        assert!(!write(&evil_lib, h, unit), "a library name with a newline and code");
+        assert!(!write(&imports.replace("sceGe_user", "a*/b"), h, unit), "a library name closing the comment");
+        assert!(!write(imports, &h.replace("pspsys", "x\n */ int a; /*"), unit), "a module name with code");
+        assert!(!write(imports, h, &unit.replace("pspsys", "x */ y")), "a module name closing the comment");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn only_the_kept_disc_image_counts_as_kept() {
