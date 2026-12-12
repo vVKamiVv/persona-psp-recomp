@@ -1,0 +1,46 @@
+name: Differs from the PSP version
+description: Something looks, sounds or plays differently than on the PSP.
+labels: ["accuracy"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The port aims to play exactly like the PSP version, so these reports matter. A picture or clip of each side
+        makes them much easier to fix. Please **never attach game files, the disc image or saves** you didn't make
+        yourself.
+  - type: textarea
+    id: difference
+    attributes:
+      label: What is different?
+      description: What the PSP version does, and what the port does instead.
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where in the game?
+      description: The place (a dungeon and its floor, a town, a menu, a battle) and how to get there.
+    validations:
+      required: true
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Screenshots or video of both
+      description: A PSP (or PPSSPP) and the port, at the same moment.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown on the launcher's About screen.
+      placeholder: "0.3.1"
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before sending
+      options:
+        - label: It still happens with every mod switched off and no texture pack.
+          required: true
+        - label: I searched the existing issues and this one is new.
+          required: true

@@ -1,0 +1,33 @@
+name: Idea or suggestion
+description: Suggest something new for the port, the launcher or the website.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The game itself stays as on the PSP; ideas for PC comforts (options, controls, mods, the launcher) are
+        welcome.
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: What you would like, and why it would help.
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Part
+      options:
+        - The game
+        - The launcher
+        - Mods and the GameBanana tab
+        - The website
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Another game or emulator that does it well, a mockup, or a mod it relates to.

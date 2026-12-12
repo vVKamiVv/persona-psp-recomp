@@ -1,0 +1,81 @@
+name: Bug report
+description: Something is broken, crashes or won't start.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please **never attach game files, the disc image, the EBOOT or saves** you didn't make
+        yourself.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What went wrong, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where in the game?
+      description: The place (a dungeon and its floor, a town, a menu, a battle) and what you did just before. Steps to get there help a lot.
+      placeholder: "SEBEC B1, opening the COMP menu right after a battle"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown on the launcher's About screen.
+      placeholder: "0.3.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: launcher
+    attributes:
+      label: Started from
+      options:
+        - This port's own launcher
+        - RecompLauncher
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: System
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux (say which distribution below)
+        - macOS
+        - Other (say which below)
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: Mods and options
+      description: |
+        The mods switched on (Mods screen), a texture pack if any, and options you changed (Options screen): scale,
+        anti-aliasing, frame rate, dungeon battles. Does it still happen with every mod switched off?
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        Make the problem happen again, then attach `persona.log` from the logs folder: About → **Open logs**. The
+        log of the run before is `persona.1.log`.
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Screenshots or video
+      description: Drag images or a short clip here if they help.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before sending
+      options:
+        - label: I play with my own copy of the game (the US release, ULUS-10432).
+          required: true
+        - label: I searched the existing issues and this one is new.
+          required: true
