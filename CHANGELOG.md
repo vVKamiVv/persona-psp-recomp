@@ -20,6 +20,9 @@
   pick the one to build in; left on "Whichever fits", the first that fits your copy is used. A disc mod keeps a patched copy of the disc image beside your own, so it needs that much more disk space.
   RetroAchievements don't unlock while any of these mods is built in. Only this port's own launcher can turn
   them on; RecompLauncher can't.
+- **Renderer 0.2.0.** The GPU renderer moves to BaiserPortableRenderer 0.2.0, which also draws on the GPU two
+  cases it used to leave to the slower software path: a projected texture with a corner behind its projector,
+  and a picture drawn past the width of its buffer. The game looks the same.
 
 ## v0.2.2 (2026-12-10)
 
