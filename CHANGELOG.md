@@ -1,16 +1,21 @@
 # Changelog
 
-## Unreleased
+## v0.3.2 (2026-12-12)
 
 - **EBOOT mods together.** Mods that patch the game's EBOOT can now be built in together, such as Weaksona with
   the FPS mod, or either with Music Restoration. Each is applied to the EBOOT it was made for and their changes
   are combined. Where two change the same part of the game's code, the one higher on the Mods screen keeps it and that
   part of the other is left out; the Mods screen says which, and moving one above the other and pressing Build
   again swaps them.
+- **Limit: combined EBOOT mods can still clash in play.** The launcher only sees two mods changing the same bytes.
+  Mods that change different parts of the code can still disagree in what they do, for example one rewriting a
+  function the other relies on, and the game may then misbehave or crash. If it does, switch one of them off.
 - **Texture packs from Google Drive or MEGA links work again.** 0.3.1 named such a mod "Page – link" with an en
   dash, and the GPU renderer can't open a texture pack's files under a name like that, so the pack was skipped.
   New mod folders get names in plain characters, and reinstalling a mod renames its folder. To fix a pack
   installed with 0.3.1, delete it and install it again, or rename its folder to use a plain "-".
+- **Short update notes.** The update message on the About screen lists only the headlines, with a link to the
+  release, and scrolls if it is long: 0.3.1's full notes pushed the Update button out of the window.
 
 ## v0.3.1 (2026-12-12)
 
