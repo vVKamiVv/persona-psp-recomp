@@ -40,6 +40,8 @@ struct State {
     mods: Vec<mods::Mod>,
     /// EBOOT or disc mods were switched since the game was built: it needs building again
     mods_changed: bool,
+    /// EBOOT mods built in that change the same code: (the one that kept it, the one left out)
+    mod_conflicts: Vec<(String, String)>,
     /// the RetroAchievements player signed in, or ""
     ra_user: String,
 }
@@ -103,6 +105,7 @@ fn state() -> State {
     let mods = mods::list(&home, &settings);
     State {
         mods_changed: home::game_dir(&home).join("version.txt").is_file() && home::mods_changed(&home),
+        mod_conflicts: home::mod_conflicts(&home),
         set_up: home::is_set_up(&home),
         version: env!("CARGO_PKG_VERSION"),
         slots: saves::list(&home::saves_dir(&home)),

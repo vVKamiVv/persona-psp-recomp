@@ -154,6 +154,8 @@ main { position: relative; z-index: 1; flex: 1 1 auto; min-height: 0; }
 .mod-row .row-pick { padding-left: 2px; cursor: default; }
 .row-note { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--soft); font-size: 13px; margin-top: 2px; }
 .row-hint.ok { color: var(--green); }
+.row-hint.warn, .note-head.warn { color: var(--gold); }
+#mods-conflicts-text { white-space: pre-line; }
 .patch-pick { display: block; margin-top: 6px; max-width: min(100%, 560px); font: 600 15px var(--cond); padding: 4px 8px; border: 0;
   background: #2a1f3c; color: var(--text); color-scheme: dark; cursor: pointer; }
 

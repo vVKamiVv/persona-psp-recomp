@@ -10,7 +10,9 @@
 //!
 //! Mods that change the EBOOT's code or the whole disc are applied before step 3 (`apply_mods`): xdelta patches
 //! (`xdelta.rs`) to the disc image, which becomes `Persona.modded.iso` beside the player's own, then to the
-//! decrypted EBOOT. `game/mods.txt` records which, so turning such a mod on or off builds the game again.
+//! decrypted EBOOT. `game/mods.txt` records which, so turning such a mod on or off builds the game again. EBOOT
+//! mods are each applied to the EBOOT they were made for and combined (`merge`): where two change the same part of
+//! the code, the one higher in Mods keeps it, and `game/mod-conflicts.txt` says so.
 //!
 //! Compiled objects are kept in `<home>/.objcache/`, named by a hash of the code and the flags, so a setup
 //! run again only compiles what changed. Everything else is written to `<home>/.setup/` and moved into
@@ -34,6 +36,8 @@ use crate::{eboot, home, iso, mods, xdelta};
 
 /// The disc image a mod patched, in `game/` beside the player's own, which stays for building again.
 pub const MODDED_ISO: &str = "Persona.modded.iso";
+/// Where EBOOT mods built in changed the same part of the code: "winner<TAB>loser" a line (`Conflict`).
+pub const CONFLICTS: &str = "mod-conflicts.txt";
 
 pub const DISC_ID: &str = "ULUS10432";
 /// SHA-256 of the decrypted ELF of ULUS-10432 v1.00, the only executable the port is tested with.
@@ -246,14 +250,15 @@ fn modded_eboot(iso: &Path) -> Result<Vec<u8>, Error> {
 /// for the disc's EBOOT.BIN as it is, encrypted (as GameBanana's are: extracted from the disc, patched, put back);
 /// the second is tried while the EBOOT is still the disc's. A patch made for another file (another region, another
 /// mod) is passed over; a mod none of whose patches fit stops the setup, since the player
-/// would otherwise play without it. Returns the EBOOT, whole, and the modded disc image, if any.
+/// would otherwise play without it. Returns the EBOOT, whole, the modded disc image, if any, and where two EBOOT mods
+/// changed the same part of the code.
 fn apply_mods(
     stage: &Path,
     iso_path: &Path,
     whole: Vec<u8>,
     patches: &[mods::BuildPatch],
     progress: &(dyn Fn(&str, f64) + Sync),
-) -> Result<(Vec<u8>, Option<PathBuf>), Error> {
+) -> Result<(Vec<u8>, Option<PathBuf>, Vec<Conflict>), Error> {
     use std::io::{BufReader, BufWriter, Cursor, Write};
     // A mod counts as applied when any of its patches fits: mods ship alternatives, of either kind (a region's
     // patch each, or Music Restoration's full disc patch beside an EBOOT patch that updates an older install).
@@ -289,41 +294,80 @@ fn apply_mods(
             Err(e) => return Err(refused(p, e)),
         }
     }
-    // the disc's EBOOT.BIN, encrypted, while `whole` is still what it decrypts to
-    let mut container = read_iso(modded.as_deref().unwrap_or(iso_path)).ok().filter(|b| b.starts_with(b"~PSP"));
-    let mut whole = match &modded {
-        Some(iso) => modded_eboot(iso)?,
-        None => whole,
+    // EBOOT patches: each mod's applied on its own to the EBOOT it was made for, so that two mods made for the same
+    // EBOOT both fit; their changes are combined after (`merge`). With a disc mod on, the EBOOT it brings is tried
+    // first (decrypted, then as it is), as an EBOOT mod's variant for it is the one to use; then the disc's own.
+    let container = read_iso(iso_path).ok().filter(|b| b.starts_with(b"~PSP"));
+    let disc = match &modded {
+        Some(iso) => Some((modded_eboot(iso)?, read_iso(iso).ok().filter(|b| b.starts_with(b"~PSP")))),
+        None => None,
     };
-    for p in patches.iter().filter(|p| p.kind == mods::Kind::Eboot) {
-        progress(&format!("Applying “{}” to the game's code", p.mod_name), 0.02);
-        let fit = |src: &[u8]| -> Result<Option<Vec<u8>>, Error> {
-            let mut out = Vec::new();
-            match xdelta::apply(&mut Cursor::new(src), &mut open(&p.path)?, &mut out, 64 << 20) {
-                Ok(_) => Ok(Some(out)),
-                Err(xdelta::Error::Checksum | xdelta::Error::Bad) => Ok(None),
-                Err(e) => Err(refused(p, e)),
-            }
-        };
-        let out = match fit(&whole)? {
-            Some(out) => Some(out),
-            None => match &container {
-                Some(c) => fit(c)?,
-                None => None,
-            },
-        };
-        let Some(out) = out else { continue };
-        if out.starts_with(b"\x7fELF") {
-            whole = out;
-            container = None;
-        } else if out.starts_with(b"~PSP") {
-            whole = eboot::decrypt_whole(&out).map_err(|_| refused(p, xdelta::Error::Bad))?;
-            container = Some(out);
-        } else {
-            return Err(refused(p, xdelta::Error::Bad));
-        }
-        fitted.push(&p.mod_name);
+    let mut sources: Vec<&[u8]> = Vec::new();
+    if let Some((elf, c)) = &disc {
+        sources.push(elf);
+        sources.extend(c.as_deref());
     }
+    sources.push(&whole);
+    sources.extend(container.as_deref());
+    // a mod's place in the player's order: the first wins a part two change
+    let rank = |name: &str| patches.iter().position(|p| p.mod_name == name).unwrap_or(usize::MAX);
+    // each mod's EBOOT, decrypted, with its rank
+    let mut entries: Vec<Entry> = Vec::new();
+    if let Some((elf, _)) = &disc {
+        if *elf != whole {
+            let names: Vec<&str> = patches.iter().filter(|p| p.kind == mods::Kind::Iso && fitted.contains(&p.mod_name.as_str())).map(|p| p.mod_name.as_str()).collect();
+            let rank = names.iter().map(|n| rank(n)).min().unwrap_or(usize::MAX);
+            entries.push(Entry { names: names.iter().map(|n| n.to_string()).collect(), rank, elf: elf.clone() });
+        }
+    }
+    let apply = |p: &mods::BuildPatch, src: &[u8]| -> Result<Option<Vec<u8>>, Error> {
+        let mut o = Vec::new();
+        match xdelta::apply(&mut Cursor::new(src), &mut open(&p.path)?, &mut o, 64 << 20) {
+            Ok(_) => {}
+            Err(xdelta::Error::Checksum | xdelta::Error::Bad) => return Ok(None),
+            Err(e) => return Err(refused(p, e)),
+        }
+        let elf = if o.starts_with(b"~PSP") { eboot::decrypt_whole(&o).map_err(|_| refused(p, xdelta::Error::Bad))? } else { o };
+        if elf.starts_with(b"\x7fELF") { Ok(Some(elf)) } else { Err(refused(p, xdelta::Error::Bad)) }
+    };
+    let mut done: Vec<&str> = Vec::new();
+    for name in patches.iter().filter(|p| p.kind == mods::Kind::Eboot).map(|p| p.mod_name.as_str()) {
+        if done.contains(&name) {
+            continue;
+        }
+        done.push(name);
+        progress(&format!("Applying “{name}” to the game's code"), 0.02);
+        let own: Vec<&mods::BuildPatch> = patches.iter().filter(|p| p.kind == mods::Kind::Eboot && p.mod_name == name).collect();
+        // the first of its patches to fit, the sources in the order above; the rest are its alternatives, or a
+        // follow-up made for its own first one, which goes on top of it
+        let mut first = None;
+        'find: for src in &sources {
+            for (i, p) in own.iter().enumerate() {
+                if let Some(elf) = apply(p, src)? {
+                    first = Some((i, elf));
+                    break 'find;
+                }
+            }
+        }
+        let Some((i, mut elf)) = first else { continue };
+        for (k, p) in own.iter().enumerate() {
+            if k != i {
+                if let Some(next) = apply(p, &elf)? {
+                    elf = next;
+                }
+            }
+        }
+        entries.push(Entry { names: vec![name.to_string()], rank: rank(name), elf });
+        fitted.push(name);
+    }
+    entries.sort_by_key(|e| e.rank);
+    // compared up to the ELF's end: what follows it differs with how the EBOOT was decrypted, and the build cuts it off
+    let program = |b: &[u8]| b[..elf_end(b).unwrap_or(b.len()).min(b.len())].to_vec();
+    let whole = program(&whole);
+    let entries: Vec<(String, Vec<u8>)> = entries.into_iter().map(|e| (e.names.join(" + "), program(&e.elf))).collect();
+    let (whole, conflicts) = merge(&whole, &entries).map_err(|name| {
+        err(Input::None, format!("“{name}” changes the size of the game's EBOOT, so it can't be combined with another EBOOT mod: switch one of them off in Mods."))
+    })?;
     if let Some(p) = patches.iter().find(|p| !fitted.contains(&p.mod_name.as_str())) {
         let what = if p.kind == mods::Kind::Iso { "disc image" } else { "EBOOT" };
         return Err(err(
@@ -334,7 +378,83 @@ fn apply_mods(
             ),
         ));
     }
-    Ok((whole, modded))
+    Ok((whole, modded, conflicts))
+}
+
+/// Two EBOOT mods (or a disc mod's EBOOT) that change the same part of the game's code: `winner`, higher in Mods,
+/// keeps it, and that part of `loser`'s change is left out.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Conflict {
+    pub winner: String,
+    pub loser: String,
+}
+
+/// One mod's EBOOT, decrypted (or the disc mods' EBOOT, `names` holding them all), and its place in the Mods order.
+struct Entry {
+    names: Vec<String>,
+    rank: usize,
+    elf: Vec<u8>,
+}
+
+/// Changed bytes this close together count as one change: an instruction rewritten keeps some of its bytes, and a
+/// patch's half kept beside another's half would be neither.
+const GAP: usize = 16;
+
+/// Combines mods' EBOOTs, each made from `original`, in their order: a change is taken unless an earlier mod changed
+/// any of the same bytes otherwise, in which case the earlier one's stays and the pair is a `Conflict`. A lone EBOOT is
+/// taken as it is; one of another size than the original can't be combined (Err: its mod).
+fn merge(original: &[u8], entries: &[(String, Vec<u8>)]) -> Result<(Vec<u8>, Vec<Conflict>), String> {
+    match entries {
+        [] => return Ok((original.to_vec(), Vec::new())),
+        [(_, one)] => return Ok((one.clone(), Vec::new())),
+        _ => {}
+    }
+    if let Some((name, _)) = entries.iter().find(|(_, e)| e.len() != original.len()) {
+        return Err(name.clone());
+    }
+    const FREE: usize = usize::MAX;
+    let mut out = original.to_vec();
+    // which mod a byte belongs to: every byte of one of its changes, the unchanged ones between included
+    let mut owner = vec![FREE; original.len()];
+    let mut conflicts: Vec<Conflict> = Vec::new();
+    for (i, (name, e)) in entries.iter().enumerate() {
+        let mut k = 0;
+        while k < e.len() {
+            if e[k] == original[k] {
+                k += 1;
+                continue;
+            }
+            // one change: from here to the last changed byte with no gap of GAP unchanged ones after it
+            let start = k;
+            let mut end = k + 1;
+            let mut j = end;
+            while j < e.len() && j - end < GAP {
+                if e[j] != original[j] {
+                    end = j + 1;
+                }
+                j += 1;
+            }
+            k = end;
+            // an earlier mod's bytes it would differ from, in the change or less than GAP from it (two mods' halves of
+            // one instruction): that mod keeps them, and this change is left out
+            let near = start.saturating_sub(GAP - 1)..(end + GAP - 1).min(e.len());
+            if let Some(x) = near.clone().find(|&x| owner[x] != FREE && owner[x] != i && out[x] != e[x]) {
+                let c = Conflict { winner: entries[owner[x]].0.clone(), loser: name.clone() };
+                if !conflicts.contains(&c) {
+                    conflicts.push(c);
+                }
+                continue;
+            }
+            for x in start..end {
+                // a byte an earlier mod already set the same stays that mod's, so a clash later names it
+                if owner[x] == FREE {
+                    out[x] = e[x];
+                    owner[x] = i;
+                }
+            }
+        }
+    }
+    Ok((out, conflicts))
 }
 
 /// Where an ELF32 ends: the end of its section header table, or of its last segment.
@@ -479,8 +599,8 @@ fn build(home: &Path, stage: &Path, iso_path: &Path, eboot: Option<&Path>, progr
     let patches = home::built_mods(home);
     // taken now: a patch changed while the game builds is then found changed afterwards
     let fingerprint = mods::fingerprint(home, &patches);
-    let (mut elf_bytes, modded) =
-        if patches.is_empty() { (whole, None) } else { apply_mods(stage, iso_path, whole, &patches, progress)? };
+    let (mut elf_bytes, modded, conflicts) =
+        if patches.is_empty() { (whole, None, Vec::new()) } else { apply_mods(stage, iso_path, whole, &patches, progress)? };
     let end = elf_end(&elf_bytes).unwrap_or(elf_bytes.len()).min(elf_bytes.len());
     elf_bytes.truncate(end);
     std::fs::write(stage.join("EBOOT.elf"), &elf_bytes).map_err(io("Writing the decrypted executable"))?;
@@ -609,6 +729,10 @@ fn build(home: &Path, stage: &Path, iso_path: &Path, eboot: Option<&Path>, progr
         std::fs::rename(m, out.join(MODDED_ISO)).map_err(io("Keeping the modded disc image"))?;
     }
     std::fs::write(out.join("mods.txt"), fingerprint).map_err(io("Finishing setup"))?;
+    if !conflicts.is_empty() {
+        let lines: String = conflicts.iter().map(|c| format!("{}\t{}\n", c.winner, c.loser)).collect();
+        std::fs::write(out.join(CONFLICTS), lines).map_err(io("Finishing setup"))?;
+    }
     std::fs::write(out.join("version.txt"), env!("CARGO_PKG_VERSION")).map_err(io("Finishing setup"))?;
 
     // Swap the new game in whole; saves and settings live outside `game/` and are never touched.
@@ -640,6 +764,49 @@ fn build(home: &Path, stage: &Path, iso_path: &Path, eboot: Option<&Path>, progr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn eboot_mods_are_combined_and_the_higher_keeps_a_clash() {
+        let original = vec![0u8; 200];
+        let with = |changes: &[(usize, u8)]| {
+            let mut v = original.clone();
+            for &(at, b) in changes {
+                v[at] = b;
+            }
+            v
+        };
+        let a = ("A".to_string(), with(&[(10, 1), (12, 1), (100, 7)]));
+        let b = ("B".to_string(), with(&[(150, 2), (100, 7)]));
+        let (out, c) = merge(&original, &[a.clone(), b.clone()]).unwrap();
+        assert_eq!((out[10], out[12], out[100], out[150]), (1, 1, 7, 2), "both, and the same change twice is no clash");
+        assert!(c.is_empty());
+
+        // C rewrites bytes 11 and 13: inside A's change at 10..13, so all of that change of C's is left out
+        let cc = ("C".to_string(), with(&[(11, 9), (13, 9), (180, 3)]));
+        let (out, c) = merge(&original, &[a.clone(), cc.clone()]).unwrap();
+        assert_eq!((out[10], out[11], out[12], out[13], out[180]), (1, 0, 1, 0, 3), "A keeps its part; C's other change stays");
+        assert_eq!(c, [Conflict { winner: "A".into(), loser: "C".into() }]);
+        // the player puts C first: C keeps it
+        let (out, c) = merge(&original, &[cc, a.clone()]).unwrap();
+        assert_eq!((out[10], out[11], out[12], out[13], out[100]), (0, 9, 0, 9, 7));
+        assert_eq!(c, [Conflict { winner: "C".into(), loser: "A".into() }]);
+
+        // inside another's change (A's 10..13), and half of the same instruction (12 and 14): both clash
+        let inside = ("B".to_string(), with(&[(11, 9)]));
+        let (out, c) = merge(&original, &[a.clone(), inside]).unwrap();
+        assert_eq!((out[11], c.len()), (0, 1));
+        let half = ("D".to_string(), with(&[(14, 9)]));
+        let (out, c) = merge(&original, &[("E".to_string(), with(&[(12, 1)])), half]).unwrap();
+        assert_eq!((out[12], out[14], c.len()), (1, 0, 1));
+        // the same change by A and B, a third that clashes: A, the higher, is named
+        let same = |n: &str, v: u8| (n.to_string(), with(&[(20, v)]));
+        let (_, c) = merge(&original, &[same("A", 5), same("B", 5), same("C", 6)]).unwrap();
+        assert_eq!(c, [Conflict { winner: "A".into(), loser: "C".into() }]);
+
+        let longer = ("L".to_string(), vec![0u8; 201]);
+        assert_eq!(merge(&original, &[b.clone(), longer.clone()]).unwrap_err(), "L");
+        assert_eq!(merge(&original, &[longer]).unwrap().0.len(), 201, "a lone EBOOT is taken as it is");
+    }
 
     #[test]
     fn generated_names_must_have_emits_form() {

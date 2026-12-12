@@ -1385,11 +1385,11 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - **EBOOT mods.** The EBOOT mods on GameBanana (Weaksona, for one) are made against the disc's EBOOT.BIN as
       extracted, still encrypted: Weaksona's readme says to extract it with UMDGen, patch it and put it back. The
       file the patch produces is a decrypted ELF. The PSP patches of the Persona 1 FPS mod also apply cleanly to
-      the encrypted EBOOT.BIN; the result has not been built or played. So `apply_mods` tries each EBOOT patch on
-      the decrypted EBOOT first. If that fails, it tries the encrypted EBOOT.BIN that goes with it: the disc's, or
-      the encrypted output of an earlier patch. An output that starts `\x7fELF` replaces the decrypted EBOOT, and
-      later patches are then tried on it alone. An output that starts `~PSP` is decrypted, and both copies are
-      replaced. Any other output stops the setup. After relocation the image must still be exactly 0x0051484C
+      the encrypted EBOOT.BIN. So `apply_mods` tries a mod's EBOOT patches on a disc mod's EBOOT, decrypted and then
+      encrypted, when a disc mod is on (a mod's variant for it is the one to use), then on the disc's own EBOOT,
+      decrypted and then encrypted. The first patch to fit is the mod's; each of its other patches is then tried
+      on that result, which keeps a follow-up made for its own first patch, and alternatives simply don't fit. An output that starts `~PSP` is
+      decrypted; one that is not an ELF then stops the setup. After relocation the image must still be exactly 0x0051484C
       bytes, the size the game checks at start (src/main.c `IMAGE_SIZE`), or the setup stops.
     - **Disc mods.** Music Restoration (USA v2.3 Update 2) is a 605 MB patch of the whole disc image, made against
       the Redump image of the US disc. It adds `sdata/bgm44.at3` to `sdata/bgm169.at3` (126 files), changes
@@ -1397,8 +1397,22 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       disc. Disc patches run first, each on the output of the one before. Each output must be at least as long as
       the volume size in its ISO 9660 primary volume descriptor (`setup.rs` `iso_whole`): a patch cut short at a
       window's end would otherwise leave a short image that still passed every checksum. The final image is kept
-      as `game/Persona.modded.iso`, and the launcher starts the game with it (`launcher/src/play.rs`). EBOOT
-      patches then apply to that image's EBOOT, decrypted first if it is still encrypted.
+      as `game/Persona.modded.iso`, and the launcher starts the game with it (`launcher/src/play.rs`). Its EBOOT,
+      decrypted, counts as the disc mods' EBOOT change in the combining below.
+    - **Combining EBOOT mods** (2026-12-12). Each patch checks the EBOOT it produces against an Adler-32 sum, so a
+      patch applied on top of another mod's EBOOT fails, and EBOOT mods made from the original could not be used
+      together. Now each mod's EBOOT patch is applied on its own to the EBOOT it fits, and `setup.rs` `merge`
+      combines the results byte by byte against the original, up to the ELF's end (what follows it depends on how
+      the EBOOT was decrypted, and the build cuts it off). Changed bytes less than 16 apart count as one change.
+      Mods are taken in the Mods screen's order (`mod_order`); the disc mods' EBOOT ranks at the highest of them.
+      An earlier mod owns every byte of its changes, the unchanged ones between included. A later change goes in
+      unless, within it or less than 16 bytes from it, a byte an earlier mod owns would differ (two mods' halves of
+      one 4-byte instruction count): then that change of the later mod is left out, and the pair is written to
+      `game/mod-conflicts.txt`, which the Mods screen shows. The same change made by two mods is no clash. A lone EBOOT is taken as it is; two of different lengths stop the setup. Built: Weaksona with the FPS
+      mod's 60 fps patch, no clash (booted to SEBEC 1F); Music Restoration's disc patch with Weaksona and the
+      FPS mod's patch made for Music Restoration's EBOOT, no clash; the FPS mod's 60 fps and 30 fps patches as two
+      mods, a clash the first in the order kept. Bytes that don't overlap can still disagree in what they do (one
+      mod rewriting a function another hooks); the merge can't see that.
     - **Disc files by name.** Music Restoration's EBOOT opens disc files by name (`datapack.bin`, `pack/*.bin`,
       `sdata/*.at3`); the original EBOOT uses only `sce_lbn` paths. Before `disc_file` (src/io_persona.c) existed,
       that EBOOT retried opening `datapack.bin` forever at boot. `disc_file` finds a named file in the ISO 9660
