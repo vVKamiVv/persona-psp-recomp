@@ -481,7 +481,7 @@ static int run(int argc, char **argv) {
     psp_cpu_reset();
     psp_hle_init();
     persona_hle_register();
-    psp_io_set_root(root);               /* still used by psprecomp's sceIoGetstat/sceIoRename */
+    psp_io_set_root(root);               /* psprecomp's own path calls, all replaced by persona_io_register */
     persona_io_register(root, argc > 4 ? argv[4] : NULL);
     persona_mods_load(argc > 4 ? argv[4] : "Shin Megami Tensei - Persona.iso");   /* PERSONA_MODS */
     persona_mpeg_register();

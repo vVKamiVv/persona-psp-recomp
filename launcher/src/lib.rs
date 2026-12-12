@@ -4,7 +4,9 @@
 //! the launcher itself (`install.rs`). The window is a web page (`ui/`).
 
 pub mod eboot;
+pub mod gamebanana;
 pub mod home;
+pub mod hosts;
 #[cfg(windows)]
 pub mod install;
 pub mod iso;
@@ -14,6 +16,7 @@ pub mod ra;
 pub mod recomp;
 pub mod saves;
 pub mod setup;
+pub mod xdelta;
 
 use serde::Serialize;
 use std::path::PathBuf;
@@ -35,6 +38,8 @@ struct State {
     /// the copy of the disc image an earlier setup kept, to build again from after an update
     saved_iso: Option<PathBuf>,
     mods: Vec<mods::Mod>,
+    /// EBOOT or disc mods were switched since the game was built: it needs building again
+    mods_changed: bool,
     /// the RetroAchievements player signed in, or ""
     ra_user: String,
 }
@@ -95,8 +100,9 @@ fn self_updating() -> bool {
 fn state() -> State {
     let home = home::dir();
     let settings = home::load(&home);
-    let mods = mods::list(&home, &settings.mods_off);
+    let mods = mods::list(&home, &settings);
     State {
+        mods_changed: home::game_dir(&home).join("version.txt").is_file() && home::mods_changed(&home),
         set_up: home::is_set_up(&home),
         version: env!("CARGO_PKG_VERSION"),
         slots: saves::list(&home::saves_dir(&home)),
@@ -162,11 +168,78 @@ fn play_game(app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// Opens one of the home's folders in the file manager: "saves", "logs" or "home".
-/// Puts a mod (its folder, .zip or .7z) in the mods folder.
+/// A mod just added that changes the EBOOT or the disc starts switched off: the player turns it on, and agrees
+/// to it, on the Mods screen (`Settings::code_mods`).
+fn added(name: String) -> String {
+    let home = home::dir();
+    if !mods::build_patches(&home, &|n| n == name).is_empty() {
+        let mut s = home::load(&home);
+        s.mods_off.retain(|n| n != &name);
+        s.mods_off.push(name.clone());
+        s.code_mods.retain(|n| n != &name);
+        let _ = home::save(&home, &s);
+    }
+    name
+}
+
+/// Puts a mod (its folder, .zip or .7z, or a lone patch) in the mods folder, under `name` when given (the
+/// GameBanana entry a browser download came from).
 #[tauri::command]
-async fn add_mod(path: PathBuf) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || mods::add(&home::dir(), &path)).await.map_err(|e| e.to_string())?
+async fn add_mod(path: PathBuf, name: Option<String>) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || match name {
+        Some(n) => mods::add_named(&home::dir(), &path, &n),
+        None => mods::add(&home::dir(), &path),
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map(added)
+}
+
+/// One page of Persona's mods on GameBanana.
+#[tauri::command]
+async fn gb_feed(page: u32, sort: String) -> Result<gamebanana::Feed, String> {
+    gamebanana::feed(page, &sort).await
+}
+
+#[tauri::command]
+async fn gb_details(model: String, id: u64) -> Result<gamebanana::Details, String> {
+    gamebanana::details(&model, id).await
+}
+
+fn mod_progress(app: &tauri::AppHandle) -> impl Fn(f64) + Sync + '_ {
+    move |fraction| {
+        let _ = app.emit("mod-progress", Progress { label: "Downloading".into(), fraction });
+    }
+}
+
+/// Downloads one of an entry's files from GameBanana and adds it; the page hears `mod-progress`.
+#[tauri::command]
+async fn gb_install(app: tauri::AppHandle, model: String, id: u64, file: u64) -> Result<String, String> {
+    gamebanana::install(&home::dir(), &model, id, file, &mod_progress(&app)).await.map(added)
+}
+
+/// Downloads an entry's Google Drive or MEGA file and adds it. `browser` in the error: the page offers the
+/// player's browser instead.
+#[tauri::command]
+async fn gb_install_link(app: tauri::AppHandle, model: String, id: u64, index: usize) -> Result<String, hosts::Failed> {
+    let home = home::dir();
+    let (url, name) = gamebanana::source_url(&model, id, index).await.map_err(|message| hosts::Failed { message, browser: false })?;
+    let path = hosts::fetch(&home, &url, &mod_progress(&app)).await?;
+    gamebanana::add_download(&home, path, name).await.map(added).map_err(|message| hosts::Failed { message, browser: false })
+}
+
+/// Opens an entry's Google Drive or MEGA link in the player's browser.
+#[tauri::command]
+async fn gb_open_link(model: String, id: u64, index: usize) -> Result<(), String> {
+    let (url, _) = gamebanana::source_url(&model, id, index).await?;
+    tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
+/// The newest file the player's browser finished saving in Downloads since `since` (ms after 1970).
+#[tauri::command]
+async fn latest_download(app: tauri::AppHandle, since: u64) -> Option<PathBuf> {
+    let dir = app.path().download_dir().ok()?;
+    tauri::async_runtime::spawn_blocking(move || hosts::latest_download(&dir, since)).await.ok().flatten()
 }
 
 /// Signs in to RetroAchievements through the built game (`ra.rs`); the name as RetroAchievements spells it.
@@ -180,6 +253,7 @@ fn ra_sign_out() -> Result<(), String> {
     ra::sign_out(&home::dir())
 }
 
+/// Opens one of the home's folders in the file manager: "saves", "logs", "mods" or the home itself.
 #[tauri::command]
 fn open_folder(which: String) -> Result<(), String> {
     let home = home::dir();
@@ -352,6 +426,12 @@ pub fn run() {
             save_settings,
             start_setup,
             add_mod,
+            gb_feed,
+            gb_details,
+            gb_install,
+            gb_install_link,
+            gb_open_link,
+            latest_download,
             play_game,
             open_folder,
             ra_sign_in,

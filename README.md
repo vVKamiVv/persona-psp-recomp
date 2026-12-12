@@ -40,15 +40,22 @@ and about 1.4 GB of disk space. Saves and settings are kept in `%APPDATA%\Person
 after uninstalling), `~/.local/share/persona-psp-recomp` on Linux and
 `~/Library/Application Support/Persona PSP Recomp` on macOS.
 
-**Mods** from [GameBanana](https://gamebanana.com/games/12961) go on the launcher's Mods screen, as their `.zip`,
-`.7z` or folder: texture packs, replacement files and `.xdelta` patches. Each mod is a folder in `mods` beside the
-saves (under RecompLauncher, its "Open Mods Folder"). Mods that change the game's code (a patched EBOOT) aren't
-supported.
+**Mods** from [GameBanana](https://gamebanana.com/games/12961): the launcher's GameBanana screen lists Persona's
+mods and downloads a mod's files, Google Drive and MEGA links included. When a site turns the download away, the
+launcher opens the link in your browser, and an **Add** button puts the file in Mods once it is in Downloads. You
+can also add a `.zip`, `.7z` or folder on the Mods screen. Texture packs, replacement files and `.xdelta` patches
+work. Each mod is a folder in `mods` beside the saves (under RecompLauncher, its "Open Mods Folder").
+
+Mods that patch the game's program (its EBOOT) or the whole disc image are built into the game during setup. Each
+starts switched off. Turning it on shows a warning, because the mod's code runs on your PC with your account's
+rights. After switching one on or off, press **Build again** on the Mods screen before you play. A disc mod keeps a
+patched copy of the disc image, so it needs that much more disk space. Only this port's own launcher can turn
+these mods on; RecompLauncher can't.
 
 **Achievements** from [RetroAchievements](https://retroachievements.org): sign in on the launcher's Achievements
 screen. The game's set runs in casual mode, and unlocks show in the top-right corner of the game. Only the sign-in
 token is kept, in `retroachievements.json` beside the saves, never the password. Mods that replace or patch the
-game's files pause achievements; texture packs don't.
+game's files pause achievements, and so do mods built into the game; texture packs don't.
 
 **Dungeon battles**, on the launcher's Options screen, sets how many steps you walk in a
 dungeon before a random battle can happen. The game counts 9 to 12 steps; the choices are ×½, Normal, ×2, ×4, ×6
@@ -59,7 +66,8 @@ choice applies the next time you press Play. The idea comes from Megaflan's
 **Dungeon frame rate**, on the same screen, sets how fast first-person dungeons run. The game runs them at about
 40 frames a second, unevenly; the choices are a steady 30, 20 like the PlayStation original, or 60. The game moves
 a set step each frame, so 60 also doubles the walking speed. The idea comes from Quantum_Dog's
-[Persona 1 FPS mod](https://gamebanana.com/mods/534851); none of its files are used.
+[Persona 1 FPS mod](https://gamebanana.com/mods/534851); this setting uses none of its files. The mod itself can
+now be built into the game as an EBOOT mod, but that has not been tested.
 
 <img src="docs/readme/stripes.svg" width="100%" alt="">
 
@@ -71,7 +79,7 @@ a set step each frame, so 60 also doubles the walking speed. The idea comes from
 
 ## Status
 
-*How far the moon has turned.* Last tested 2026-12-10, on Windows 11.
+*How far the moon has turned.* Last tested 2026-12-12, on Windows 11.
 
 | Area | State | Notes |
 |---|---|---|
@@ -85,7 +93,7 @@ a set step each frame, so 60 also doubles the walking speed. The idea comes from
 | **Graphics** | 🌕 Works | The GPU renderer; software when no GPU backend starts. |
 | **Music and sound** | 🌕 Works | |
 | **Movies** | 🌕 Works | |
-| **Mods** | 🌓 With limits | Texture packs, replacement files and `.xdelta` patches; tried with GameBanana mods, not played through. |
+| **Mods** | 🌓 With limits | Texture packs, replacement files, `.xdelta` patches, and EBOOT and disc mods built in at setup; installed from the GameBanana screen, Google Drive and MEGA. The Music Restoration disc mod played its music; not played through. |
 | **RetroAchievements** | 🌕 Works | Casual mode: sign-in, the set and unlocks in play. |
 | **Linux and macOS** | 🌑 Not tested | Built and link-checked in CI; not played yet. Reports are welcome. |
 

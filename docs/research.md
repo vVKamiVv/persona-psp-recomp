@@ -1240,8 +1240,9 @@ project's CMake should pass `/utf-8` to avoid misread comments.
         `persona_mods_open` binary-searches `g_changed` for the file covering `lbn`; `io_persona.c`
         serves reads from the patched buffer or host file at `(lbn - file.lbn) * 2048 + pos`,
         zero-padding reads past the end of a shorter mod file up to the game's requested window
-        size. Mods that alter `EBOOT.BIN` have no effect because the executable is recompiled ahead
-        of time during setup.
+        size. The game cannot apply mods that alter `EBOOT.BIN`, because the executable is
+        recompiled ahead of time during setup; since item 56 the launcher applies them before it
+        recompiles.
     - **GPU renderer default, anisotropic filtering and settings** (`src/main.c`,
       `launcher/src/home.rs`, `launcher/ui/app.js`, `launcher/recomplauncher.json`):
       - The launcher removed the renderer toggle and always sets `PERSONA_RENDERER=baiser`. In
@@ -1327,6 +1328,7 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - **Popups.** Notices go to a second, smaller panel of the dialogs' overlay (src/overlay_persona.c) in the
       top right corner, painted into each frame the game shows for a few seconds; all notices also go to the log.
     - **Mods** that replace or patch disc files (`persona_mods_changed_files`) hold the rules; texture packs don't.
+      Since item 56, EBOOT and disc mods built into the game hold them too (the launcher sets `PERSONA_BUILT_MODS`).
     - **Tested** on Windows: sign-in, the token sign-in at start, the set loading ("0 of 118") and its popup in a
       windowed run, and unlocks in play. Linux and macOS are not tried yet.
 
@@ -1365,7 +1367,85 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       times its frames in between from the measured gap between game frames (4 to 100 ms), which covers 20 a
       second. How it looks on a display above 60 Hz is not checked.
 
+56. **Build-time mods** (2026-12-12). Mods that patch the EBOOT or the whole disc image are applied by the launcher
+    while it builds the game, before allegrexrecomp turns the EBOOT into C (`launcher/src/setup.rs` `apply_mods`,
+    `launcher/src/xdelta.rs`). The game skips these patches when it loads mods (src/mods_persona.c `built_in`).
+    Both sides sort an `.xdelta` or `.vcdiff` patch the same way (`launcher/src/mods.rs` `patch_kind`). They take
+    the source file name xdelta3 stored in the patch, or, when it stored none, the patch's own file name without
+    its extension, in lower case. A name ending in `.iso` makes a disc patch; a name containing `eboot` makes an
+    EBOOT patch. Any other patch is for a single disc file, which the game applies itself (item 52).
+    - **Rebuilds.** Each setup writes `game/mods.txt`: one line per built-in patch, with its path, size and
+      modification time. The launcher compares it with the build-time patches of the mods now switched on. When
+      they differ, the game counts as not set up and cannot start, and the Mods screen shows "Build again". That
+      button builds from the copy of the disc image (`game/Persona.iso`) an earlier setup kept.
+    - **PPSSPP's decrypted EBOOT.** PPSSPP's "Dump decrypted EBOOT.BIN" decrypts in place. Its file is the ELF
+      (3,836,128 bytes) followed by the encrypted EBOOT.BIN's own bytes from that offset to the end, 3,836,464
+      bytes in all. `launcher/src/eboot.rs` `decrypt_whole` builds the same bytes, so a patch made against
+      PPSSPP's dump fits.
+    - **EBOOT mods.** The EBOOT mods on GameBanana (Weaksona, for one) are made against the disc's EBOOT.BIN as
+      extracted, still encrypted: Weaksona's readme says to extract it with UMDGen, patch it and put it back. The
+      file the patch produces is a decrypted ELF. The PSP patches of the Persona 1 FPS mod also apply cleanly to
+      the encrypted EBOOT.BIN; the result has not been built or played. So `apply_mods` tries each EBOOT patch on
+      the decrypted EBOOT first. If that fails, it tries the encrypted EBOOT.BIN that goes with it: the disc's, or
+      the encrypted output of an earlier patch. An output that starts `\x7fELF` replaces the decrypted EBOOT, and
+      later patches are then tried on it alone. An output that starts `~PSP` is decrypted, and both copies are
+      replaced. Any other output stops the setup. After relocation the image must still be exactly 0x0051484C
+      bytes, the size the game checks at start (src/main.c `IMAGE_SIZE`), or the setup stops.
+    - **Disc mods.** Music Restoration (USA v2.3 Update 2) is a 605 MB patch of the whole disc image, made against
+      the Redump image of the US disc. It adds `sdata/bgm44.at3` to `sdata/bgm169.at3` (126 files), changes
+      `sdata/bgm43.at3`, `pack/E0.BIN`, `E2.BIN`, `E3.BIN` and `ICON0.PNG`, and puts a decrypted EBOOT.BIN on the
+      disc. Disc patches run first, each on the output of the one before. Each output must be at least as long as
+      the volume size in its ISO 9660 primary volume descriptor (`setup.rs` `iso_whole`): a patch cut short at a
+      window's end would otherwise leave a short image that still passed every checksum. The final image is kept
+      as `game/Persona.modded.iso`, and the launcher starts the game with it (`launcher/src/play.rs`). EBOOT
+      patches then apply to that image's EBOOT, decrypted first if it is still encrypted.
+    - **Disc files by name.** Music Restoration's EBOOT opens disc files by name (`datapack.bin`, `pack/*.bin`,
+      `sdata/*.at3`); the original EBOOT uses only `sce_lbn` paths. Before `disc_file` (src/io_persona.c) existed,
+      that EBOOT retried opening `datapack.bin` forever at boot. `disc_file` finds a named file in the ISO 9660
+      directories and serves it from the ISO. With it, SEBEC 1F streams `sdata/bgm141.at3` through sceAtrac,
+      where the original game plays sequenced music.
+    - **Alternatives.** A mod may ship several patches of which only one fits a given copy: one per region, or,
+      in Music Restoration's archive, an EBOOT patch that only updates an older install beside the full disc
+      patch. A patch made for another file fails xdelta3's per-window Adler-32 checksum and is skipped. A mod
+      counts as applied when at least one of its patches fits; a mod none of whose patches fit stops the setup,
+      since the player would otherwise play without it.
+    - **xdelta3's LZMA.** xdelta3's secondary compression stores each compressed section as its plain size, then
+      an xz stream holding one block with one LZMA2 filter. The launcher reads the xz headers itself and decodes
+      the LZMA2 data with the dictionary capped at the section's plain size (at least 4 KB), so a header asking
+      for a huge dictionary cannot make it allocate one. Limits: a window's output is at most 64 MB (xdelta3
+      writes 16 MB by default); the source segment one window copies from is at most 256 MB, because the music
+      patch copies from segments larger than 64 MB; a patched EBOOT is at most 64 MB and a patched disc image at
+      most 4 GB.
+    - **Why the checks.** An EBOOT mod's code is recompiled and runs natively with the player's account rights,
+      not inside an emulator. The checks below keep a hostile EBOOT from reaching past the game:
+      - Generated C. allegrexrecomp copies two strings from the ELF into comments in the generated C: the module
+        name and the import library names. A patched EBOOT could close the comment and add C of its own. After a
+        build with mods, every line that can hold these strings must have exactly the form `allegrexrecomp emit`
+        gives it, or the setup stops (`setup.rs` `generated_plain`).
+      - Guest paths. `sceIoOpen` and `sceIoGetstat` refuse a path with a `..` part or a `:` after the device
+        (src/io_persona.c `inside_root`). Save names have `/`, `\` and `:` replaced, and a name of `.` or `..`
+        changed, so a save stays in its own folder under SAVEDATA (src/savedata_persona.c `one_part`).
+        `sceIoRename`, `sceIoDopen`, `sceIoDread` and `sceIoDclose`, which psprecomp maps to host paths and the
+        game never calls, return "not found".
+      - Consent. A mod with EBOOT or disc patches starts switched off. The player turns it on through a warning
+        dialog, which adds it to `Settings::code_mods`; only mods that are both on and listed there are built in.
+    - **Downloads** (`launcher/src/gamebanana.rs`, `launcher/src/hosts.rs`) use HTTPS only. A GameBanana file is
+      checked against the MD5 GameBanana lists for it; a file with no MD5 listed is taken unchecked. Google Drive
+      files come from `drive.usercontent.google.com` with `confirm=t` and have no check beyond TLS. MEGA files
+      are decrypted (AES-128-CTR) and checked against MEGA's chunk MAC. When Drive or MEGA refuses, the launcher
+      opens the link in the player's browser, watches the Downloads folder, and offers to add the newest finished
+      file saved there after the link opened.
+    - **Tested:** `cargo test --lib` (40 passed); two GameBanana installs, a MEGA file of 87,818,705 bytes and a
+      Drive file of 585,532,325 bytes; headless setups with test patches, Weaksona and Music Restoration. The
+      Music Restoration build booted, loaded a SEBEC 1F save and streamed `bgm141.at3`.
+    - **Not tested yet:** Weaksona in a battle; a build with the FPS mod; the browser fallback (both direct
+      downloads worked); clicking the GameBanana tab's buttons (the same functions were called directly).
+      RecompLauncher has neither the GameBanana tab nor the warning dialog, so EBOOT and disc mods can be turned
+      on only in the port's own launcher.
+
 Open issues:
+- Build-time mods (item 56): allegrexrecomp's relocation loop and decoder have not been fuzzed against hostile
+  ELFs.
 - Movies: only one movie at a time is modelled. (The decoder is drained at the end since item 47.)
 - `sceAudioChangeChannelVolume` is ignored, and ATRAC streaming (`AddStreamData` into a
   partial buffer) is not modelled. Persona loads each track whole.

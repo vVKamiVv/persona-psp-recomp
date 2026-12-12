@@ -17,6 +17,7 @@
 #include <rl_retroachievements.h>
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
 #include <windows.h>
@@ -126,8 +127,9 @@ void persona_ra_start(const char *dir, const char *iso) {
         fprintf(stderr, "persona: RetroAchievements could not start\n");
         return;
     }
-    /* The set's rules expect the original game: mods that change its files pause them. */
-    g_held = persona_mods_changed_files() > 0;
+    /* The set's rules expect the original game: mods that change its files pause them, and so do the EBOOT and
+     * disc mods the launcher built into it (PERSONA_BUILT_MODS, launcher/src/play.rs). */
+    g_held = persona_mods_changed_files() > 0 || getenv("PERSONA_BUILT_MODS");
     rl_ra_hold(g_held);
     fprintf(stderr, "persona: RetroAchievements on (casual), as %s%s\n", rl_ra_user_agent(),
             g_held ? "; paused while mods change the game's files" : "");

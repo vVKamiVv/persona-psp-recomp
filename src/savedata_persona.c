@@ -68,16 +68,26 @@ static void read_str(uint32_t a, char *out, int n) {
     out[n] = 0;
 }
 
+/* A name from the guest kept to one path part: an EBOOT mod could otherwise write outside SAVEDATA. */
+static void one_part(char *s) {
+    if (!strcmp(s, "..") || !strcmp(s, ".")) *s = '_';
+    for (; *s; s++)
+        if (*s == '/' || *s == '\\' || *s == ':') *s = '_';
+}
+
 static void save_dir(uint32_t p, const char *save, char *out, size_t n) {
-    char game[14];
+    char game[14], name[64];
     read_str(p + P_GAMENAME, game, 13);
-    snprintf(out, n, "%s/ms/PSP/SAVEDATA/%s%s", g_root, game, save);
+    snprintf(name, sizeof name, "%s%s", game, save);
+    one_part(name);
+    snprintf(out, n, "%s/ms/PSP/SAVEDATA/%s", g_root, name);
 }
 
 static void save_file(uint32_t p, const char *save, char *out, size_t n) {
     char dir[600], file[14];
     save_dir(p, save, dir, sizeof dir);
     read_str(p + P_FILENAME, file, 13);
+    one_part(file);
     snprintf(out, n, "%s/%s", dir, file);
 }
 
@@ -331,6 +341,8 @@ static void import_ppsspp(uint32_t p) {
     char src[600], dst[600], game[14], file[14];
     read_str(p + P_GAMENAME, game, 13);
     read_str(p + P_FILENAME, file, 13);
+    one_part(game);
+    one_part(file);
     uint8_t key[16], any = 0;
     for (int i = 0; i < 16; i++) any |= key[i] = psp_read8(p + P_KEY + (uint32_t)i);
     if (!any || !game[0] || !file[0]) return;   /* not known yet: a later call has them */

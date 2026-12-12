@@ -34,6 +34,14 @@ sha2 = "0.10"
 # mods added from their archives (src/mods.rs): GameBanana's come as .zip and .7z
 zip = { version = "9", default-features = false, features = ["deflate"] }
 sevenz-rust2 = "0.19"
+# the GameBanana tab (src/gamebanana.rs) and the Google Drive and MEGA downloads (src/hosts.rs): the same HTTP
+# client and TLS the updater already brings in
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider", "system-proxy", "http2"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+md-5 = "0.10"
+# xdelta3 patches applied before the build (src/xdelta.rs): their LZMA-compressed sections are LZMA2 in xz
+lzma-rust2 = { version = "0.15", default-features = false, features = ["std"] }
+ctr = "0.9"
 
 [target.'cfg(windows)'.dependencies]
 # the game ends with the launcher (src/play.rs)

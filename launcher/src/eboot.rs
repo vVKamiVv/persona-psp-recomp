@@ -61,6 +61,23 @@ fn u32le(b: &[u8], at: usize) -> u32 {
 
 /// Returns the decrypted ELF.
 pub fn decrypt(eboot: &[u8]) -> Result<Vec<u8>, Error> {
+    let mut body = decrypt_body(eboot)?;
+    body.truncate(u32le(eboot, 0xB0) as usize);
+    Ok(body)
+}
+
+/// The EBOOT as PPSSPP's "Dump decrypted EBOOT.BIN" writes it, which mods' EBOOT patches are made against: the
+/// size of the encrypted file, the ELF and then the encrypted file's own bytes past it (PPSSPP decrypts in place).
+pub fn decrypt_whole(eboot: &[u8]) -> Result<Vec<u8>, Error> {
+    let mut whole = decrypt_body(eboot)?;
+    whole.truncate(u32le(eboot, 0xB0) as usize);
+    let n = whole.len();
+    whole.extend_from_slice(eboot.get(n..).unwrap_or_default());
+    Ok(whole)
+}
+
+/// The decrypted body: the ELF, and anything up to the cipher's last block.
+fn decrypt_body(eboot: &[u8]) -> Result<Vec<u8>, Error> {
     if eboot.len() < 0x150 || &eboot[..4] != b"~PSP" {
         return Err(Error::NotPsp);
     }
@@ -127,7 +144,6 @@ pub fn decrypt(eboot: &[u8]) -> Result<Vec<u8>, Error> {
     }
     let mut body = eboot[start..start + size].to_vec();
     cbc_decrypt(&keys, &mut body);
-    body.truncate(elf_size);
     if !body.starts_with(b"\x7fELF") {
         return Err(Error::Damaged);
     }
@@ -155,8 +171,12 @@ mod tests {
             eprintln!("PERSONA_EBOOT / PERSONA_ELF not set: skipped");
             return;
         };
-        let elf = decrypt(&std::fs::read(e).unwrap()).unwrap();
+        let eboot = std::fs::read(e).unwrap();
         let dump = std::fs::read(d).unwrap();
+        let whole = decrypt_whole(&eboot).unwrap();
+        let first = whole.iter().zip(&dump).position(|(a, b)| a != b);
+        assert!(whole.len() == dump.len() && first.is_none(), "{} bytes vs the dump's {}, first difference at {first:x?}", whole.len(), dump.len());
+        let elf = decrypt(&eboot).unwrap();
         assert_eq!(elf[..], dump[..elf.len()]);
     }
 }

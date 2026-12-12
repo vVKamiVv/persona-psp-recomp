@@ -34,7 +34,8 @@ impl Iso {
     fn read_at(&mut self, sector: u32, len: usize) -> std::io::Result<Vec<u8>> {
         // a damaged image's lengths are checked before anything that size is allocated
         let end = sector as u64 * SECTOR + len as u64;
-        if end > self.file.metadata()?.len() {
+        // nothing read here (PARAM.SFO, EBOOT.BIN, a directory) is near 64 MB: a modded image's claim isn't trusted
+        if len > 64 << 20 || end > self.file.metadata()?.len() {
             return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "the disc image is cut short or damaged"));
         }
         let mut buf = vec![0u8; len];

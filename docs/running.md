@@ -14,6 +14,18 @@ build/game-sdl/Release/persona.exe extracted/EBOOT.reloc.prx extracted 0
 With `seconds` > 0 it runs headless for that much wall time, reading disc sectors straight from
 the ISO, then prints a report and saves the screen to `build/last_frame.ppm`.
 
+The game reads its data as raw sectors (`disc0:/sce_lbn...`), which come from the ISO. A modded EBOOT may
+instead open a disc file by name (`disc0:/PSP_GAME/USRDIR/datapack.bin`); the port looks that name up in
+the ISO's directories and serves the file from the ISO too (src/io_persona.c `disc_file`). So when you
+run a game built with an EBOOT or disc mod by hand, the `iso` argument (default:
+`Shin Megami Tensei - Persona.iso` in the current folder) must be the disc image that mod was made for.
+When a mod patches the whole disc image, the launcher keeps the result as `game/Persona.modded.iso` and
+passes it as the `iso` argument; use the same file.
+
+Every other guest path maps to a file under `root`. `sceIoOpen` and `sceIoGetstat` (both the port's own
+versions) refuse a path with a `..` part or with a `:` after the device name. `sceIoRename`, `sceIoDopen`,
+`sceIoDread` and `sceIoDclose`, which the game never calls, are refused outright. Item 56 explains why.
+
 The controls are in the [README](../README.md#controls). Without the SDL3 window (a build without
 `PERSONA_BAISER_DIR`), the keyboard and an XInput controller work.
 
@@ -25,7 +37,14 @@ Options, all off by default:
 - `PERSONA_MODS=<folders>`, one per line, the first winning a file: texture packs (a folder with
   `textures.ini`, GPU renderer only), files named like the disc's, which replace them, and `.xdelta` or
   `.vcdiff` patches for single disc files (src/mods_persona.c, item 52). Folders named JP, JPN, Japan, PAL,
-  EU, EUR or Europe are passed over. The launcher sets it from the mods switched on in `<home>/mods`.
+  EU, EUR or Europe are passed over. The game also skips, with a `mods:` log line, any patch made for the
+  EBOOT or for the whole disc image: one whose source file name (the name xdelta3 stores in the patch, else
+  the patch's own name without its extension) contains "eboot" or ends in ".iso". The launcher applies
+  those when it builds the game (item 56). The launcher sets this option from the mods switched on in
+  `<home>/mods`.
+- `PERSONA_BUILT_MODS=1` tells the game it was built with EBOOT or disc mods; RetroAchievements then stay
+  paused, so nothing unlocks (src/ra_persona.c; any value counts). The launcher sets it when
+  `game/mods.txt` lists any built-in patches.
 - `PERSONA_IMPORT_PPSSPP=<folder>` imports PPSSPP's saves the first time the game reads or writes
   a save. The folder is PPSSPP's memory stick or its `PSP/SAVEDATA`. PPSSPP keeps Persona's saves
   encrypted; the port decrypts them into its own folder and leaves saves it already has
@@ -53,7 +72,9 @@ persona.exe --ra-login <folder>
 with the user name and password on stdin, one line each; it prints `ok` and the player's name, or `error`
 and why, and keeps only the token RetroAchievements answers with. To try it by hand, sign in into a test
 folder, then start a windowed run with `PERSONA_SAVE_ROOT` pointing at it. Headless runs (`seconds` > 0)
-leave RetroAchievements off, so they still repeat exactly. Its lines in the log start
+leave RetroAchievements off, so they still repeat exactly. Mods that replace or patch disc files pause
+the achievements, and so does `PERSONA_BUILT_MODS`; texture packs don't. RetroAchievements' lines in the
+log start
 `persona: RetroAchievements:` and `persona: rcheevos:`.
 
 ### GPU renderer

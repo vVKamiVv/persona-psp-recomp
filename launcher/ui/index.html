@@ -16,6 +16,7 @@
       <button type="button" class="tab" data-screen="saves">Saves</button>
       <button type="button" class="tab" data-screen="graphics">Options</button>
       <button type="button" class="tab" data-screen="mods">Mods</button>
+      <button type="button" class="tab" data-screen="gamebanana">GameBanana</button>
       <button type="button" class="tab" data-screen="controls">Controls</button>
       <button type="button" class="tab" data-screen="achievements">Achievements</button>
       <button type="button" class="tab" data-screen="setup">Setup</button>
@@ -115,16 +116,55 @@
       <div class="side rise3">
         <div class="note">
           <span class="note-head">What works</span>
-          <span>Texture packs, replacement files and .xdelta patches. Mods higher in the list win.</span>
+          <span>Texture packs, replacement files and .xdelta patches. Mods higher in the list win. Patches for the EBOOT or the whole disc are built into the game.</span>
           <span class="chev" aria-hidden="true"></span>
+        </div>
+        <div class="note" id="mods-rebuild" hidden>
+          <span class="note-head">Build again</span>
+          <span>EBOOT and disc mods changed. They take effect once the game is built again from your disc image.</span>
+          <div class="btnrow wrap" style="margin-top:10px"><button type="button" class="btn plum" id="mod-rebuild">Build again</button></div>
         </div>
         <div class="btnrow wrap">
           <button type="button" class="btn plum" id="mod-add">Add a mod (.zip, .7z)</button>
           <button type="button" class="btn" id="mod-add-folder">Add a folder</button>
           <button type="button" class="btn" data-open="mods">Open mods folder</button>
-          <button type="button" class="btn" data-link="https://gamebanana.com/games/12961">GameBanana</button>
+          <button type="button" class="btn" id="mod-browse">GameBanana</button>
         </div>
         <p class="small">Changes are used from the next start.</p>
+      </div>
+    </section>
+
+    <!-- GameBanana (src/gamebanana.rs) -->
+    <section class="screen split" id="screen-gamebanana" hidden>
+      <div class="col">
+        <div class="gb-head">
+          <h1 class="h1 rise">GameBanana</h1>
+          <div class="chips" id="gb-sort">
+            <button type="button" class="chip" data-sort="new" aria-pressed="true">New</button>
+            <button type="button" class="chip" data-sort="default" aria-pressed="false">Popular</button>
+          </div>
+        </div>
+        <div id="gb-list" class="rows"></div>
+        <button type="button" class="btn" id="gb-more" hidden>More</button>
+      </div>
+      <div class="side gb-side rise3">
+        <div class="note" id="gb-pick">
+          <span class="note-head">Mods for Persona</span>
+          <span>Pick one to see its files. Files from GameBanana are checked against its checksum; files on Google Drive or MEGA download straight from there.</span>
+        </div>
+        <div id="gb-detail" class="gb-detail" hidden>
+          <div class="gb-title" id="gb-name"></div>
+          <p class="small" id="gb-by"></p>
+          <div class="gb-text" id="gb-text"></div>
+          <p class="small" id="gb-license"></p>
+          <div id="gb-files" class="rows"></div>
+          <div class="note plain" id="gb-status" hidden></div>
+          <div class="bar" id="gb-bar" hidden><div class="bar-fill"></div></div>
+          <div class="btnrow wrap">
+            <button type="button" class="btn plum" id="gb-add" hidden></button>
+            <button type="button" class="btn" id="gb-page">Open on GameBanana</button>
+          </div>
+        </div>
       </div>
     </section>
 

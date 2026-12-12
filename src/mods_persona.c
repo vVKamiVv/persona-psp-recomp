@@ -1,7 +1,8 @@
 /* Mods: each a folder, unpacked as it came (from GameBanana or elsewhere), read once at start.
  *  - A folder holding textures.ini is a PPSSPP texture pack; the GPU renderer layers them.
  *  - An .xdelta patch is applied to the disc file its header names (xdelta3 keeps the source's name);
- *    one made for another region's file fails its checksum and is passed over.
+ *    one made for another region's file fails its checksum and is passed over. One made for the EBOOT or
+ *    the whole disc image is the launcher's, which applies it when it builds the game.
  *  - Any other file named like one of the disc's replaces it. Folders named for another region (JP,
  *    PAL, ...) are passed over: mods often carry a copy per region.
  * Persona reads the disc by sector (disc0:/sce_lbn..., src/io_persona.c), never by name, so a file is
@@ -283,7 +284,34 @@ static void replace(mod_ctx *m, const char *full, const char *rel) {
         fprintf(stderr, "mods: %s is %lld bytes where the disc's is %u: the game reads %u\n", rel, n, f->size, f->size);
 }
 
+/* Made for the EBOOT, whose code is recompiled, or for the whole disc image: the launcher applies these when
+ * it builds the game (launcher/src/setup.rs apply_mods). Only the header is read, as a disc's patch is large. */
+static int built_in(const mod_ctx *m, const char *full, const char *rel) {
+    FILE *h = open_utf8(full);
+    if (!h) return 0;
+    static uint8_t head[1 << 16];
+    size_t n = fread(head, 1, sizeof head, h);
+    fclose(h);
+    char source[256];
+    vcdiff_source_name(head, n, source, sizeof source);
+    if (!*source) {                                       /* no name kept: the patch's own (launcher/src/mods.rs patch_kind) */
+        const char *slash = strrchr(rel, '/');
+        snprintf(source, sizeof source, "%s", slash ? slash + 1 : rel);
+        char *dot = strrchr(source, '.');
+        if (dot) *dot = 0;
+    }
+    size_t k = strlen(source);
+    for (size_t i = 0; i < k; i++)
+        if (source[i] >= 'A' && source[i] <= 'Z') source[i] = (char)(source[i] + 32);
+    if ((k > 4 && !strcmp(source + k - 4, ".iso")) || strstr(source, "eboot")) {
+        fprintf(stderr, "mods: %s: %s is built into the game by the launcher\n", m->mod, rel);
+        return 1;
+    }
+    return 0;
+}
+
 static void patch(mod_ctx *m, const char *full, const char *rel) {
+    if (built_in(m, full, rel)) return;
     uint64_t n;
     uint8_t *p = read_file(full, &n);
     if (!p) return;
