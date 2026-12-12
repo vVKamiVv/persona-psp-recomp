@@ -328,7 +328,10 @@ fn apply_mods(
         let what = if p.kind == mods::Kind::Iso { "disc image" } else { "EBOOT" };
         return Err(err(
             Input::None,
-            format!("The mod “{}” was made for another copy of the {what} than yours: switch it off in Mods.", p.mod_name),
+            format!(
+                "The mod “{}” was made for another copy of the {what} than yours: in Mods, pick another of its patches if it offers several, or switch it off.",
+                p.mod_name
+            ),
         ));
     }
     Ok((whole, modded))

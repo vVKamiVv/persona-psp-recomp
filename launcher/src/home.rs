@@ -65,7 +65,8 @@ pub fn mods_changed(home: &Path) -> bool {
 /// The EBOOT and disc patches the game is built with: of mods that are on and that the player agreed to.
 pub fn built_mods(home: &Path) -> Vec<crate::mods::BuildPatch> {
     let s = load(home);
-    crate::mods::build_patches(home, &|n| !s.mods_off.iter().any(|o| o == n) && s.code_mods.iter().any(|c| c == n))
+    let all = crate::mods::build_patches(home, &|n| !s.mods_off.iter().any(|o| o == n) && s.code_mods.iter().any(|c| c == n));
+    crate::mods::chosen(home, all, &s.mod_patch)
 }
 
 /// The copy of the disc image an earlier setup kept, which a new setup can build from again.
@@ -104,6 +105,10 @@ pub struct Settings {
     /// mods with EBOOT or disc patches the player agreed to build into the game: such a mod changes the game's
     /// code, so it is built in only when on and named here (`built_mods`)
     pub code_mods: Vec<String>,
+    /// the patch the player picked, by mod, where a mod ships several for the same file (`mods::Mod::patches`):
+    /// its path in the mod's folder, with '/'. shortcut: one pick per mod, so a mod with alternatives for both the
+    /// EBOOT and the disc decides only the picked one's kind; key it by kind if such a mod turns up.
+    pub mod_patch: std::collections::BTreeMap<String, String>,
 }
 
 impl Default for Settings {
@@ -122,6 +127,7 @@ impl Default for Settings {
             ppsspp_saves: String::new(),
             mods_off: Vec::new(),
             code_mods: Vec::new(),
+            mod_patch: Default::default(),
         }
     }
 }

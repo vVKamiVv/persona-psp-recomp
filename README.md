@@ -48,8 +48,9 @@ work. Each mod is a folder in `mods` beside the saves (under RecompLauncher, its
 
 Mods that patch the game's program (its EBOOT) or the whole disc image are built into the game during setup. Each
 starts switched off. Turning it on shows a warning, because the mod's code runs on your PC with your account's
-rights. After switching one on or off, press **Build again** on the Mods screen before you play. A disc mod keeps a
-patched copy of the disc image, so it needs that much more disk space. Only this port's own launcher can turn
+rights. After switching one on or off, press **Build again** on the Mods screen before you play. When a mod has
+several patches for the same file, such as one per frame rate, pick the one you want in the list under it. A disc
+mod keeps a patched copy of the disc image, so it needs that much more disk space. Only this port's own launcher can turn
 these mods on; RecompLauncher can't.
 
 **Achievements** from [RetroAchievements](https://retroachievements.org): sign in on the launcher's Achievements

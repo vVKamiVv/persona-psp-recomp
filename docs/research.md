@@ -1408,7 +1408,13 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       in Music Restoration's archive, an EBOOT patch that only updates an older install beside the full disc
       patch. A patch made for another file fails xdelta3's per-window Adler-32 checksum and is skipped. A mod
       counts as applied when at least one of its patches fits; a mod none of whose patches fit stops the setup,
-      since the player would otherwise play without it.
+      since the player would otherwise play without it. Patches that all fit the same file are a choice instead:
+      the Persona 1 FPS mod has one EBOOT patch per frame rate (20, 30, 60), and without a pick the first in
+      path order would win. Where a mod has more than one patch of the same kind, the Mods screen lists them and
+      the pick is kept in `settings.json` `mod_patch` (mod name to the patch's path in its folder); setup then
+      builds in only that one (`mods.rs` `chosen`). With no pick, or a pick whose file is gone, all are tried in
+      order as before. One pick per mod: a mod with alternatives for both the EBOOT and the disc decides only the
+      picked one's kind.
     - **xdelta3's LZMA.** xdelta3's secondary compression stores each compressed section as its plain size, then
       an xz stream holding one block with one LZMA2 filter. The launcher reads the xz headers itself and decodes
       the LZMA2 data with the dictionary capped at the section's plain size (at least 4 KB), so a header asking

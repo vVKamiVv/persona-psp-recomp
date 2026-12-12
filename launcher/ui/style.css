@@ -138,6 +138,8 @@ main { position: relative; z-index: 1; flex: 1 1 auto; min-height: 0; }
 .chip { border: 0; cursor: pointer; font: 600 16px var(--cond); padding: 5px 11px; background: #2a1f3c; color: var(--mute); }
 .chip[aria-pressed="true"] { background: var(--plum); color: #fff; }
 .chip:disabled { cursor: default; }
+.patch-pick { display: block; margin-top: 6px; max-width: 100%; font: 600 15px var(--cond); padding: 4px 8px; border: 0;
+  background: #2a1f3c; color: var(--text); color-scheme: dark; cursor: pointer; }
 
 /* GameBanana */
 .gb-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
