@@ -149,6 +149,9 @@ $text = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $NotesFile))
 $section = [regex]::Match($text, "(?ms)^## v$([regex]::Escape($version))\b[^\n]*\n(.*?)(?=^## |\z)")
 $notes = $(if ($section.Success) { $section.Groups[1].Value } else { $text }).Trim()
 $notes = [regex]::Replace($notes, '\r?\n[ \t]+(?![-*] )(?=\S)', ' ')
+# the launcher shows these under "Version x is available": the bullets' bold headlines and a link, not the whole section
+$titles = @([regex]::Matches($notes, '(?m)^- \*\*(.+?)\*\*') | ForEach-Object { $_.Groups[1].Value.Trim().TrimEnd('.') })
+if ($titles.Count) { $notes = ($titles -join ', ') + ". All the changes: https://github.com/$Repo/releases/tag/v$version" }
 $latest = [ordered]@{
   version   = $version
   notes     = $notes
