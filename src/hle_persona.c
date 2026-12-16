@@ -18,6 +18,7 @@
 #define localtime_s(tm, t) localtime_r((t), (tm))
 #endif
 
+#include "host_persona.h"                          /* host_us */
 #include "overlay_persona.h"
 #include "ra_persona.h"
 
@@ -28,7 +29,7 @@ void (*persona_vblank_hook)(uint64_t now_us);
 
 /* ---- async I/O: done synchronously, the result kept per fd until polled ---- */
 
-#define MAX_FD 64
+#define MAX_FD (3 + 64)    /* src/io_persona.c's fds: FD_BASE 3 plus MAX_OPEN 64 slots */
 static int64_t g_async_result[MAX_FD];
 
 static void async_store(uint32_t fd, int64_t v) { if (fd < MAX_FD) g_async_result[fd] = v; }
@@ -137,12 +138,6 @@ static void hle_ReferEventFlagStatus(void) {
 #define MAX_VBLANK_SUB 32
 static uint32_t g_vblank_fn[MAX_VBLANK_SUB];
 static uint64_t g_vblank_due[MAX_VBLANK_SUB];
-
-static uint64_t host_us(void) {
-    struct timespec ts;
-    timespec_get(&ts, TIME_UTC);
-    return (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u;
-}
 
 static void vblank_gate(void) {           /* handler(subintr, arg), called by psprecomp */
     uint32_t sub = R(PSP_REG_A0);

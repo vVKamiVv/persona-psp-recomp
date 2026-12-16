@@ -158,7 +158,7 @@ static int64_t read_pts(const uint8_t *p) {
 static void pes(uint32_t code, const uint8_t *p, int len) {
     if (len < 3 || (p[0] & 0xC0) != 0x80) return;   /* PSMF uses MPEG-2 PES headers */
     int flags = p[1], hlen = p[2];
-    int64_t pts = (flags & 0x80) && hlen >= 5 ? read_pts(p + 3) : -1;
+    int64_t pts = (flags & 0x80) && hlen >= 5 && len >= 8 ? read_pts(p + 3) : -1;   /* reads p[3..7] */
     p += 3 + hlen; len -= 3 + hlen;
     if (code == 0x1BD) {                    /* private stream 1: channel byte + 3 header bytes */
         if (len < 4) return;

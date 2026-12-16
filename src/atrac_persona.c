@@ -73,6 +73,7 @@ static void parse_header(track *t, uint32_t buf, uint32_t size) {
             t->data_off = off + 8;
             break;
         }
+        if (len > size - off - 8) break;   /* a length past the buffer would wrap off and walk forever */
         off += 8 + len;
     }
     t->frame_samples = t->plus ? 2048 : 1024;
@@ -82,10 +83,12 @@ static void parse_header(track *t, uint32_t buf, uint32_t size) {
         t->loop_start = (int32_t)smpl_start + adjust - (int32_t)fact1;
         t->loop_end   = (int32_t)smpl_end   + adjust - (int32_t)fact1;
     }
+    /* extra data the header points past guest memory with is treated as none, not handed on as NULL with a length */
+    const uint8_t *ex = extra_len ? psp_mem_ptr(extra, extra_len) : NULL;
     if (t->align && t->channels && t->channels <= 2)
-        t->dec = at3_open(t->plus, (int)t->channels, (int)t->align,
-                          extra_len ? psp_mem_ptr(extra, extra_len) : NULL, (int)extra_len);
+        t->dec = at3_open(t->plus, (int)t->channels, (int)t->align, ex, ex ? (int)extra_len : 0);
     if (!t->dec) fprintf(stderr, "atrac: track at 0x%08X not decodable, playing silence\n", buf);
+    if (!t->channels || t->channels > 2) t->channels = 2;   /* pcm[] holds two: copy_samples steps by channels */
     if (getenv("PERSONA_TRACE_ATRAC"))
         fprintf(stderr, "atrac: 0x%08X size %u %s ch %u align %u end %u skip %u loop %d..%d\n",
                 buf, size, t->plus ? "AT3+" : "AT3", t->channels, t->align, t->end, t->skip,

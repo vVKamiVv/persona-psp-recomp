@@ -8,9 +8,9 @@
  * plain length (len - 16), or -1. */
 int persona_ppsspp_decrypt(uint8_t *data, int len, const uint8_t key[16]);
 
-/* Imports every <game>* save directory under `from` (a PPSSPP PSP/SAVEDATA folder) into
+/* Imports every <game>* save directory under `from` (a PPSSPP PSP/SAVEDATA folder, UTF-8) into
  * `to` (the port's), decrypting `file`, unless the port already has that save. Returns
- * how many were imported. */
+ * how many were imported, or -1 when `from` holds no <game>* entry to list (Windows) or cannot be read. */
 int persona_ppsspp_import(const char *from, const char *to, const char *game, const char *file, const uint8_t key[16]);
 
 #endif

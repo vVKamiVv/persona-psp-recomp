@@ -3,7 +3,7 @@
  * Persona reads its data as raw disc sectors: it opens paths like
  * "disc0:/sce_lbn0xe020_size0x126b0" (logical block 0xE020, 0x126B0 bytes).
  * Those are served straight from the ISO, and so is a disc file asked for by name (an EBOOT mod's
- * "disc0:/PSP_GAME/USRDIR/datapack.bin", found in the ISO 9660 directory); any other path maps to a host
+ * "disc0:/PSP_GAME/USRDIR/datapack.bin", found in the ISO 9660 directory src/mods_persona.c reads); any other path maps to a host
  * file under the root, the way psprecomp maps it (disc0:/umd0: -> disc, ms0: -> ms).
  * A window in a file a mod changes is served from the mod's version (src/mods_persona.c).
  * sceIoGetstat is the host's too, and the path calls the game never imports (rename, the directory calls)
@@ -88,44 +88,6 @@ static int inside_root(const char *rest) {
     return 1;
 }
 
-static uint32_t le32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
-
-/* A file on the disc by its path, in the ISO's ISO 9660 directories: its first sector and size. */
-static int disc_file(const char *rest, uint32_t *lbn, uint32_t *size) {
-    FILE *f = fopen(g_iso, "rb");
-    if (!f) return 0;
-    uint8_t s[SECTOR];
-    int found = fseeko(f, 16ll * SECTOR, SEEK_SET) == 0 && fread(s, 1, SECTOR, f) == SECTOR && s[0] == 1 &&
-                !memcmp(s + 1, "CD001", 5);
-    uint32_t at = found ? le32(s + 156 + 2) : 0, len = found ? le32(s + 156 + 10) : 0, flags = 2;
-    for (const char *p = rest; found && *p;) {
-        size_t n = strcspn(p, "/\\");
-        found = 0;
-        if (!(flags & 2)) break;                                  /* a part below a file */
-        for (uint32_t done = 0; !found && done < len && done < (64u << 20); done += SECTOR) {
-            if (fseeko(f, ((int64_t)at * SECTOR) + done, SEEK_SET) != 0 || fread(s, 1, SECTOR, f) != SECTOR) break;
-            for (uint32_t i = 0; i + 33 <= SECTOR && s[i];) {        /* records never cross a sector */
-                uint32_t rl = s[i], nl = s[i + 32];
-                if (rl < 34 || i + rl > SECTOR || 33 + nl > rl) break;
-                const char *nm = (const char *)s + i + 33;
-                size_t k = 0;
-                while (k < n && k < nl && nm[k] != ';' && (nm[k] | 0x20) == (p[k] | 0x20)) k++;
-                if (k == n && (k == nl || nm[k] == ';')) {
-                    at = le32(s + i + 2), len = le32(s + i + 10), flags = s[i + 25], found = 1;
-                    break;
-                }
-                i += rl;
-            }
-        }
-        p += n;
-        while (*p == '/' || *p == '\\') p++;
-    }
-    fclose(f);
-    if (!found || (flags & 2)) return 0;
-    *lbn = at, *size = len;
-    return 1;
-}
-
 static void hle_Open(void) {
     char guest[512], host[1100];
     uint32_t name = psp_arg(0), flags = psp_arg(1);
@@ -138,9 +100,9 @@ static void hle_Open(void) {
 
     const char *sub, *rest = strip_device(guest, &sub);
     if (!inside_root(rest)) { psp_ret(ERR_NOENT); return; }
-    unsigned lbn = 0, size = 0;
+    uint32_t lbn = 0, size = 0;
     open_file o = { NULL, 0, UINT64_MAX, 0, NULL, 0, 0 };
-    if (!strcmp(sub, "disc") && (sscanf(rest, "sce_lbn%x_size%x", &lbn, &size) == 2 || disc_file(rest, &lbn, &size))) {
+    if (!strcmp(sub, "disc") && (sscanf(rest, "sce_lbn%x_size%x", &lbn, &size) == 2 || persona_mods_disc_file(rest, &lbn, &size))) {
         o.size = size;
         if (persona_mods_open(lbn, &o.mem, &o.mem_size, &o.f, &o.base)) {
             o.pad = 1;
@@ -153,8 +115,7 @@ static void hle_Open(void) {
         const char *mode = "rb";
         if (flags & PSP_O_TRUNC)                      mode = (flags & PSP_O_RDWR) == PSP_O_RDWR ? "w+b" : "wb";
         else if (flags & PSP_O_APPEND)                mode = "ab";
-        else if ((flags & PSP_O_RDWR) == PSP_O_RDWR)  mode = "r+b";
-        else if (flags & PSP_O_WRONLY)                mode = (flags & PSP_O_CREAT) ? "wb" : "r+b";
+        else if (flags & PSP_O_WRONLY)                mode = "r+b";   /* RDWR too; CREAT alone keeps the contents, as a PSP does */
         o.f = fopen(host, mode);
         if (!o.f && (flags & PSP_O_CREAT)) o.f = fopen(host, "w+b");
     }
@@ -253,7 +214,7 @@ static void hle_Getstat(void) {
     const char *sub, *rest = strip_device(guest, &sub);
     if (!rest[0] || !inside_root(rest)) { psp_ret(ERR_NOENT); return; }
     uint32_t lbn, size;
-    if (!strcmp(sub, "disc") && disc_file(rest, &lbn, &size)) {     /* a file on the disc, as hle_Open finds it */
+    if (!strcmp(sub, "disc") && persona_mods_disc_file(rest, &lbn, &size)) {     /* a file on the disc, as hle_Open finds it */
         for (uint32_t i = 0; i < 88; i++) psp_write8(out + i, 0);
         psp_write32(out, 0x2000u | 0444u);
         psp_write32(out + 4, 0x20u);

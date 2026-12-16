@@ -123,6 +123,11 @@ target_link_libraries(test_savedata PRIVATE psprecomp allegrex_core)
 add_test(NAME savedata COMMAND test_savedata)
 add_executable(test_vcdiff tests/test_vcdiff.c src/vcdiff.c)
 add_test(NAME vcdiff COMMAND test_vcdiff)
+# The disc's directory, mods, sceIoOpen, ATRAC and PARAM.SFO parsers on an image the test builds; once without mods, once with.
+add_executable(test_io_mods tests/test_io_mods.c src/mods_persona.c src/vcdiff.c)
+target_link_libraries(test_io_mods PRIVATE psprecomp allegrex_core at3_standalone)
+add_test(NAME io_mods COMMAND test_io_mods)
+add_test(NAME io_mods_with_mods COMMAND test_io_mods mods)
 # The GPU renderer against the software on GE features Persona's scenes don't
 # use; it writes the two pictures of every frame that differs at all to the
 # build folder, and the test fails on any. The second run draws with the GPU
