@@ -59,13 +59,6 @@ fn u32le(b: &[u8], at: usize) -> u32 {
     u32::from_le_bytes(b[at..at + 4].try_into().unwrap())
 }
 
-/// Returns the decrypted ELF.
-pub fn decrypt(eboot: &[u8]) -> Result<Vec<u8>, Error> {
-    let mut body = decrypt_body(eboot)?;
-    body.truncate(u32le(eboot, 0xB0) as usize);
-    Ok(body)
-}
-
 /// The EBOOT as PPSSPP's "Dump decrypted EBOOT.BIN" writes it, which mods' EBOOT patches are made against: the
 /// size of the encrypted file, the ELF and then the encrypted file's own bytes past it (PPSSPP decrypts in place).
 pub fn decrypt_whole(eboot: &[u8]) -> Result<Vec<u8>, Error> {
@@ -156,11 +149,11 @@ mod tests {
 
     #[test]
     fn refuses_what_is_not_persona() {
-        assert_eq!(decrypt(b"\x7fELF"), Err(Error::NotPsp));
+        assert_eq!(decrypt_whole(b"\x7fELF"), Err(Error::NotPsp));
         let mut other = vec![0u8; 0x200];
         other[..4].copy_from_slice(b"~PSP");
         other[0xD0..0xD4].copy_from_slice(&0x1234_5678u32.to_le_bytes());
-        assert_eq!(decrypt(&other), Err(Error::OtherTag(0x1234_5678)));
+        assert_eq!(decrypt_whole(&other), Err(Error::OtherTag(0x1234_5678)));
     }
 
     /// Needs the player's own files: PERSONA_EBOOT = the disc's EBOOT.BIN, PERSONA_ELF = a decrypted
@@ -176,7 +169,5 @@ mod tests {
         let whole = decrypt_whole(&eboot).unwrap();
         let first = whole.iter().zip(&dump).position(|(a, b)| a != b);
         assert!(whole.len() == dump.len() && first.is_none(), "{} bytes vs the dump's {}, first difference at {first:x?}", whole.len(), dump.len());
-        let elf = decrypt(&eboot).unwrap();
-        assert_eq!(elf[..], dump[..elf.len()]);
     }
 }

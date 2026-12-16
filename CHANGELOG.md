@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+- **Mod updates from GameBanana.** Installing a new file from a page a mod already came from asks whether it is a
+  newer version that replaces the old one, or another part to keep beside it. Before, a new version went in beside
+  the old one, which kept winning.
+- **Safer mods.** Adding two mods of the same name at once no longer deletes one of them. Replacing a mod that
+  changes the game's code switches it off before its new files go in, so nothing is built in without a new yes.
+  A mod folder renamed to plain characters keeps its place in the order and whether it was on.
+- **RAR files.** GameBanana files that are RAR archives are refused before the download, and a RAR from a Drive
+  or MEGA link is left in Downloads to unpack, not deleted.
+- **One game at a time.** Play and Build are locked while the game runs, and Play while a build runs, so two
+  copies can't write the same saves. The launcher also starts only one build at a time.
+- **Saves.** A save replaces the old one in a single step, so a crash while saving no longer empties the slot.
+  PPSSPP saves import from folders whose names use any language's letters, and a PPSSPP save folder without its
+  PARAM.SFO is skipped instead of stored still encrypted.
+- **Settings.** A damaged settings.json is kept as settings.json.bad instead of being replaced with the defaults
+  without a word, and settings are written to the disk before the old file is replaced.
+- **Music mods.** A music file with a bad header plays silence instead of crashing or freezing the game.
+- **Messages.** A setup problem stays on the Setup screen until the next build, old error messages clear, and two
+  disc-image mods that can't be combined are named as such.
+
 ## v0.3.2 (2026-12-12)
 
 - **EBOOT mods together.** Mods that patch the game's EBOOT can now be built in together, such as Weaksona with

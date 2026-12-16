@@ -231,6 +231,9 @@ fn folder_size(dir: &Path) -> u64 {
         .sum()
 }
 
+/// What uninstalling deletes from the home: only what setup builds. Saves (`ms`), mods and settings stay.
+const BUILT: [&str; 5] = ["game", "game.old", ".setup", ".objcache", ".zigcache"];
+
 /// Removes the shortcuts and the entry; once this process has exited, the program files in `folder`, the web view's
 /// data in `webview`, and the built game and caches in `home` (the copy of the disc image among them). The saves
 /// and settings stay, and `folder` goes only if that leaves it empty.
@@ -241,7 +244,7 @@ pub fn uninstall(folder: &Path, home: &Path, webview: &[PathBuf]) -> Result<(), 
     let _ = CURRENT_USER.remove_tree(UNINSTALL_KEY);
     let files: Vec<PathBuf> = [folder.join(EXE), folder.join("setup")]
         .into_iter()
-        .chain(["game", "game.old", ".setup", ".objcache", ".zigcache"].map(|n| home.join(n)))
+        .chain(BUILT.map(|n| home.join(n)))
         .chain(webview.iter().cloned())
         .collect();
     after_exit(&files, Some(folder))
@@ -388,6 +391,14 @@ fn remove_shortcut(place: &Place) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn uninstalling_keeps_saves_mods_and_settings() {
+        for kept in ["ms", "mods", "settings.json", "saves", ""] {
+            assert!(!BUILT.contains(&kept), "{kept:?} would be deleted");
+        }
+    }
+
     use super::*;
 
     fn temp(name: &str) -> PathBuf {

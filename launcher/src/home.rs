@@ -49,11 +49,14 @@ pub fn saves_dir(home: &Path) -> PathBuf {
 /// The game is built, by this version of the launcher: after an update it is built again (from the copy of the
 /// disc image it keeps, see `saved_iso`), so the new launcher's code is what runs.
 pub fn is_set_up(home: &Path) -> bool {
+    is_built(home) && !mods_changed(home)
+}
+
+/// This version's game is in place, whatever mods it was built with.
+pub fn is_built(home: &Path) -> bool {
     let g = game_dir(home);
     let version = std::fs::read_to_string(g.join("version.txt")).unwrap_or_default();
-    version.trim() == env!("CARGO_PKG_VERSION")
-        && [crate::GAME_EXE, "EBOOT.reloc.prx", "Persona.iso"].iter().all(|f| g.join(f).is_file())
-        && !mods_changed(home)
+    version.trim() == env!("CARGO_PKG_VERSION") && [crate::GAME_EXE, "EBOOT.reloc.prx", "Persona.iso"].iter().all(|f| g.join(f).is_file())
 }
 
 /// The EBOOT and disc mods that are on aren't those the game was built with (`game/mods.txt`).
@@ -144,12 +147,22 @@ impl Default for Settings {
     }
 }
 
+/// The settings, or the defaults. A file that can't be read as settings is kept as `settings.json.bad` rather than
+/// written over by the next save.
 pub fn load(home: &Path) -> Settings {
-    std::fs::read(home.join("settings.json"))
-        .ok()
-        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
-        .and_then(|v| serde_json::from_value(unquote(v)).ok())
-        .unwrap_or_default()
+    let path = home.join("settings.json");
+    let Ok(b) = std::fs::read(&path) else { return Settings::default() };
+    match serde_json::from_slice::<serde_json::Value>(&b).ok().and_then(|v| serde_json::from_value(unquote(v)).ok()) {
+        Some(s) => s,
+        None => {
+            // named by the time, so an earlier bad copy isn't written over
+            let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+            let bad = home.join(format!("settings.json.bad-{secs}"));
+            eprintln!("persona: settings.json can't be read; kept as {}, defaults used", bad.display());
+            let _ = std::fs::rename(&path, bad);
+            Settings::default()
+        }
+    }
 }
 
 /// RecompLauncher's settings write values as text ("4", "true"): those of number and on/off settings
@@ -173,11 +186,34 @@ fn unquote(v: serde_json::Value) -> serde_json::Value {
     )
 }
 
-/// Written through a temporary file renamed over the old one, so a crash never leaves half a file.
+/// Changes the settings as one step: reading, changing and writing them is never interleaved with another change
+/// from this process (the page's saves, a mod being added, a game starting).
+pub fn update(home: &Path, change: impl FnOnce(&mut Settings)) -> std::io::Result<()> {
+    let _held = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut s = load(home);
+    change(&mut s);
+    write(home, &s)
+}
+
+static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Writes the settings whole (`update` for a change to them).
 pub fn save(home: &Path, s: &Settings) -> std::io::Result<()> {
+    let _held = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    write(home, s)
+}
+
+/// Written through a temporary file of this write's own, renamed over the old one, so a crash never leaves half a
+/// file.
+fn write(home: &Path, s: &Settings) -> std::io::Result<()> {
     std::fs::create_dir_all(home)?;
-    let tmp = home.join("settings.json.part");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(s).unwrap())?;
+    static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let tmp = home.join(format!("settings.json.{}-{}.part", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let mut f = std::fs::File::create(&tmp)?;
+    std::io::Write::write_all(&mut f, &serde_json::to_vec_pretty(s).unwrap())?;
+    // on the disk before it replaces the old file: a power cut then leaves one or the other, never an empty file
+    f.sync_all()?;
+    drop(f);
     std::fs::rename(tmp, home.join("settings.json"))
 }
 
