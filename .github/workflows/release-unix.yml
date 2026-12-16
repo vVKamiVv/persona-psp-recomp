@@ -27,6 +27,11 @@ on:
 permissions:
   contents: read
 
+# One run per tag at a time: two publish jobs would both rewrite latest.json
+concurrency:
+  group: release-unix-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
 env:
   TAG: ${{ github.event.release.tag_name || inputs.tag }}
   ZIG_VERSION: 0.17.1
@@ -50,12 +55,18 @@ jobs:
             zig: aarch64-macos
             zig_sha256: 75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ env.TAG }}
           submodules: recursive
           persist-credentials: false
-      - uses: actions/checkout@v4
+      # A dry run may build a branch; a release builds the tag its Cargo.toml version names
+      - name: Version
+        if: ${{ !inputs.dry_run }}
+        run: |
+          version=$(grep -m1 '^version' launcher/Cargo.toml | cut -d'"' -f2)
+          if [ "v$version" != "$TAG" ]; then echo "::error::launcher/Cargo.toml has $version, the tag is $TAG"; exit 1; fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: vVKamiVv/BaiserPortableRenderer
           ref: v0.2.0
@@ -134,25 +145,33 @@ jobs:
           cd ../../check/out
           # no game here: it stops at once, after the runtime library has loaded
           (./persona 2>&1 || true) | tee run.txt
-          grep -q "persona:" run.txt
+          # main()'s own message: a loader error ("./persona: error while loading shared libraries") must not pass
+          grep -q "persona: cannot open" run.txt
       - name: The launcher
         working-directory: launcher
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # the updater key signs only what is published: a dry run, of any branch, gets a key of its own (below)
+          TAURI_SIGNING_PRIVATE_KEY: ${{ !inputs.dry_run && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ !inputs.dry_run && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
           CARGO_PROFILE_RELEASE_DEBUG: "false"
         # The CLI comes from package-lock.json (exact version, checked hashes): the signing key is in this step.
         run: |
           npm ci --ignore-scripts
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            npx --no-install tauri signer generate --ci -p "" -w "$RUNNER_TEMP/dry-run.key"
+            echo "DRY_RUN_KEY=$RUNNER_TEMP/dry-run.key" >> "$GITHUB_ENV"
+            export TAURI_SIGNING_PRIVATE_KEY="$(cat "$RUNNER_TEMP/dry-run.key")" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
+          fi
           npx --no-install tauri build --config bundle.${{ matrix.name }}.json --features release
       # RecompLauncher reads recomplauncher.json from the AppImage's top folder: unpacked, given the file, packed again
       # with its own runtime and signed again. The unpacked folder is RecompLauncher's tarball.
       - name: Linux files
         if: runner.os == 'Linux'
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ !inputs.dry_run && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ !inputs.dry_run && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         run: |
+          if [ -n "$DRY_RUN_KEY" ]; then export TAURI_SIGNING_PRIVATE_KEY="$(cat "$DRY_RUN_KEY")" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""; fi
           image=$(echo launcher/target/release/bundle/appimage/*.AppImage)
           mkdir repack out && cd repack
           "../$image" --appimage-extract > /dev/null
@@ -180,26 +199,28 @@ jobs:
           cp -R $b/*.app recomp/
           cp launcher/recomplauncher.json recomp/
           ditto -c -k --sequesterRsrc recomp "out/Persona-${TAG#v}-macos-arm64.zip"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ matrix.name }}
           path: out/
 
   publish:
     needs: build
-    if: ${{ !inputs.dry_run }}
+    # Also after one platform failed: the other's files and feed entries still go out, and this job fails at the end
+    if: ${{ !cancelled() && !inputs.dry_run }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/download-artifact@v4
+      # every artifact this run made; a failed platform's is simply not there
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: out
           merge-multiple: true
       - name: Upload the packages
-        run: gh release upload "$TAG" out/* --clobber --repo "$GITHUB_REPOSITORY"
+        run: if [ -d out ]; then gh release upload "$TAG" out/* --clobber --repo "$GITHUB_REPOSITORY"; fi
       - name: Add Linux and macOS to latest.json
         run: |
           gh release download "$TAG" --pattern latest.json --dir feed --repo "$GITHUB_REPOSITORY"
@@ -210,12 +231,18 @@ jobs:
           entry = lambda name: {"signature": open(f"out/{name}.sig").read().strip(), "url": url(name)}
           with open("feed/latest.json") as f:
               feed = json.load(f)
-          feed["platforms"].update({
-              "linux-x86_64": entry("Persona-x86_64.AppImage"),
-              "linux-x86_64-appimage": entry("Persona-x86_64.AppImage"),
-              "darwin-aarch64": entry("Persona-macOS.app.tar.gz"),
-          })
+          assert feed["version"] == tag.removeprefix("v"), f"latest.json is for {feed['version']}, the tag is {tag}"
+          files = {
+              "linux-x86_64": "Persona-x86_64.AppImage",
+              "linux-x86_64-appimage": "Persona-x86_64.AppImage",
+              "darwin-aarch64": "Persona-macOS.app.tar.gz",
+          }
+          missing = sorted({name for name in files.values() if not os.path.exists(f"out/{name}.sig")})
+          feed["platforms"].update({p: entry(name) for p, name in files.items() if name not in missing})
           with open("feed/latest.json", "w") as f:
               json.dump(feed, f, indent=2)
+          with open("missing.txt", "w") as f:
+              f.write(" ".join(missing))
           EOF
           gh release upload "$TAG" feed/latest.json --clobber --repo "$GITHUB_REPOSITORY"
+          if [ -s missing.txt ]; then echo "::error::Not built, left out of latest.json: $(cat missing.txt)"; exit 1; fi
