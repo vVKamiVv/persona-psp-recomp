@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.3.3 (2026-12-16)
 
 - **Mod updates from GameBanana.** Installing a new file from a page a mod already came from asks whether it is a
   newer version that replaces the old one, or another part to keep beside it. Before, a new version went in beside
