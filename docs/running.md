@@ -16,7 +16,7 @@ the ISO, then prints a report and saves the screen to `build/last_frame.ppm`.
 
 The game reads its data as raw sectors (`disc0:/sce_lbn...`), which come from the ISO. A modded EBOOT may
 instead open a disc file by name (`disc0:/PSP_GAME/USRDIR/datapack.bin`); the port looks that name up in
-the ISO's directories and serves the file from the ISO too (src/io_persona.c `disc_file`). So when you
+the ISO's directories and serves the file from the ISO too (src/mods_persona.c `persona_mods_disc_file`). So when you
 run a game built with an EBOOT or disc mod by hand, the `iso` argument (default:
 `Shin Megami Tensei - Persona.iso` in the current folder) must be the disc image that mod was made for.
 When a mod patches the whole disc image, the launcher keeps the result as `game/Persona.modded.iso` and
@@ -43,7 +43,10 @@ Options, all off by default:
   those when it builds the game (item 56). The launcher sets this option from the mods switched on in
   `<home>/mods`, in the order set on its Mods screen (`mod_order` in settings.json, then by name). A mod the
   launcher downloaded keeps where it came from in `persona-mod.json`, which the game passes over like any file
-  not named like one of the disc's.
+  not named like one of the disc's. Agreeing to a mod that changes the game's code (`code_mods` in
+  settings.json) happens only through its On button (`set_mod_on`); the page's other saves leave that list as
+  it is, and replacing such a mod takes the agreement back before its new files go in. A settings.json the
+  launcher can't read is kept as `settings.json.bad-<seconds>` and the defaults are used.
 - `PERSONA_BUILT_MODS=1` tells the game it was built with EBOOT or disc mods; RetroAchievements then stay
   paused, so nothing unlocks (src/ra_persona.c; any value counts). The launcher sets it when
   `game/mods.txt` lists any built-in patches.

@@ -98,15 +98,21 @@ fn self_updating() -> bool {
     bundle && !recomp::active()
 }
 
+/// Off the window's thread: it walks every mod's folders.
 #[tauri::command]
-fn state() -> State {
+async fn state() -> Result<State, String> {
+    tauri::async_runtime::spawn_blocking(read_state).await.map_err(|e| e.to_string())
+}
+
+fn read_state() -> State {
     let home = home::dir();
     let settings = home::load(&home);
     let mods = mods::list(&home, &settings);
+    let changed = home::mods_changed(&home);
     State {
-        mods_changed: home::game_dir(&home).join("version.txt").is_file() && home::mods_changed(&home),
+        mods_changed: home::game_dir(&home).join("version.txt").is_file() && changed,
         mod_conflicts: home::mod_conflicts(&home),
-        set_up: home::is_set_up(&home),
+        set_up: home::is_built(&home) && !changed,
         version: env!("CARGO_PKG_VERSION"),
         slots: saves::list(&home::saves_dir(&home)),
         settings,
@@ -119,9 +125,34 @@ fn state() -> State {
     }
 }
 
+/// The page's settings, all but the agreements to code mods: those change only through `set_mod_on`, so a page whose
+/// copy is older than a mod replaced meanwhile can't give a new mod's code an old yes.
 #[tauri::command]
 fn save_settings(settings: home::Settings) -> Result<(), String> {
-    home::save(&home::dir(), &settings).map_err(|e| e.to_string())
+    home::update(&home::dir(), |s| {
+        let agreed = std::mem::take(&mut s.code_mods);
+        *s = settings;
+        s.code_mods = agreed;
+    })
+    .map_err(|e| e.to_string())
+}
+
+/// Switches a mod on or off. Switching on a mod that changes the game's code is the player's agreement to it
+/// (`Settings::code_mods`), asked for on the page first; switching it off takes that back.
+#[tauri::command]
+fn set_mod_on(name: String, on: bool) -> Result<(), String> {
+    let home = home::dir();
+    let code = !mods::build_patches(&home, &[], &|n| n == name).is_empty();
+    home::update(&home, |s| {
+        s.mods_off.retain(|n| n != &name);
+        s.code_mods.retain(|n| n != &name);
+        if !on {
+            s.mods_off.push(name.clone());
+        } else if code {
+            s.code_mods.push(name.clone());
+        }
+    })
+    .map_err(|e| e.to_string())
 }
 
 #[derive(Serialize, Clone)]
@@ -172,16 +203,17 @@ fn play_game(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 /// A mod just added that changes the EBOOT or the disc starts switched off: the player turns it on, and agrees
-/// to it, on the Mods screen (`Settings::code_mods`). A mod that replaced one keeps that one's name, which may have
-/// been agreed to, so a settings file that can't be written is an error, not passed over.
+/// to it, on the Mods screen (`Settings::code_mods`). A replaced mod's agreement was already taken back before its new
+/// files went in (`mods::add_named`); a settings file that can't be written is an error, not passed over.
 fn added(name: String) -> Result<String, String> {
     let home = home::dir();
     if !mods::build_patches(&home, &[], &|n| n == name).is_empty() {
-        let mut s = home::load(&home);
-        s.mods_off.retain(|n| n != &name);
-        s.mods_off.push(name.clone());
-        s.code_mods.retain(|n| n != &name);
-        home::save(&home, &s).map_err(|e| format!("“{name}” was added, but it couldn't be switched off: {e}. Switch it off on the Mods screen."))?;
+        home::update(&home, |s| {
+            s.mods_off.retain(|n| n != &name);
+            s.mods_off.push(name.clone());
+            s.code_mods.retain(|n| n != &name);
+        })
+        .map_err(|e| format!("“{name}” was added, but it couldn't be switched off: {e}. Switch it off on the Mods screen."))?;
     }
     Ok(name)
 }
@@ -201,7 +233,7 @@ async fn add_mod(path: PathBuf, replace: bool) -> Result<String, AddFailed> {
         return Err(AddFailed { message: name.clone(), exists: true });
     }
     // without `replace`, one of that name added meanwhile gets " (2)": nothing is replaced unasked. Replacing keeps the
-    // old folder's name as it was spelled, and with it the mod's settings.
+    // old folder's name as it was spelled (or moves its settings to the plain-ASCII one, `mods::add_named`).
     tauri::async_runtime::spawn_blocking(move || {
         let wanted = taken.filter(|_| replace).unwrap_or_else(|| mods::name_for(&path));
         let name = mods::add_named(&home::dir(), &path, &wanted, replace)?;
@@ -221,12 +253,13 @@ async fn delete_mod(name: String) -> Result<(), String> {
     let home = home::dir();
     let (h, n) = (home.clone(), name.clone());
     tauri::async_runtime::spawn_blocking(move || mods::delete(&h, &n)).await.map_err(|e| e.to_string())??;
-    let mut s = home::load(&home);
-    s.mods_off.retain(|n| n != &name);
-    s.code_mods.retain(|n| n != &name);
-    s.mod_order.retain(|n| n != &name);
-    s.mod_patch.remove(&name);
-    home::save(&home, &s).map_err(|e| e.to_string())
+    home::update(&home, |s| {
+        s.mods_off.retain(|n| n != &name);
+        s.code_mods.retain(|n| n != &name);
+        s.mod_order.retain(|n| n != &name);
+        s.mod_patch.remove(&name);
+    })
+    .map_err(|e| e.to_string())
 }
 
 /// One page of Persona's mods on GameBanana.
@@ -246,20 +279,31 @@ fn mod_progress(app: &tauri::AppHandle) -> impl Fn(f64) + Sync + '_ {
     }
 }
 
-/// Downloads one of an entry's files from GameBanana and adds it; the page hears `mod-progress`.
+/// Downloads one of an entry's files from GameBanana and adds it, in place of `replace` (an older version from the
+/// same entry) when the player chose that; the page hears `mod-progress`.
 #[tauri::command]
-async fn gb_install(app: tauri::AppHandle, model: String, id: u64, file: u64) -> Result<String, String> {
-    gamebanana::install(&home::dir(), &model, id, file, &mod_progress(&app)).await.and_then(added)
+async fn gb_install(app: tauri::AppHandle, model: String, id: u64, file: u64, replace: Option<String>) -> Result<String, String> {
+    gamebanana::install(&home::dir(), &model, id, file, replace, &mod_progress(&app)).await.and_then(added)
 }
 
 /// Downloads an entry's Google Drive or MEGA file and adds it. `browser` in the error: the page offers the
 /// player's browser instead.
 #[tauri::command]
-async fn gb_install_link(app: tauri::AppHandle, model: String, id: u64, index: usize) -> Result<String, hosts::Failed> {
+async fn gb_install_link(app: tauri::AppHandle, model: String, id: u64, index: usize, replace: Option<String>) -> Result<String, hosts::Failed> {
     let home = home::dir();
-    let (url, origin, wanted) = gamebanana::source_url(&model, id, index).await.map_err(|message| hosts::Failed { message, browser: false })?;
+    let failed = |message: String| hosts::Failed { message, browser: false };
+    let (url, origin, wanted) = gamebanana::source_url(&model, id, index).await.map_err(failed)?;
     let path = hosts::fetch(&home, &url, &mod_progress(&app)).await?;
-    gamebanana::add_download(&home, path, wanted, origin).await.and_then(added).map_err(|message| hosts::Failed { message, browser: false })
+    // a link's file type is only known once it is here: a RAR goes to Downloads for the player to unpack
+    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("rar")) {
+        let kept = app.path().download_dir().ok().and_then(|d| hosts::keep_download(&path, &d));
+        let _ = std::fs::remove_file(&path);
+        return Err(failed(match kept {
+            Some(to) => format!("This file is a RAR archive, which the launcher can't unpack yet. It is in {}: unpack it, and add its folder on the Mods screen.", to.display()),
+            None => gamebanana::RAR.into(),
+        }));
+    }
+    gamebanana::add_download(&home, path, wanted, origin, replace).await.and_then(added).map_err(failed)
 }
 
 /// Opens an entry's Google Drive or MEGA link in the player's browser.
@@ -272,9 +316,9 @@ async fn gb_open_link(model: String, id: u64, index: usize) -> Result<(), String
 /// Adds the file the player's browser saved for an entry's link (`gb_open_link`) as that link's mod. The file stays
 /// in Downloads.
 #[tauri::command]
-async fn gb_add_download(path: PathBuf, model: String, id: u64, index: usize) -> Result<String, String> {
+async fn gb_add_download(path: PathBuf, model: String, id: u64, index: usize, replace: Option<String>) -> Result<String, String> {
     let (_, origin, wanted) = gamebanana::source_url(&model, id, index).await?;
-    tauri::async_runtime::spawn_blocking(move || gamebanana::add_from(&home::dir(), &path, &wanted, &origin))
+    tauri::async_runtime::spawn_blocking(move || gamebanana::add_from(&home::dir(), &path, &wanted, &origin, replace.as_deref()))
         .await
         .map_err(|e| e.to_string())?
         .and_then(added)
@@ -366,6 +410,21 @@ async fn check_update(app: tauri::AppHandle) -> Result<Option<Update>, String> {
     Ok(update.map(|u| Update { version: u.version.clone(), notes: u.body.clone().unwrap_or_default() }))
 }
 
+/// The updater's download progress for the page (`update-progress`), once per percent rather than per chunk.
+fn update_progress(app: &tauri::AppHandle) -> impl FnMut(usize, Option<u64>) + '_ {
+    let (mut done, mut shown) = (0usize, u64::MAX);
+    move |chunk, total| {
+        done += chunk;
+        if let Some(total) = total {
+            let percent = done as u64 * 100 / total.max(1);
+            if percent != shown {
+                shown = percent;
+                let _ = app.emit("update-progress", Progress { label: "Downloading".into(), fraction: percent as f64 / 100.0 });
+            }
+        }
+    }
+}
+
 /// Downloads the new Setup through the updater, which checks its signature, and starts it with `--update`: it
 /// waits for this launcher to exit, replaces it, and starts the new one.
 #[cfg(windows)]
@@ -385,22 +444,9 @@ async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
         .await
         .map_err(|e| e.to_string())?
         .ok_or("You have the latest version.")?;
-    let mut done = 0usize;
-    let mut shown = u64::MAX;
     let bytes = update
         .download(
-            |chunk, total| {
-                done += chunk;
-                if let Some(total) = total {
-                    // once per percent, not per chunk
-                    let percent = done as u64 * 100 / total.max(1);
-                    if percent != shown {
-                        shown = percent;
-                        let fraction = percent as f64 / 100.0;
-                        let _ = app.emit("update-progress", Progress { label: "Downloading".into(), fraction });
-                    }
-                }
-            },
+            update_progress(&app),
             || {},
         )
         .await
@@ -429,22 +475,9 @@ async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
         .await
         .map_err(|e| e.to_string())?
         .ok_or("You have the latest version.")?;
-    let mut done = 0usize;
-    let mut shown = u64::MAX;
     update
         .download_and_install(
-            |chunk, total| {
-                done += chunk;
-                if let Some(total) = total {
-                    // once per percent, not per chunk
-                    let percent = done as u64 * 100 / total.max(1);
-                    if percent != shown {
-                        shown = percent;
-                        let fraction = percent as f64 / 100.0;
-                        let _ = app.emit("update-progress", Progress { label: "Downloading".into(), fraction });
-                    }
-                }
-            },
+            update_progress(&app),
             || {},
         )
         .await
@@ -469,6 +502,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             state,
             save_settings,
+            set_mod_on,
             start_setup,
             add_mod,
             delete_mod,

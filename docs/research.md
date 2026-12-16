@@ -1414,9 +1414,11 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       mods, a clash the first in the order kept. Bytes that don't overlap can still disagree in what they do (one
       mod rewriting a function another hooks); the merge can't see that.
     - **Disc files by name.** Music Restoration's EBOOT opens disc files by name (`datapack.bin`, `pack/*.bin`,
-      `sdata/*.at3`); the original EBOOT uses only `sce_lbn` paths. Before `disc_file` (src/io_persona.c) existed,
-      that EBOOT retried opening `datapack.bin` forever at boot. `disc_file` finds a named file in the ISO 9660
-      directories and serves it from the ISO. With it, SEBEC 1F streams `sdata/bgm141.at3` through sceAtrac,
+      `sdata/*.at3`); the original EBOOT uses only `sce_lbn` paths. Before by-name lookup existed, that EBOOT
+      retried opening `datapack.bin` forever at boot. `persona_mods_disc_file` (src/mods_persona.c) finds a named
+      file in the table of the ISO 9660 directories the mods code reads at start, with or without mods, and
+      `io_persona.c` serves it from the ISO. (Until 2026-12-16 `io_persona.c` had a second ISO 9660 reader,
+      `disc_file`, which walked the directories on every open.) With it, SEBEC 1F streams `sdata/bgm141.at3` through sceAtrac,
       where the original game plays sequenced music.
     - **Alternatives.** A mod may ship several patches of which only one fits a given copy: one per region, or,
       in Music Restoration's archive, an EBOOT patch that only updates an older install beside the full disc

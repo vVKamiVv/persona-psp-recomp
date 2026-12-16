@@ -269,6 +269,8 @@ fn apply_mods(
     };
     let open = |p: &Path| std::fs::File::open(p).map(BufReader::new).map_err(io("Reading a mod"));
     let mut modded: Option<PathBuf> = None;
+    // disc patches that didn't fit the image an earlier disc mod left: (this mod, that one)
+    let mut after: Vec<(&str, &str)> = Vec::new();
     for (k, p) in patches.iter().filter(|p| p.kind == mods::Kind::Iso).enumerate() {
         progress(&format!("Applying “{}” to your disc image", p.mod_name), 0.01);
         let from = modded.clone().unwrap_or_else(|| iso_path.to_path_buf());
@@ -290,6 +292,9 @@ fn apply_mods(
             }
             Err(xdelta::Error::Checksum | xdelta::Error::Bad) => {
                 let _ = std::fs::remove_file(&to);
+                if let Some(first) = fitted.first() {
+                    after.push((&p.mod_name, *first));
+                }
             }
             Err(e) => return Err(refused(p, e)),
         }
@@ -370,6 +375,15 @@ fn apply_mods(
     })?;
     if let Some(p) = patches.iter().find(|p| !fitted.contains(&p.mod_name.as_str())) {
         let what = if p.kind == mods::Kind::Iso { "disc image" } else { "EBOOT" };
+        if let Some((_, first)) = after.iter().find(|(m, _)| *m == p.mod_name) {
+            return Err(err(
+                Input::None,
+                format!(
+                    "The mod “{}” doesn't fit your disc image once “{first}” has changed it: both may change the whole disc image, which can't be combined. Switch one of them off in Mods.",
+                    p.mod_name
+                ),
+            ));
+        }
         return Err(err(
             Input::None,
             format!(
@@ -568,6 +582,19 @@ fn copy_with_progress(from: &Path, to: &Path, progress: &dyn Fn(f64)) -> std::io
 
 /// Builds the game into `<home>/game`. `progress(label, fraction of the whole)`.
 pub fn run_setup(home: &Path, iso_path: &Path, eboot: Option<&Path>, progress: &(dyn Fn(&str, f64) + Sync)) -> Result<(), Error> {
+    // shortcut: one setup per launcher process (a reloaded page can ask again while one runs); two processes on one
+    // home (`--prepare` beside an open launcher) aren't kept apart, which would need a lock file
+    static RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if RUNNING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return Err(err(Input::None, "The game is being built already: wait for that build to finish."));
+    }
+    struct Done;
+    impl Drop for Done {
+        fn drop(&mut self) {
+            RUNNING.store(false, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+    let _done = Done;
     let stage = home.join(".setup");
     let _ = std::fs::remove_dir_all(&stage);
     let result = build(home, &stage, iso_path, eboot, progress);
@@ -735,7 +762,15 @@ fn build(home: &Path, stage: &Path, iso_path: &Path, eboot: Option<&Path>, progr
     }
     std::fs::write(out.join("version.txt"), env!("CARGO_PKG_VERSION")).map_err(io("Finishing setup"))?;
 
-    // Swap the new game in whole; saves and settings live outside `game/` and are never touched.
+    swap(home, &out, kept)?;
+    progress("Ready to play", 1.0);
+    Ok(())
+}
+
+/// Swaps the new game (`out`) in whole for `game/`; saves and settings live outside `game/` and are never touched.
+/// With `kept`, the old game's disc image (the player's only copy, maybe) moves to the new one, and back on failure.
+fn swap(home: &Path, out: &Path, kept: bool) -> Result<(), Error> {
+    let game = home::game_dir(home);
     let old = home.join("game.old");
     let _ = std::fs::remove_dir_all(&old);
     // a virus scanner may hold the new or the old program for a moment
@@ -757,13 +792,38 @@ fn build(home: &Path, stage: &Path, iso_path: &Path, eboot: Option<&Path>, progr
         return Err(io("Putting the game in place")(e));
     }
     let _ = std::fs::remove_dir_all(&old);
-    progress("Ready to play", 1.0);
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_swap_keeps_the_disc_image_and_the_old_game() {
+        let home = std::env::temp_dir().join(format!("persona-swap-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let game = home::game_dir(&home);
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::write(game.join("Persona.iso"), b"the player's disc").unwrap();
+        std::fs::write(game.join("persona.exe"), b"old").unwrap();
+        // the new game's folder is gone, so moving the disc image into it fails: the old game comes back whole
+        let out = home.join("missing");
+        std::fs::create_dir_all(&out).unwrap();
+        std::fs::remove_dir(&out).unwrap();
+        assert!(swap(&home, &out, true).is_err());
+        assert_eq!(std::fs::read(game.join("Persona.iso")).unwrap(), b"the player's disc");
+        assert_eq!(std::fs::read(game.join("persona.exe")).unwrap(), b"old");
+
+        let out = home.join("new");
+        std::fs::create_dir_all(&out).unwrap();
+        std::fs::write(out.join("persona.exe"), b"new").unwrap();
+        swap(&home, &out, true).unwrap();
+        assert_eq!(std::fs::read(game.join("Persona.iso")).unwrap(), b"the player's disc");
+        assert_eq!(std::fs::read(game.join("persona.exe")).unwrap(), b"new");
+        assert!(!home.join("game.old").exists());
+        let _ = std::fs::remove_dir_all(&home);
+    }
 
     #[test]
     fn eboot_mods_are_combined_and_the_higher_keeps_a_clash() {

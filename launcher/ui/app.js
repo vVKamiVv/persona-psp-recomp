@@ -12,6 +12,9 @@ let screen = 'play';
 let sel = 0;
 let isoPath = null;
 let building = false;
+let playing = false;    // from Play until game-exit: one game at a time, and no build under it
+let setupError = null;  // the last build's problem ({ input, error }), shown until the next pick or build
+let saving = false;     // a mod order change on its way: the next waits for it
 let installing = false;
 let installDir = null;  // chosen on the install screen
 
@@ -116,7 +119,7 @@ function render() {
     row.append(el('span', 'fact-k', k), el('span', '', v));
     facts.append(row);
   }
-  $('play').disabled = !state.set_up;
+  $('play').disabled = !state.set_up || building || playing;
   $('setup-state').innerHTML = '';
   const dot = el('span', state.set_up ? 'dot-ok' : 'dot-no', '● ');
   $('setup-state').append(dot, state.set_up ? 'Set up' : 'Not set up yet');
@@ -200,10 +203,13 @@ function render() {
       b.title = 'Move ' + what.toLowerCase();
       b.dataset.move = m.name + '\n' + what;
       b.onclick = async () => {
+        // two quick clicks: the second would start from the order before the first was saved
+        if (saving) return;
+        saving = true;
         const names = state.mods.map((x) => x.name);
         [names[i], names[to]] = [names[to], names[i]];
         s.mod_order = names;
-        await saveMods();
+        try { await saveMods(); } finally { saving = false; }
         // the rows are drawn again: the keyboard stays on the mod that moved
         const again = [...document.querySelectorAll('[data-move]')].find((x) => x.dataset.move === b.dataset.move);
         (again && !again.disabled ? again : again?.parentElement.querySelector('button:not(:disabled)'))?.focus();
@@ -259,9 +265,8 @@ function render() {
             + 'with your account’s rights, so turn it on only if you trust where it came from.', { title: 'A mod that changes the game', kind: 'warning', okLabel: 'Turn on', cancelLabel: 'Keep off' });
           if (!yes) return;
         }
-        s.mods_off = s.mods_off.filter((n) => n !== m.name).concat(on ? [] : [m.name]);
-        s.code_mods = s.code_mods.filter((n) => n !== m.name).concat(on && m.build ? [m.name] : []);
-        saveMods();
+        // through its own command: the agreement to a code mod is never written from the page's copy of the settings
+        try { await invoke('set_mod_on', { name: m.name, on }); await refresh(); } catch (e) { showError(e); }
       };
       chips.append(c);
     }
@@ -293,8 +298,9 @@ function render() {
   // Setup
   if (!building) setStep('step-iso', isoPath ? 'done' : '', isoPath ? 'Chosen' : 'Waiting', isoPath || 'Your disc image of Persona (US, ULUS-10432), as an .iso.');
   if (!building) setStep('step-build', state.set_up ? 'done' : '', state.set_up ? 'Built' : 'Waiting');
+  if (!building && setupError) setStep(setupError.input === 'iso' ? 'step-iso' : 'step-build', 'bad', 'Problem', setupError.error);
   setStep('step-ready', state.set_up ? 'done' : '', state.set_up ? 'Ready' : 'Waiting');
-  $('build').disabled = building || !isoPath || state.recomplauncher;
+  $('build').disabled = building || playing || !isoPath || state.recomplauncher;
   $('iso-pick').disabled = building || state.recomplauncher;
 
   $('about-version').textContent = 'PSP recomp · build ' + state.version;
@@ -326,6 +332,9 @@ async function refresh() {
   state = await invoke('state');
   render();
 }
+
+// a message from before stays only until the next action
+const clearError = () => { $('error-line').textContent = ''; };
 
 async function pickFolder(title) {
   if (preview) return null;
@@ -431,16 +440,25 @@ function wire() {
   listen('update-progress', (ev) => say('Downloading the update… ' + Math.round(ev.payload.fraction * 100) + '%'));
 
   $('play').onclick = async () => {
+    if (playing) return;
+    playing = true;
+    clearError();
+    $('play').disabled = true;
     $('launching').hidden = false;
     try {
       await invoke('play_game');
       $('launching-title').textContent = 'Playing Persona';
+      // starting may change the settings (a PPSSPP import done): the page's copy must not write the old ones back
+      await refresh();
     } catch (e) {
+      playing = false;
       $('launching').hidden = true;
       showError(e);
+      render();
     }
   };
   listen('game-exit', (ev) => {
+    playing = false;
     $('launching').hidden = true;
     $('launching-title').textContent = 'Starting Persona';
     if (ev.payload && ev.payload !== 0) showError('The game ended with code ' + ev.payload + '. Its log is in the logs folder (About).');
@@ -510,10 +528,13 @@ function wire() {
   $('iso-pick').onclick = async () => {
     if (preview) return;
     const f = await T.dialog.open({ title: 'Your disc image of Persona', filters: [{ name: 'Disc image', extensions: ['iso'] }] });
-    if (f) { isoPath = f; render(); }
+    if (f) { isoPath = f; setupError = null; render(); }
   };
   $('build').onclick = () => {
+    if (playing) return;
     building = true;
+    setupError = null;
+    clearError();
     setStep('step-iso', 'done', 'Chosen', isoPath);
     setStep('step-build', 'active', '0%');
     $('step-build').querySelector('.bar').hidden = false;
@@ -529,10 +550,9 @@ function wire() {
     building = false;
     $('step-build').querySelector('.bar').hidden = true;
     const { error, input } = ev.payload;
+    setupError = error ? { error, input } : null;
     await refresh();
-    if (error) {
-      setStep(input === 'iso' ? 'step-iso' : 'step-build', 'bad', 'Problem', error);
-    } else {
+    if (!error) {
       show('play');
     }
   });
@@ -638,7 +658,7 @@ async function gbPick(it) {
     if (gb.pick !== it) return;
     gb.detail = d;
   } catch (e) {
-    gbStatus(String(e));
+    if (gb.pick === it) gbStatus(String(e));
     return;
   }
   gbDetail();
@@ -689,7 +709,7 @@ function gbDetail() {
     const b = el('button', 'chip' + (mod ? '' : ' go'), mod ? 'Reinstall' : 'Install');
     b.type = 'button';
     b.disabled = gb.busy;
-    b.onclick = go;
+    b.onclick = () => go(mod);
     r.append(names, b);
     return r;
   };
@@ -701,10 +721,10 @@ function gbDetail() {
     files.append(box);
   };
   const fileRow = (f) => row(f.name, [size(f.size), f.version ? 'version ' + f.version : '', f.clean ? '' : 'not virus-checked by GameBanana', f.note].filter(Boolean).join(' · '),
-    gbInstalled(args.model, args.id, f.id), () => gbInstall('gb_install', { ...args, file: f.id }));
+    gbInstalled(args.model, args.id, f.id), (mod) => gbInstall('gb_install', { ...args, file: f.id }, undefined, mod));
   group('Files', d.files.filter((f) => !f.archived).map(fileRow));
   group('Downloads on ' + [...new Set(d.sources.map((s) => s.host))].join(' and '), d.sources.map((s) => row(s.label || 'Download', s.host,
-    gbInstalled(args.model, args.id, null, s.key), () => gbInstall('gb_install_link', { ...args, index: s.index }, s.host))));
+    gbInstalled(args.model, args.id, null, s.key), (mod) => gbInstall('gb_install_link', { ...args, index: s.index }, s.host, mod))));
   group('Older files', d.files.filter((f) => f.archived).map(fileRow), false);
   if (!d.files.length && !d.sources.length) files.append(el('div', 'empty', 'Nothing here to install: see its page.'));
 }
@@ -717,12 +737,22 @@ function gbStatus(text) {
   $('gb-status').hidden = !text;
   $('gb-status').textContent = text;
 }
-async function gbInstall(cmd, args, host) {
+// `mod`: the mod this very file was installed as, which it replaces. Otherwise a mod from the same entry may be an
+// older version of it: the player says whether this one replaces it, or goes beside it (another of its add-ons).
+async function gbInstall(cmd, args, host, mod) {
+  args.replace = null;
+  if (!mod && !preview) {
+    for (const old of state.mods.filter((m) => m.origin && m.origin.model === args.model && m.origin.id === args.id)) {
+      const yes = await T.dialog.ask('“' + old.name + '” came from this page too. If this file is a newer version of it, replace it; if it is another part of the mod, keep both.',
+        { title: 'Replace an older version?', kind: 'info', okLabel: 'Replace it', cancelLabel: 'Keep both' });
+      if (yes) { args.replace = old.name; break; }
+    }
+  }
   gb.busy = true;
   gbDetail();
   gbStatus('Starting the download…');
   try {
-    gbDone(await invoke(cmd, args));
+    await gbDone(await invoke(cmd, args));
   } catch (e) {
     if (e && e.browser) gbBrowser(args, e.message, host);
     else gbStatus(String(e && e.message ? e.message : e));
@@ -790,10 +820,10 @@ function previewInvoke(cmd) {
         uninstall: location.hash === '#uninstall', update_error: null },
       settings: { ...DEFAULTS, texture_pack: '', ppsspp_saves: '', mods_off: ['PSX echo'], code_mods: ['FPS'], mod_patch: {}, mod_order: [] },
       ra_user: location.hash === '#ra' ? 'Player' : '',
-      mods: [{ name: 'HD UI', on: true, kind: 'Texture pack' }, { name: 'Mr Mew', on: true, kind: 'Texture pack', origin: { page: 'Mr.Mew over Mai’s Mr.Bear', model: 'Mod', id: 5, file: 1, link: null, version: '1.0', note: '' } },
+      mods: [{ name: 'HD UI', on: true, kind: 'Texture pack' }, { name: 'Mr Mew', on: true, kind: 'Texture pack', origin: { page: 'Mr.Mew over Mai’s Mr.Bear', model: 'Mod', id: 5, file: 1, version: '1.0', note: '' } },
         { name: 'PSX echo', on: false, kind: 'Replaces game files' },
         { name: 'Personaencountermod psx music v1', on: true, build: true, kind: 'Patches the EBOOT',
-          origin: { page: 'Persona Music Restoration', model: 'Wip', id: 2, file: 8, link: null, version: '', note: '(Version 2.3 only) Xdelta patches for the EBOOT to make it easy adding this mod by Megaflan' },
+          origin: { page: 'Persona Music Restoration', model: 'Wip', id: 2, file: 8, version: '', note: '(Version 2.3 only) Xdelta patches for the EBOOT to make it easy adding this mod by Megaflan' },
           patches: ['US/Multiply the encounter rate (X0.5) [Between 5 and 6 steps]/Multiply the encounter rate (X0.5) [Between 5 and 6 steps].xdelta',
             'US/Multiply the encounter rate (X2) [Between 18 and 24 steps]/Multiply the encounter rate (X2) [Between 18 and 24 steps].xdelta'] },
         { name: 'FPS', on: true, build: true, kind: 'Patches the EBOOT', patches: ['US/PSP/original_to_20FPS.xdelta', 'US/PSP/original_to_30FPS.xdelta', 'US/PSP/original_to_60FPS.xdelta'] }],
@@ -807,10 +837,10 @@ function previewInvoke(cmd) {
   }
   if (cmd === 'gb_feed') {
     return Promise.resolve({ more: false, total: 4, items: [
-      { id: 5, model: 'Mod', name: 'Mr.Mew over Mai’s Mr.Bear', category: 'Characters', author: 'Bluss', version: '1.0', likes: 0, modified: 0, thumb: '' },
-      { id: 1, model: 'Mod', name: 'PS1-Style UI Textures', category: 'Textures', author: 'veegsredds', version: '1.4', likes: 0, modified: 0, thumb: '' },
-      { id: 2, model: 'Wip', name: 'Persona Music Restoration', category: 'BGM', author: 'Someone', version: '', likes: 0, modified: 0, thumb: '' },
-      { id: 3, model: 'Mod', name: 'Weaksona: All Personas 3x Weak to Everything', category: 'Modded Eboot’s', author: 'Someone', version: '', likes: 0, modified: 0, thumb: '' },
+      { id: 5, model: 'Mod', name: 'Mr.Mew over Mai’s Mr.Bear', category: 'Characters', author: 'Bluss', version: '1.0', thumb: '' },
+      { id: 1, model: 'Mod', name: 'PS1-Style UI Textures', category: 'Textures', author: 'veegsredds', version: '1.4', thumb: '' },
+      { id: 2, model: 'Wip', name: 'Persona Music Restoration', category: 'BGM', author: 'Someone', version: '', thumb: '' },
+      { id: 3, model: 'Mod', name: 'Weaksona: All Personas 3x Weak to Everything', category: 'Modded Eboot’s', author: 'Someone', version: '', thumb: '' },
     ] });
   }
   if (cmd === 'gb_details') {

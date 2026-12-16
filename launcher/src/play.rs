@@ -88,9 +88,7 @@ pub fn start(home: &Path, fullscreen: bool) -> Result<Child, String> {
 
     // PPSSPP saves are imported once, at the start that follows choosing the folder.
     if !settings.ppsspp_saves.is_empty() {
-        let mut s = home::load(home);
-        s.ppsspp_saves.clear();
-        let _ = home::save(home, &s);
+        let _ = home::update(home, |s| s.ppsspp_saves.clear());
     }
     Ok(child)
 }

@@ -142,6 +142,6 @@ mod tests {
         let sfo = iso.read("PSP_GAME/PARAM.SFO").unwrap().unwrap();
         assert_eq!(disc_id(&sfo).as_deref(), Some("ULUS10432"));
         let eboot = iso.read("PSP_GAME/SYSDIR/EBOOT.BIN").unwrap().unwrap();
-        assert!(crate::eboot::decrypt(&eboot).is_ok());
+        assert!(crate::eboot::decrypt_whole(&eboot).is_ok());
     }
 }

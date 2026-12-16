@@ -307,6 +307,32 @@ pub fn latest_download(downloads: &Path, since: u64) -> Option<PathBuf> {
         .map(|(_, p)| p)
 }
 
+/// Puts a downloaded file in the player's Downloads folder under a name no file there has (" (2)" before the
+/// extension), marked as downloaded from the internet as a browser marks it, so Windows warns about what it holds.
+pub fn keep_download(file: &Path, downloads: &Path) -> Option<PathBuf> {
+    let stem = file.file_stem()?.to_string_lossy().into_owned();
+    let ext = file.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    for n in 1..1000 {
+        let to = downloads.join(if n == 1 { format!("{stem}{ext}") } else { format!("{stem} ({n}){ext}") });
+        // create_new: a file of that name appearing meanwhile isn't written over either
+        let Ok(mut out) = std::fs::OpenOptions::new().write(true).create_new(true).open(&to) else { continue };
+        let copied = std::fs::File::open(file).and_then(|mut i| std::io::copy(&mut i, &mut out));
+        drop(out);
+        if copied.is_err() {
+            let _ = std::fs::remove_file(&to);
+            return None;
+        }
+        #[cfg(windows)]
+        {
+            let mut zone = to.clone().into_os_string();
+            zone.push(":Zone.Identifier");
+            let _ = std::fs::write(zone, "[ZoneTransfer]\r\nZoneId=3\r\n");
+        }
+        return Some(to);
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -314,6 +340,21 @@ mod tests {
     /// Real downloads into PERSONA_DL_HOME, through the Install buttons' code: GameBanana files by
     /// "Model:entry:file" in PERSONA_DL_GB (comma-separated), and "Model:entry:index" links in PERSONA_DL_LINKS.
     /// Skipped without PERSONA_DL_HOME.
+    #[test]
+    fn a_kept_download_never_replaces_a_file() {
+        let d = std::env::temp_dir().join(format!("persona-keep-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("dl")).unwrap();
+        let f = d.join("Mod.rar");
+        std::fs::write(&f, b"new").unwrap();
+        std::fs::write(d.join("dl").join("Mod.rar"), b"the player's").unwrap();
+        let to = keep_download(&f, &d.join("dl")).unwrap();
+        assert_eq!(to.file_name().unwrap(), "Mod (2).rar");
+        assert_eq!(std::fs::read(d.join("dl").join("Mod.rar")).unwrap(), b"the player's");
+        assert_eq!(std::fs::read(&to).unwrap(), b"new");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn downloads_for_real() {
         let Ok(home) = std::env::var("PERSONA_DL_HOME") else {
@@ -337,7 +378,7 @@ mod tests {
             for v in std::env::var("PERSONA_DL_GB").unwrap_or_default().split(',').filter(|v| !v.is_empty()) {
                 let (m, id, file) = split(v);
                 let t = std::time::Instant::now();
-                let r = crate::gamebanana::install(&home, &m, id, file, &progress).await;
+                let r = crate::gamebanana::install(&home, &m, id, file, None, &progress).await;
                 eprintln!("GameBanana {v}: {r:?} in {:.1}s", t.elapsed().as_secs_f64());
             }
             for v in std::env::var("PERSONA_DL_LINKS").unwrap_or_default().split(',').filter(|v| !v.is_empty()) {

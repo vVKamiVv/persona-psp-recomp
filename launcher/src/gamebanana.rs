@@ -93,10 +93,6 @@ struct ApiRecord {
     submitter: ApiName,
     #[serde(rename = "_sVersion", default)]
     version: String,
-    #[serde(rename = "_nLikeCount", default)]
-    likes: u64,
-    #[serde(rename = "_tsDateModified", default)]
-    modified: u64,
     #[serde(rename = "_bHasFiles", default)]
     has_files: bool,
     #[serde(rename = "_aPreviewMedia", default)]
@@ -106,8 +102,6 @@ struct ApiRecord {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct ApiMeta {
-    #[serde(rename = "_nRecordCount")]
-    total: u64,
     #[serde(rename = "_bIsComplete")]
     complete: bool,
 }
@@ -180,8 +174,6 @@ pub struct Item {
     pub category: String,
     pub author: String,
     pub version: String,
-    pub likes: u64,
-    pub modified: u64,
     /// a small preview on GameBanana's image server, or ""
     pub thumb: String,
 }
@@ -189,7 +181,6 @@ pub struct Item {
 #[derive(Serialize)]
 pub struct Feed {
     pub items: Vec<Item>,
-    pub total: u64,
     pub more: bool,
 }
 
@@ -253,11 +244,9 @@ pub async fn feed(page: u32, sort: &str) -> Result<Feed, String> {
             category: r.category.name,
             author: r.submitter.name,
             version: r.version,
-            likes: r.likes,
-            modified: r.modified,
         })
         .collect();
-    Ok(Feed { items, total: f.meta.total, more: !f.meta.complete })
+    Ok(Feed { items, more: !f.meta.complete })
 }
 
 /// The host of a download link the launcher knows how to fetch, or None.
@@ -349,7 +338,7 @@ pub async fn source_url(model: &str, id: u64, index: usize) -> Result<(String, c
     host_of(&s.url).ok_or("The launcher can't download from that site.")?;
     let label = plain(&s.description);
     let wanted = if several && !label.is_empty() { format!("{} - {label}", p.name) } else { p.name.clone() };
-    let o = crate::mods::Origin { page: p.name.clone(), model: model.into(), id, link: Some(index), key: link_key(&s.url), note: label, ..Default::default() };
+    let o = crate::mods::Origin { page: p.name.clone(), model: model.into(), id, key: link_key(&s.url), note: label, ..Default::default() };
     Ok((s.url.clone(), o, wanted))
 }
 
@@ -494,10 +483,15 @@ pub fn md5_of(path: &Path) -> std::io::Result<String> {
     Ok(format!("{:x}", h.finalize()))
 }
 
-/// Adds a downloaded file to the mods folder: in place of the mod it was installed as before, else under `wanted`
-/// (" (2)" when taken). The mod keeps where it came from.
-pub fn add_from(home: &Path, path: &Path, wanted: &str, o: &crate::mods::Origin) -> Result<String, String> {
-    let name = match crate::mods::installed(home, o) {
+/// Adds a downloaded file to the mods folder: in place of the mod it was installed as before, else of `replace` (an
+/// older version from the same entry, which the player chose to replace), else under `wanted` (" (2)" when taken).
+/// The mod keeps where it came from.
+pub fn add_from(home: &Path, path: &Path, wanted: &str, o: &crate::mods::Origin, replace: Option<&str>) -> Result<String, String> {
+    // a mod of the mods folder by its exact name, installed from this very entry
+    let same_entry = |n: &&str| {
+        crate::mods::taken(home, n).as_deref() == Some(*n) && crate::mods::origin(home, n).is_some_and(|x| (x.model.as_str(), x.id) == (o.model.as_str(), o.id))
+    };
+    let name = match crate::mods::installed(home, o).or_else(|| replace.filter(same_entry).map(String::from)) {
         Some(n) => crate::mods::add_named(home, path, &n, true)?,
         None => crate::mods::add_named(home, path, wanted, false)?,
     };
@@ -509,10 +503,10 @@ pub fn add_from(home: &Path, path: &Path, wanted: &str, o: &crate::mods::Origin)
 }
 
 /// `add_from`, then removes the download.
-pub async fn add_download(home: &Path, path: PathBuf, wanted: String, o: crate::mods::Origin) -> Result<String, String> {
+pub async fn add_download(home: &Path, path: PathBuf, wanted: String, o: crate::mods::Origin, replace: Option<String>) -> Result<String, String> {
     let home = home.to_path_buf();
     tauri::async_runtime::spawn_blocking(move || {
-        let r = add_from(&home, &path, &wanted, &o);
+        let r = add_from(&home, &path, &wanted, &o, replace.as_deref());
         let _ = std::fs::remove_file(&path);
         r
     })
@@ -523,9 +517,13 @@ pub async fn add_download(home: &Path, path: PathBuf, wanted: String, o: crate::
 /// Downloads one of an entry's files from GameBanana, checks it against the MD5 GameBanana lists, and adds it to
 /// the mods folder: under the entry's name, or the file's when the entry offers several downloads. The file is looked up again on the entry's page, so only a file that
 /// page lists is fetched, and only from GameBanana's own download address.
-pub async fn install(home: &Path, model: &str, id: u64, file: u64, progress: &(dyn Fn(f64) + Sync)) -> Result<String, String> {
+pub async fn install(home: &Path, model: &str, id: u64, file: u64, replace: Option<String>, progress: &(dyn Fn(f64) + Sync)) -> Result<String, String> {
     let p = page(model, id).await?;
     let f = p.files.iter().find(|f| f.id == file).ok_or("That file is no longer on the mod's page.")?;
+    // refused before the download, not after it
+    if f.name.to_lowercase().ends_with(".rar") {
+        return Err(RAR.into());
+    }
     let limit = if f.size > 0 { f.size.min(MAX_DOWNLOAD) } else { MAX_DOWNLOAD };
     let r = client().get(format!("https://gamebanana.com/dl/{file}")).send().await.map_err(|e| format!("The download didn't start: {e}"))?;
     if !r.status().is_success() {
@@ -547,8 +545,11 @@ pub async fn install(home: &Path, model: &str, id: u64, file: u64, progress: &(d
         note: plain(&f.description),
         ..Default::default()
     };
-    add_download(home, path, wanted, o).await
+    add_download(home, path, wanted, o, replace).await
 }
+
+/// RAR archives can't be unpacked here (`mods::add_named`).
+pub const RAR: &str = "This file is a RAR archive, which the launcher can't unpack yet: download it from the mod's page, unpack it, and add its folder on the Mods screen.";
 
 #[cfg(test)]
 mod tests {
@@ -587,7 +588,7 @@ mod tests {
         });
         let (f, d) = rt;
         assert!(!f.items.is_empty() && f.items.iter().all(|i| MODELS.contains(&i.model.as_str())));
-        eprintln!("{} entries on page 1 of {}; first: {} ({})", f.items.len(), f.total, f.items[0].name, f.items[0].model);
+        eprintln!("{} entries on page 1; first: {} ({})", f.items.len(), f.items[0].name, f.items[0].model);
         eprintln!("{}: {} files, sources {:?}", d.name, d.files.len(), d.sources.iter().map(|s| (s.host, s.label.as_str())).collect::<Vec<_>>());
         assert!(d.sources.iter().any(|s| s.host == "Google Drive") && d.sources.iter().any(|s| s.host == "MEGA"));
         assert!(d.text.len() > 100 && !d.text.contains('<'), "plain text");
