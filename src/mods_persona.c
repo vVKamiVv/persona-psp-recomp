@@ -6,9 +6,11 @@
  *  - Any other file named like one of the disc's replaces it. Folders named for another region (JP,
  *    PAL, ...) are passed over: mods often carry a copy per region.
  * Persona reads the disc by sector (disc0:/sce_lbn..., src/io_persona.c), never by name, so a file is
- * found by its sectors in the disc image's ISO 9660 directory. The game reads the size its own tables
- * give: a replacement of another size is cut or padded to it, as a rebuilt disc would be.
+ * found by its sectors in the disc image's ISO 9660 directory. That directory is read even without mods:
+ * src/io_persona.c finds a disc file asked for by name in it (persona_mods_disc_file).
+ * The game reads the size its own tables give: a replacement of another size is cut or padded to it, as a rebuilt disc would be.
  * The first mod in the list wins a file. */
+#include "host_persona.h"                          /* UTF-8 paths */
 #include "mods_persona.h"
 #include "vcdiff.h"
 
@@ -40,6 +42,7 @@ typedef struct {
 
 static disc_file *g_files;
 static int        g_nfiles, g_cap, g_ndirs;
+static uint32_t   g_dir_lbn[MAX_DIRS];   /* the directories read so far: one pointing back at another is read once */
 static int       *g_changed, g_nchanged;  /* the changed files, by sector */
 static char      *g_packs[MAX_PACKS + 1];
 static int        g_npacks;
@@ -52,16 +55,8 @@ static int same_nocase(const char *a, const char *b) {
     return !*a && !*b;
 }
 
-/* Mod paths are UTF-8; on Windows only the wide calls take every character. */
-static FILE *open_utf8(const char *path) {
-#ifdef _WIN32
-    wchar_t w[1024];
-    if (!MultiByteToWideChar(CP_UTF8, 0, path, -1, w, 1024)) return NULL;
-    return _wfopen(w, L"rb");
-#else
-    return fopen(path, "rb");
-#endif
-}
+/* Mod paths are UTF-8. */
+static FILE *open_utf8(const char *path) { return host_fopen_utf8(path, "rb"); }
 
 static uint8_t *read_all(FILE *f, uint64_t at, uint64_t n) {
     uint8_t *b = malloc(n ? (size_t)n : 1);
@@ -107,7 +102,9 @@ static void add_file(const char *path, uint32_t lbn, uint32_t size) {
 
 /* A directory's records, which never cross a sector: a zero length skips to the next one. */
 static void scan_dir(FILE *iso, uint32_t lbn, uint32_t size, const char *prefix, int depth) {
-    if (depth > MAX_DEPTH || size > (1u << 24) || ++g_ndirs > MAX_DIRS) return;
+    if (depth > MAX_DEPTH || size > (1u << 24) || g_ndirs >= MAX_DIRS) return;
+    for (int i = 0; i < g_ndirs; i++) if (g_dir_lbn[i] == lbn) return;
+    g_dir_lbn[g_ndirs++] = lbn;
     uint8_t *d = read_all(iso, (uint64_t)lbn * SECTOR, size);
     if (!d) return;
     for (uint32_t at = 0; at < size;) {
@@ -284,26 +281,32 @@ static void replace(mod_ctx *m, const char *full, const char *rel) {
         fprintf(stderr, "mods: %s is %lld bytes where the disc's is %u: the game reads %u\n", rel, n, f->size, f->size);
 }
 
-/* Made for the EBOOT, whose code is recompiled, or for the whole disc image: the launcher applies these when
- * it builds the game (launcher/src/setup.rs apply_mods). Only the header is read, as a disc's patch is large. */
-static int built_in(const mod_ctx *m, const char *full, const char *rel) {
+/* The file a patch is made for, from its header alone (a disc's patch is large): the name xdelta3 kept,
+ * else the patch's own without its extension (launcher/src/mods.rs patch_kind). 0 if it cannot be read. */
+static int patch_source(const char *full, const char *rel, char *source, size_t cap) {
     FILE *h = open_utf8(full);
     if (!h) return 0;
     static uint8_t head[1 << 16];
     size_t n = fread(head, 1, sizeof head, h);
     fclose(h);
-    char source[256];
-    vcdiff_source_name(head, n, source, sizeof source);
-    if (!*source) {                                       /* no name kept: the patch's own (launcher/src/mods.rs patch_kind) */
+    vcdiff_source_name(head, n, source, cap);
+    if (!*source) {
         const char *slash = strrchr(rel, '/');
-        snprintf(source, sizeof source, "%s", slash ? slash + 1 : rel);
+        snprintf(source, cap, "%s", slash ? slash + 1 : rel);
         char *dot = strrchr(source, '.');
         if (dot) *dot = 0;
     }
-    size_t k = strlen(source);
-    for (size_t i = 0; i < k; i++)
-        if (source[i] >= 'A' && source[i] <= 'Z') source[i] = (char)(source[i] + 32);
-    if ((k > 4 && !strcmp(source + k - 4, ".iso")) || strstr(source, "eboot")) {
+    return 1;
+}
+
+/* Made for the EBOOT, whose code is recompiled, or for the whole disc image: the launcher applies these when
+ * it builds the game (launcher/src/setup.rs apply_mods). */
+static int built_in(const mod_ctx *m, const char *rel, const char *source) {
+    char low[256];
+    size_t k = strlen(source) < sizeof low - 1 ? strlen(source) : sizeof low - 1;
+    for (size_t i = 0; i < k; i++) low[i] = (char)lower((unsigned char)source[i]);
+    low[k] = 0;
+    if ((k > 4 && !strcmp(low + k - 4, ".iso")) || strstr(low, "eboot")) {
         fprintf(stderr, "mods: %s: %s is built into the game by the launcher\n", m->mod, rel);
         return 1;
     }
@@ -311,18 +314,11 @@ static int built_in(const mod_ctx *m, const char *full, const char *rel) {
 }
 
 static void patch(mod_ctx *m, const char *full, const char *rel) {
-    if (built_in(m, full, rel)) return;
+    char source[256];
+    if (!patch_source(full, rel, source, sizeof source) || built_in(m, rel, source)) return;
     uint64_t n;
     uint8_t *p = read_file(full, &n);
     if (!p) return;
-    char source[256];
-    vcdiff_source_name(p, (size_t)n, source, sizeof source);
-    if (!*source) {                                       /* no name kept: the patch's own, without .xdelta */
-        const char *slash = strrchr(rel, '/');
-        snprintf(source, sizeof source, "%s", slash ? slash + 1 : rel);
-        char *dot = strrchr(source, '.');
-        if (dot) *dot = 0;
-    }
     /* the disc's files of that name, the 16 sharing most of the patch's folders first */
     char target[1024 + sizeof source];
     const char *slash = strrchr(rel, '/');
@@ -372,30 +368,20 @@ static void use_file(const char *full, const char *rel, int is_dir, void *ctx) {
     else replace(m, full, rel);
 }
 
-/* PERSONA_MODS, in UTF-8: Windows' getenv would turn it into the ANSI code page. */
-static char *mods_env(void) {
-#ifdef _WIN32
-    const wchar_t *w = _wgetenv(L"PERSONA_MODS");
-    int n = w ? WideCharToMultiByte(CP_UTF8, 0, w, -1, NULL, 0, NULL, NULL) : 0;
-    char *s = n > 0 ? malloc((size_t)n) : NULL;
-    if (s) WideCharToMultiByte(CP_UTF8, 0, w, -1, s, n, NULL, NULL);
-    return s;
-#else
-    const char *e = getenv("PERSONA_MODS");
-    return e ? strdup(e) : NULL;
-#endif
-}
-
 void persona_mods_load(const char *iso) {
-    char *copy = mods_env();
-    if (!copy || !*copy) { free(copy); return; }
     FILE *f = fopen(iso, "rb");
     uint8_t pvd[SECTOR];
-    if (!f) { fprintf(stderr, "mods: cannot open %s: mods left out\n", iso); free(copy); return; }
-    if (fseeko(f, 16ll * SECTOR, SEEK_SET) == 0 && fread(pvd, 1, SECTOR, f) == SECTOR && pvd[0] == 1 &&
+    if (f && fseeko(f, 16ll * SECTOR, SEEK_SET) == 0 && fread(pvd, 1, SECTOR, f) == SECTOR && pvd[0] == 1 &&
         !memcmp(pvd + 1, "CD001", 5))
         scan_dir(f, le32(pvd + 156 + 2), le32(pvd + 156 + 10), "", 0);
     if (g_nfiles > 1) qsort(g_files, (size_t)g_nfiles, sizeof *g_files, by_lbn);
+    char *copy = host_getenv_utf8("PERSONA_MODS");   /* Windows' getenv would turn it into the ANSI code page */
+    if (!copy || !*copy || !f) {
+        if (copy && *copy) fprintf(stderr, "mods: cannot open %s: mods left out\n", iso);
+        free(copy);
+        if (f) fclose(f);
+        return;
+    }
     for (char *line = strtok(copy, "\r\n"); line; line = strtok(NULL, "\r\n")) {
         const char *slash = strrchr(line, '/'), *back = strrchr(line, '\\');
         if (back > slash) slash = back;
@@ -414,6 +400,20 @@ void persona_mods_load(const char *iso) {
 const char *const *persona_mods_packs(void) { return (const char *const *)g_packs; }
 
 int persona_mods_changed_files(void) { return g_nchanged; }
+
+int persona_mods_disc_file(const char *path, uint32_t *lbn, uint32_t *size) {
+    char want[1024];
+    size_t k = 0;
+    for (const char *p = path; *p && k < sizeof want - 1; p++) {   /* one '/' between parts, none at the ends */
+        if (*p != '/' && *p != '\\') want[k++] = *p;
+        else if (k && want[k - 1] != '/') want[k++] = '/';
+    }
+    if (k && want[k - 1] == '/') k--;
+    want[k] = 0;
+    for (int i = 0; k && i < g_nfiles; i++)
+        if (g_files[i].path && same_nocase(g_files[i].path, want)) { *lbn = g_files[i].lbn; *size = g_files[i].size; return 1; }
+    return 0;
+}
 
 int persona_mods_open(uint32_t lbn, const uint8_t **mem, uint64_t *size, FILE **f, uint64_t *offset) {
     int lo = 0, hi = g_nchanged - 1, at = -1;

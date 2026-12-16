@@ -35,11 +35,11 @@ static channel  g_ch[CHANNELS];
 static int32_t  g_mix[MIX_SIZE][2];
 static uint64_t g_t0_us;
 
-static uint64_t host_us(void) {
-    struct timespec ts;
-    timespec_get(&ts, TIME_UTC);
-    return (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u;
-}
+#include "host_persona.h"                          /* host_us, the lock */
+#ifdef _WIN32
+#include <mmsystem.h>
+#endif
+
 /* The output clock. With a fixed clock (headless) it is virtual time: a blocking
  * output then waits a set number of yields, not however long the host takes. */
 static uint64_t now_frames(void) {
@@ -47,10 +47,6 @@ static uint64_t now_frames(void) {
     return (host_us() - g_t0_us) * RATE / 1000000u;
 }
 
-#include "host_persona.h"
-#ifdef _WIN32
-#include <mmsystem.h>
-#endif
 static host_lock g_lock = HOST_LOCK_INIT;
 static void lock(void)   { host_lock_take(&g_lock); }
 static void unlock(void) { host_lock_give(&g_lock); }

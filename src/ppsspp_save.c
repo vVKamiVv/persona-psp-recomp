@@ -23,6 +23,7 @@
 #define make_dir(p) mkdir((p), 0777)
 #endif
 
+#include "host_persona.h"         /* UTF-8 paths: PPSSPP's folder can be anywhere */
 #include "ppsspp_save.h"
 #include "crypto/aes.h"          /* psprecomp's allegrexrecomp, FIPS-197 checked */
 
@@ -63,7 +64,7 @@ int persona_ppsspp_decrypt(uint8_t *data, int len, const uint8_t key[16]) {
 /* ---- import ---- */
 
 static uint8_t *slurp(const char *path, long *n) {
-    FILE *f = fopen(path, "rb");
+    FILE *f = host_fopen_utf8(path, "rb");
     if (!f) return NULL;
     fseek(f, 0, SEEK_END);
     *n = ftell(f);
@@ -114,7 +115,7 @@ static int import_one(const char *src, const char *dst, const char *file, const 
     uint32_t pl = 0;
     const uint8_t *params = sfo ? sfo_value(sfo, sn, "SAVEDATA_PARAMS", &pl) : NULL;
     const int mode = params && pl ? params[0] : 0;
-    if (!data) goto out;
+    if (!data || !sfo) goto out;            /* no PARAM.SFO: no crypt mode, and still-encrypted data would stay for good */
     if (mode && mode != 0x41) { fprintf(stderr, "savedata: %s: crypt mode 0x%02X not handled\n", src, mode); goto out; }
     const int plain = mode ? persona_ppsspp_decrypt(data, (int)dn, key) : (int)dn;
     if (plain < 0) goto out;
@@ -146,17 +147,17 @@ int persona_ppsspp_import(const char *from, const char *to, const char *game, co
     char src[1100], dst[1100];
     int n = 0;
 #ifdef _WIN32
-    char pattern[1100];
+    char pattern[1100], name[1024];
+    wchar_t wide[1100];
     snprintf(pattern, sizeof pattern, "%s/%s*", from, game);
-    struct _finddata_t fd;
-    intptr_t h = _findfirst(pattern, &fd);
-    if (h == -1) return 0;
+    struct _wfinddata_t fd;
+    intptr_t h = MultiByteToWideChar(CP_UTF8, 0, pattern, -1, wide, 1100) ? _wfindfirst(wide, &fd) : -1;
+    if (h == -1) return -1;
     do {
-        if (!(fd.attrib & _A_SUBDIR)) continue;
-        const char *name = fd.name;
+        if (!(fd.attrib & _A_SUBDIR) || !WideCharToMultiByte(CP_UTF8, 0, fd.name, -1, name, sizeof name, NULL, NULL)) continue;
 #else
     DIR *dir = opendir(from);
-    if (!dir) return 0;
+    if (!dir) return -1;
     for (struct dirent *e; (e = readdir(dir));) {
         const char *name = e->d_name;
         if (strncmp(name, game, strlen(game))) continue;
@@ -167,7 +168,7 @@ int persona_ppsspp_import(const char *from, const char *to, const char *game, co
         if (r > 0) n++;
         if (r < 0) fprintf(stderr, "savedata: could not import %s\n", src);
 #ifdef _WIN32
-    } while (_findnext(h, &fd) == 0);
+    } while (_wfindnext(h, &fd) == 0);
     _findclose(h);
 #else
     }

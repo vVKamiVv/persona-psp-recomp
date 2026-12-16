@@ -20,6 +20,7 @@
 #include <time.h>
 #ifdef _WIN32
 #include <direct.h>
+#include <io.h>                                    /* _commit */
 #define make_dir(p) _mkdir(p)
 #define remove_dir(p) _rmdir(p)
 #else
@@ -28,6 +29,7 @@
 #define remove_dir(p) rmdir(p)
 #endif
 
+#include "host_persona.h"                          /* UTF-8 variables, MoveFileExA */
 #include "overlay_persona.h"
 #include "ppsspp_save.h"
 
@@ -52,7 +54,7 @@ void persona_dialog_buttons(uint32_t params, uint32_t *ok, uint32_t *back, const
 #define CANCELLED     1      /* result when the player backs out of the list */
 
 enum { AUTOLOAD = 0, AUTOSAVE = 1, LOAD = 2, SAVE = 3, LISTLOAD = 4, LISTSAVE = 5,
-       AUTODELETE = 9, DELETE = 10 };
+       AUTODELETE = 9, MODE_DELETE = 10 };   /* not DELETE: <windows.h> defines it */
 
 #define ERR_LOAD_NO_DATA  0x80110307u
 #define ERR_DELETE_NO_DATA 0x80110347u
@@ -136,15 +138,20 @@ static uint32_t do_delete(uint32_t p, const char *save) {
     return gone ? 0 : ERR_DELETE_NO_DATA;
 }
 
-static uint32_t do_save(uint32_t p, const char *save) {
-    char dir[600], path[640];
-    save_dir(p, save, dir, sizeof dir);
+/* <root>/ms/PSP/SAVEDATA and the folders above it. */
+static void make_savedata_dirs(void) {
     const char *subs[] = { "", "/ms", "/ms/PSP", "/ms/PSP/SAVEDATA" };
     for (int i = 0; i < 4; i++) {
         char d[600];
         snprintf(d, sizeof d, "%s%s", g_root, subs[i]);
         make_dir(d);
     }
+}
+
+static uint32_t do_save(uint32_t p, const char *save) {
+    char dir[600], path[640];
+    save_dir(p, save, dir, sizeof dir);
+    make_savedata_dirs();
     make_dir(dir);
     save_file(p, save, path, sizeof path);
 
@@ -158,8 +165,19 @@ static uint32_t do_save(uint32_t p, const char *save) {
     FILE *f = fopen(tmp, "wb");
     if (!f) return ERR_SAVE_ACCESS;
     int ok = fwrite(host, 1, size, f) == size;
+    /* on the disk before it replaces the slot: a power cut then leaves the old save or the new one, never a short one */
+    ok = ok && fflush(f) == 0;
+#ifdef _WIN32
+    ok = ok && _commit(_fileno(f)) == 0;
+#else
+    ok = ok && fsync(fileno(f)) == 0;
+#endif
     ok = (fclose(f) == 0) && ok;
-    if (ok) { remove(path); ok = rename(tmp, path) == 0; }
+#ifdef _WIN32   /* rename() there refuses an existing file; a remove before it would lose the slot to a crash between */
+    if (ok) ok = MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+#else
+    if (ok) ok = rename(tmp, path) == 0;
+#endif
     if (!ok) { remove(tmp); return ERR_SAVE_ACCESS; }
 
     /* The list text; losing it only blanks the slot's row. */
@@ -336,8 +354,7 @@ static void pick_start(uint32_t p, uint32_t mode) {
  * port's folder; a save the port already has is kept. */
 static void import_ppsspp(uint32_t p) {
     static int done;
-    const char *from = getenv("PERSONA_IMPORT_PPSSPP");
-    if (done || !from || !*from) return;
+    if (done) return;
     char src[600], dst[600], game[14], file[14];
     read_str(p + P_GAMENAME, game, 13);
     read_str(p + P_FILENAME, file, 13);
@@ -347,17 +364,18 @@ static void import_ppsspp(uint32_t p) {
     for (int i = 0; i < 16; i++) any |= key[i] = psp_read8(p + P_KEY + (uint32_t)i);
     if (!any || !game[0] || !file[0]) return;   /* not known yet: a later call has them */
     done = 1;
-    struct stat st;
-    snprintf(src, sizeof src, "%s/PSP/SAVEDATA", from);
-    if (stat(src, &st) != 0) snprintf(src, sizeof src, "%s", from);
+    char *from = host_getenv_utf8("PERSONA_IMPORT_PPSSPP");   /* the port's own folders stay in the ANSI code page */
+    if (!from || !*from) { free(from); return; }
     snprintf(dst, sizeof dst, "%s/ms/PSP/SAVEDATA", g_root);
-    const char *subs[] = { "", "/ms", "/ms/PSP", "/ms/PSP/SAVEDATA" };
-    for (int i = 0; i < 4; i++) {
-        char d[600];
-        snprintf(d, sizeof d, "%s%s", g_root, subs[i]);
-        make_dir(d);
+    make_savedata_dirs();
+    snprintf(src, sizeof src, "%s/PSP/SAVEDATA", from);
+    int n = persona_ppsspp_import(src, dst, game, file, key);
+    if (n < 0) {                                /* not a memstick: the SAVEDATA folder itself */
+        snprintf(src, sizeof src, "%s", from);
+        n = persona_ppsspp_import(src, dst, game, file, key);
     }
-    fprintf(stderr, "savedata: imported %d PPSSPP saves from %s\n", persona_ppsspp_import(src, dst, game, file, key), src);
+    fprintf(stderr, "savedata: imported %d PPSSPP saves from %s\n", n < 0 ? 0 : n, src);
+    free(from);
 }
 
 static void hle_SavedataInitStart(void) {
@@ -379,7 +397,7 @@ static void hle_SavedataInitStart(void) {
         result = do_load(p, save);
     } else if (mode == AUTOSAVE || mode == SAVE) {
         result = do_save(p, save);
-    } else if (mode == AUTODELETE || mode == DELETE) {
+    } else if (mode == AUTODELETE || mode == MODE_DELETE) {
         result = do_delete(p, save);
     } else {
         fprintf(stderr, "savedata: mode %u not implemented, reporting no data\n", mode);
