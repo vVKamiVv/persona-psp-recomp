@@ -92,8 +92,10 @@ its code is not shipped.
    user name of the PC they were built on, signs the Setup for the updater and writes `latest.json`
    with the version's section of [CHANGELOG.md](../CHANGELOG.md) as its notes. It then packs
    `Persona-<version>-windows-x64.zip` (the launcher, `setup\`, `recomplauncher.json`, LICENSE and
-   THIRD-PARTY.txt) and writes `SHA256SUMS.txt`. The version comes from `launcher/Cargo.toml`, and
-   `-OutDir` must be a new folder. zig is taken from `build/tools/zig-x86_64-windows-0.17.1` and
+   THIRD-PARTY.txt) and writes `SHA256SUMS.txt` (without `latest.json`, which the Linux and macOS
+   workflow rewrites). The version comes from `launcher/Cargo.toml`, and [CHANGELOG.md](../CHANGELOG.md)
+   must have its `## v<version>` section before the build starts, or the script stops. `-OutDir` must
+   be a new folder. zig is taken from `build/tools/zig-x86_64-windows-0.17.1` and
    FFmpeg from `build/tools/ffmpeg-zig-release` unless `-Zig` or `-FFmpeg` name others. The
    updater's key is `updater.key` and `updater.key.password` in `-KeyDir`, by default
    `%USERPROFILE%\.persona-psp-recomp`.

@@ -52,6 +52,9 @@ function Invoke-Native([string] $What, [scriptblock] $Block) {
 
 $manifest = [IO.File]::ReadAllText((Join-Path $root "launcher\Cargo.toml"))
 $version = [regex]::Match($manifest, '(?m)^version\s*=\s*"([^"]+)"').Groups[1].Value
+# the notes of latest.json: the "## v<version>" section of the changelog, checked before the long build
+$section = [regex]::Match([IO.File]::ReadAllText((Resolve-Path -LiteralPath $NotesFile)), "(?ms)^## v$([regex]::Escape($version))\b[^\n]*\n(.*?)(?=^## |\z)")
+if (-not $section.Success) { throw "$NotesFile has no '## v$version' section for the version in launcher\Cargo.toml." }
 $key = Join-Path $KeyDir "updater.key"
 $password = Join-Path $KeyDir "updater.key.password"
 foreach ($f in $key, $password) { if (-not (Test-Path -LiteralPath $f)) { throw "The updater key is missing: $f" } }
@@ -144,10 +147,8 @@ try {
 } finally {
   Remove-Item Env:TAURI_SIGNING_PRIVATE_KEY_PATH, Env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD -ErrorAction SilentlyContinue
 }
-# a "## v<version>" section of the changelog, else the whole file; hard-wrapped bullets joined into one line each
-$text = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $NotesFile))
-$section = [regex]::Match($text, "(?ms)^## v$([regex]::Escape($version))\b[^\n]*\n(.*?)(?=^## |\z)")
-$notes = $(if ($section.Success) { $section.Groups[1].Value } else { $text }).Trim()
+# the changelog section read at the start; hard-wrapped bullets joined into one line each
+$notes = $section.Groups[1].Value.Trim()
 $notes = [regex]::Replace($notes, '\r?\n[ \t]+(?![-*] )(?=\S)', ' ')
 # the launcher shows these under "Version x is available": the bullets' bold headlines and a link, not the whole section
 $titles = @([regex]::Matches($notes, '(?m)^- \*\*(.+?)\*\*') | ForEach-Object { $_.Groups[1].Value.Trim().TrimEnd('.') })
@@ -177,7 +178,8 @@ Invoke-Native "Zipping the portable copy" { & $tar -a -cf (Join-Path $OutDir $po
 Remove-Item -LiteralPath $stage -Recurse -Force
 
 $files = "Persona-Setup.exe", "Persona-Setup.exe.sig", "latest.json", $portable
-$sums = $files | ForEach-Object { "$((Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $OutDir $_)).Hash.ToLower())  $_" }
+# not latest.json: release-unix.yml adds Linux and macOS to it, which would leave its sum stale
+$sums = $files | Where-Object { $_ -ne "latest.json" } | ForEach-Object { "$((Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $OutDir $_)).Hash.ToLower())  $_" }
 [IO.File]::WriteAllText((Join-Path $OutDir "SHA256SUMS.txt"), ($sums -join "`n") + "`n", (New-Object Text.UTF8Encoding $false))
 foreach ($f in $files) { Write-Output ("{0,-40} {1,8:N1} MB" -f $f, ((Get-Item -LiteralPath (Join-Path $OutDir $f)).Length / 1MB)) }
 Write-Output "Release v$version in $OutDir. Upload these and SHA256SUMS.txt to the GitHub release v$version."
