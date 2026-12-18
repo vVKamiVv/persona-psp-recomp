@@ -507,9 +507,9 @@ static int run(int argc, char **argv) {
         const char *packs[40];
         int npacks = 0;
         for (const char *const *m = persona_mods_packs(); *m && npacks < 39; m++) packs[npacks++] = *m;
-        /* shortcut: narrow getenv, as the renderer opens packs with fopen (ANSI code page on Windows; the mods'
-         * UTF-8 pack paths too): a folder outside it is not found. Upgrade when BaiserPortableRenderer opens UTF-8 paths. */
-        packs[npacks++] = getenv("PERSONA_TEXTURES") ? getenv("PERSONA_TEXTURES") : pack;
+        /* UTF-8, as the renderer opens packs' paths (and the mods' are) */
+        const char *own = host_getenv_utf8("PERSONA_TEXTURES");
+        packs[npacks++] = own ? own : pack;
         bpr_backend_textures(NULL, getenv("PERSONA_TEXTURE_DUMP"));
         bpr_backend_texture_packs(packs, npacks);
         bpr_backend_game("ULUS10432");
