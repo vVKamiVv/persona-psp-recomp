@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.3.4 (2026-12-18)
 
 - **Renderer 0.3.0.** The GPU renderer moves to BaiserPortableRenderer 0.3.0. Texture packs now load from folders
   whose names have letters outside plain English (Japanese, accents, or a "–" or "’"), as mods installed under
