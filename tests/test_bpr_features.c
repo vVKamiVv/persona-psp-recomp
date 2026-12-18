@@ -169,6 +169,7 @@ static psp_draw_state ftex(int i) {
     st.clut = g_clut;
     st.clut_fmt = FMTS[i][2];
     st.clut_mask = 0xFF;
+    st.clut_max_bytes = sizeof g_clut;  /* as the GE's CLOAD of the whole palette sets it: the renderer keys palettes by it */
     return st;
 }
 
@@ -714,6 +715,7 @@ int main(void) {
         m.clut = pal;
         m.clut_fmt = 3;
         m.clut_mask = 0xFF;
+        m.clut_max_bytes = sizeof pal;
         m.clut_per_level = 1;
         m.tex_levels = 3;
         m.tex_min_linear = 1;

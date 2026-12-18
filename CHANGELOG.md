@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Renderer 0.3.0.** The GPU renderer moves to BaiserPortableRenderer 0.3.0. Texture packs now load from folders
+  whose names have letters outside plain English (Japanese, accents, or a "–" or "’"), as mods installed under
+  their GameBanana titles can have; before, such a pack was skipped. The texture pack chosen in the launcher can
+  sit in such a folder too. A pack's files are read as untrusted: a file named outside the pack, or an image too
+  large to load, is skipped with a line in the log. A minimized window no longer keeps a processor core busy,
+  and unplugging the gamepad in use switches to another one.
+
 ## v0.3.3 (2026-12-16)
 
 - **Mod updates from GameBanana.** Installing a new file from a page a mod already came from asks whether it is a
