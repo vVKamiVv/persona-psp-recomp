@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Renderer 0.3.3.**
+  - With In-between frames on, the extra frames drawn between the game's own no longer flicker. Menu text, the
+    battle menu's cursor and help line, a line through the clouds on the city maps, the dungeon walls and the
+    enemies in battle stay in place.
+  - Sprites drawn above 1x scale no longer show thin lines at their edges.
+  - At high settings (8x scale with 8x MSAA and a texture pack), the game no longer crashes when the graphics card
+    falls behind, as it did when scrolling the Load Game list.
+
 ## v0.3.4 (2026-12-18)
 
 - **Renderer 0.3.0.** The GPU renderer moves to BaiserPortableRenderer 0.3.0. Texture packs now load from folders
