@@ -9,6 +9,8 @@
   - Sprites drawn above 1x scale no longer show thin lines at their edges.
   - At high settings (8x scale with 8x MSAA and a texture pack), the game no longer crashes when the graphics card
     falls behind, as it did when scrolling the Load Game list.
+- **Linux.** The AppImage's folders, and those of the download RecompLauncher uses, can now be read by every
+  user, so the launcher starts inside sandboxes such as Firejail.
 
 ## v0.3.4 (2026-12-18)
 

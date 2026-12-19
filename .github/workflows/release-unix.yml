@@ -175,6 +175,8 @@ jobs:
           image=$(echo launcher/target/release/bundle/appimage/*.AppImage)
           mkdir repack out && cd repack
           "../$image" --appimage-extract > /dev/null
+          # the unpack leaves folders 0700: a kernel mount (Firejail, AppImageHub's test) could not enter them
+          chmod -R go+rX squashfs-root
           test -x squashfs-root/usr/lib/Persona/setup/zig/zig && test -x squashfs-root/usr/lib/Persona/setup/allegrexrecomp
           cp ../launcher/recomplauncher.json squashfs-root/
           head -c "$("../$image" --appimage-offset)" "../$image" > runtime
