@@ -1,0 +1,20 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Shin Megami Tensei: Persona",
+  "system": "PSP",
+  "type": "recomp",
+  "original": { "region": "USA", "serial": "ULUS-10432" },
+  "project": "Persona PSP recomp",
+  "status": "released",
+  "targets": ["Windows", "Linux", "macOS"],
+  "toolchain": ["psprecomp", "BaiserPortableRenderer"],
+  "approach": "Static recompilation, built on the player's PC from their own disc image; GPU renderer at up to 8x the PSP's resolution",
+  "maintainers": [{ "name": "vVKamiVv", "link": "https://github.com/vVKamiVv" }],
+  "help": ["Play-testing past St. Hermelin", "Testing the Linux and macOS builds"],
+  "launchers": [{ "path": "launcher/recomplauncher.json", "in": "repo" }],
+  "links": [
+    { "label": "Website", "url": "https://vvkamivv.github.io/persona-psp-recomp/" },
+    { "label": "RecompLauncher", "url": "https://recomplauncher.com/game/persona-psp-recomp" }
+  ],
+  "notes": "Tested from a new game into the other world's St. Hermelin."
+}
