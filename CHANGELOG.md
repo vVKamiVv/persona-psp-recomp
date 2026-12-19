@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.3.5 (2026-12-18)
 
 - **Renderer 0.3.3.**
   - With In-between frames on, the extra frames drawn between the game's own no longer flicker. Menu text, the
