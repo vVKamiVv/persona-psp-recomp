@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: vVKamiVv/BaiserPortableRenderer
-          ref: v0.3.3
+          ref: v0.3.4
           path: bpr
       # SDL3 builds its X11 and Wayland video and its audio backends from these headers.
       - name: Linux packages

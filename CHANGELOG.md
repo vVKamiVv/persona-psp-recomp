@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Renderer 0.3.4.** On graphics cards whose blending rounds differently from the PSP's (such as AMD Radeon),
+  see-through drawing above 1x scale no longer reads the picture back first. That extra work slowed cutscenes and
+  menus at high scales, most of all on laptop graphics.
+
 ## v0.3.5 (2026-12-18)
 
 - **Renderer 0.3.3.**
