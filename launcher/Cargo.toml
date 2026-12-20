@@ -1,6 +1,6 @@
 [package]
 name = "persona-launcher"
-version = "0.3.5"
+version = "0.3.6"
 edition = "2021"
 description = "Launcher and first-run setup for the Persona PSP recomp"
 license = "MIT"
