@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Mod names in any language.** A mod keeps the letters of its name when it is added. Before, Japanese, Cyrillic
+  and accented letters were dropped, and a name with nothing else became "Mod". Mods already installed keep the
+  name they have.
+
 ## v0.3.6 (2026-12-19)
 
 - **Renderer 0.3.4.** On graphics cards whose blending rounds differently from the PSP's (such as AMD Radeon),
