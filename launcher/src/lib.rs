@@ -233,7 +233,7 @@ async fn add_mod(path: PathBuf, replace: bool) -> Result<String, AddFailed> {
         return Err(AddFailed { message: name.clone(), exists: true });
     }
     // without `replace`, one of that name added meanwhile gets " (2)": nothing is replaced unasked. Replacing keeps the
-    // old folder's name as it was spelled (or moves its settings to the plain-ASCII one, `mods::add_named`).
+    // old folder's name as it was spelled (or moves its settings to the clean one, `mods::add_named`).
     tauri::async_runtime::spawn_blocking(move || {
         let wanted = taken.filter(|_| replace).unwrap_or_else(|| mods::name_for(&path));
         let name = mods::add_named(&home::dir(), &path, &wanted, replace)?;

@@ -271,26 +271,28 @@ pub fn not_device(part: &str) -> String {
     if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$") || numbered { format!("_{part}") } else { part.to_string() }
 }
 
-/// A folder name from a mod's file name: no characters a file system refuses, and plain ASCII.
-/// shortcut: ASCII because BaiserPortableRenderer opens a texture pack's files with fopen, which on Windows takes
-/// only the ANSI code page ("–" or "’" in the folder's name and the pack reads as empty); keep any character once
-/// it opens UTF-8 paths.
+/// A folder name from a mod's file name, in any language: no characters a file system refuses, nor invisible ones,
+/// which could make a name read as another. Typographic dashes and apostrophes become the plain ones.
 pub fn clean_name(wanted: &str) -> String {
-    let ascii: String = wanted
+    let clean: String = wanted
         .chars()
         .filter_map(|c| match c {
             '–' | '—' | '‐' | '‑' | '−' => Some('-'),
             '‘' | '’' | '´' | '`' => Some('\''),
             '…' => Some('.'),
-            c if c.is_ascii() => Some(c),
-            c if c.is_whitespace() => Some(' '),
-            _ => None,
+            // zero-width characters and those that turn the writing direction
+            '\u{AD}' | '\u{61C}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}' => None,
+            c if c.is_control() || "<>:\"/\\|?*".contains(c) => Some(' '),
+            c => Some(c),
         })
         .collect();
-    let clean: String = ascii.chars().map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { ' ' } else { c }).collect();
     let clean = clean.split_whitespace().collect::<Vec<_>>().join(" ");
-    // short enough that the game's paths stay under Windows' 260 characters with the mod's own folders inside
-    let short: String = clean.chars().take(80).collect();
+    // short enough that the game's paths stay under Windows' 260 characters with the mod's own folders inside...
+    let mut short: String = clean.chars().take(80).collect();
+    // ...and that ".name (2).<tag>.deleted" fits Linux's 255 bytes, where a Japanese character takes 3
+    while short.len() > 200 {
+        short.pop();
+    }
     let base = short.trim_matches(|c| c == '.' || c == ' ').to_string();
     if base.is_empty() { "Mod".to_string() } else { not_device(&base) }
 }
@@ -416,7 +418,7 @@ pub fn add_named(home: &Path, source: &Path, wanted: &str, replace: bool) -> Res
         }
     }
     let mut name = if replace { clean_name(wanted) } else { free_name(&mods, wanted) };
-    // a mod replaced from a folder whose name was made before names became plain ASCII: the new copy takes the clean
+    // a mod replaced in a folder whose name isn't a clean one (made by hand, say): the new copy takes the clean
     // name (" (2)" if another mod has it), the old folder goes once it is in place, and its settings move with it
     let stale = (replace && name != wanted && names(&mods).iter().any(|n| n == wanted)).then(|| wanted.to_string());
     if stale.is_some() && mods.join(&name).exists() {
@@ -600,8 +602,17 @@ mod tests {
         fs::write(&r, b"Rar!").unwrap();
         assert!(add_named(&home, &r, "R", false).unwrap_err().contains("RAR"));
         assert_eq!(clean_name(&"x".repeat(200)).chars().count(), 80, "a long name is cut");
-        assert_eq!(clean_name("HD UI – Version 3.33 (Mai’s) “é”"), "HD UI - Version 3.33 (Mai's)", "ASCII only, for the renderer's fopen");
-        assert_eq!(clean_name("ペルソナ"), "Mod");
+        assert_eq!(clean_name("HD UI – Version 3.33 (Mai’s) “é”"), "HD UI - Version 3.33 (Mai's) “é”");
+        assert_eq!(clean_name("evil\u{202E}txt.\u{200B}"), "eviltxt", "nothing invisible");
+        assert_eq!(clean_name("\u{200B}"), "Mod");
+        // the longest name in Japanese: still added, a second time beside it, and deleted (Linux: 255 bytes a name)
+        let long = "ペルソナ".repeat(30);
+        let first = add_named(&home, &f, &long, false).unwrap();
+        assert!(long.starts_with(&first) && first.len() > 190, "{first}");
+        let second = add_named(&home, &f, &long, false).unwrap();
+        assert_eq!(second, format!("{first} (2)"));
+        delete(&home, &second).unwrap();
+        assert_eq!(taken(&home, &long[..first.len()]).as_deref(), Some(first.as_str()));
         let _ = fs::remove_dir_all(&home);
     }
 
@@ -669,7 +680,7 @@ mod tests {
         delete(&home, "Pack").unwrap();
         assert!(!dir(&home).join("Pack").exists() && src.join("textures.ini").is_file());
 
-        // replacing a folder named before names were ASCII: one plain-named folder is left, and its settings move
+        // replacing a folder whose name isn't a clean one: one clean-named folder is left, and its settings move
         fs::create_dir_all(dir(&home).join("HD – UI")).unwrap();
         let s = crate::home::Settings { mods_off: vec!["HD – UI".into()], mod_order: vec!["HD – UI".into()], ..Default::default() };
         crate::home::save(&home, &s).unwrap();
