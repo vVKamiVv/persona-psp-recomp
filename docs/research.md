@@ -182,7 +182,25 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - psprecomp's sceAudio paced output but dropped the samples. `src/audio_persona.c` replaces
       it: every channel is mixed into one ring indexed by host time, then played through waveOut
       in window mode, or written to a WAV file (`PERSONA_AUDIO_WAV`).
-    - psprecomp's Sas core already renders the VAG sound effects, so those come through as well.
+    - The sound effects are VAG samples played by psprecomp's Sas core
+      (`external/psprecomp/src/hle/sascore.c`). A trace from the title screen into a battle has 48
+      effects played, 31 of them at 8 to 12 kHz.
+      - Mixer: it interpolates between samples. Its envelope heights equal those pspautotests
+        captured on a PSP. Its reverb volumes match the captures too, but those only tell whether
+        a level is near one or two times the input.
+      - Envelope: nearly every effect uses SetSimpleADSR `0x800F` / `0x9FE0`, which holds the voice
+        at half height until its data ends or the game releases it. A capture shows the curves and
+        rates this pair stands for, but none shows its heights. The half height follows from the
+        captured curves and from the decay taking one step before its level is checked.
+      - Reverb: the game sets it again before most effects. 25 of the 48 played with an echo.
+        - Usual setting: type 6 (echo), dry and wet on, delay 100, feedback 50, effect volume 3000
+          of 4096. The echo repeats every 146 ms, each time at about 40% of the last.
+        - Four of the 25, in the dungeon just before the battle: delay 50, feedback 100, effect
+          volume 1024. The echo repeats every 73 ms, each time at about 79% of the last.
+        - Eleven effects in the battle: reverb off (type -1, wet off).
+        - The other twelve: the usual setting, but with nothing sent to the reverb.
+        - No PSP capture varies the delay or feedback. Their scale is assumed to be that of the
+          PlayStation's sound library, and the times and percentages above rest on that.
     - Check: a 40 s headless capture of the intro and title has sound from 7 s on, peaks at
       ~11.6 k, and crosses zero 0.03–0.05 of the time (tonal, not decoder noise).
 16. **Movies** (`src/mpeg_persona.c`, with `-DFFMPEG_DIR`): the 45 PMFs are MPEG-PS in 2048-byte
