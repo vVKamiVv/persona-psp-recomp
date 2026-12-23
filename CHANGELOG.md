@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fixed
+
+- **Sound effects closer to the PSP's.** The music is unchanged.
+  - Most effects are stored in low quality and used to come out harsh. They now sound smoother.
+  - The echo the game puts on many of its effects can now be heard. Its timing and strength have not been checked
+    against a real PSP yet.
+  - Effects now rise, hold and fade the way they do on a PSP.
+  - With all these changes, effects are about 4 dB quieter on average.
 - **Mod names in any language.** A mod keeps the letters of its name when it is added. Before, Japanese, Cyrillic
   and accented letters were dropped, and a name with nothing else became "Mod". Mods already installed keep the
   name they have.
