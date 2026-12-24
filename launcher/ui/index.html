@@ -15,6 +15,7 @@
       <button type="button" class="tab" data-screen="play">Play</button>
       <button type="button" class="tab" data-screen="saves">Saves</button>
       <button type="button" class="tab" data-screen="graphics">Options</button>
+      <button type="button" class="tab" data-screen="sound">Sound</button>
       <button type="button" class="tab" data-screen="mods">Mods</button>
       <button type="button" class="tab" data-screen="gamebanana">GameBanana</button>
       <button type="button" class="tab" data-screen="controls">Controls</button>
@@ -94,8 +95,8 @@
       </div>
       <div class="side rise3">
         <div class="note tall">
-          <span class="note-head" id="sel-name"></span>
-          <span id="sel-desc"></span>
+          <span class="note-head" id="gfx-name"></span>
+          <span id="gfx-desc"></span>
           <span class="chev" aria-hidden="true"></span>
         </div>
         <div class="btnrow">
@@ -104,6 +105,25 @@
           <button type="button" class="btn" id="pack-clear" hidden>No texture pack</button>
         </div>
         <p class="small" id="pack-path"></p>
+        <p class="small">Changes are saved at once and used from the next start.</p>
+      </div>
+    </section>
+
+    <!-- Sound -->
+    <section class="screen split" id="screen-sound" hidden>
+      <div class="col">
+        <h1 class="h1 rise">Sound</h1>
+        <div id="snd" class="rows"></div>
+      </div>
+      <div class="side rise3">
+        <div class="note tall">
+          <span class="note-head" id="snd-name"></span>
+          <span id="snd-desc"></span>
+          <span class="chev" aria-hidden="true"></span>
+        </div>
+        <div class="btnrow">
+          <button type="button" class="btn" id="snd-reset">Restore defaults</button>
+        </div>
         <p class="small">Changes are saved at once and used from the next start.</p>
       </div>
     </section>

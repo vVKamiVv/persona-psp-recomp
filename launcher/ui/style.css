@@ -39,8 +39,10 @@ header { position: relative; z-index: 3; height: 60px; flex: none; display: flex
 nav { display: flex; gap: 4px; margin-left: auto; }
 .tab { position: relative; border: 0; cursor: pointer; font: 600 18px var(--cond); padding: 9px 15px; background: var(--chip); color: #fff; transition: background-color .2s; }
 .tab:hover { background: var(--plum); }
-/* nine tabs in the narrowest window (1024 wide) */
-@media (max-width: 1150px) { .tab { padding: 9px 8px; font-size: 17px; } nav { gap: 3px; } }
+/* all ten tabs with the update button, down to the narrowest window (1024 wide) */
+@media (max-width: 1560px) { .tab { padding: 9px 8px; font-size: 17px; } nav { gap: 3px; } }
+@media (max-width: 1380px) { .tab { padding: 9px 5px; font-size: 16px; } nav { gap: 2px; } }
+@media (max-width: 1150px) { .dial { display: none; } }
 .tab[aria-current="page"] { background: var(--chip-on); }
 .tab[aria-current="page"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 3px; background: var(--pink); transform-origin: left; animation: grow .35s ease-out both; }
 .dial { margin-left: 6px; }
@@ -141,6 +143,9 @@ main { position: relative; z-index: 1; flex: 1 1 auto; min-height: 0; }
 .chip[aria-pressed="true"] { background: var(--plum); color: #fff; }
 .chip:disabled { cursor: default; opacity: .6; }
 .chip.go { background: var(--plum); color: #fff; }
+.volume { width: 190px; accent-color: var(--plum); cursor: pointer; }
+.volume:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
+.volume-value { width: 46px; text-align: right; align-self: center; font: 600 16px var(--cond); }
 .chips.wrap { flex: none; flex-wrap: wrap; gap: 4px; }
 .icon-btn { flex: none; border: 0; background: transparent; color: var(--mute); cursor: pointer; width: 30px; height: 26px; display: flex; align-items: center; justify-content: center; font-size: 12px; }
 .icon-btn:hover:not(:disabled) { background: var(--chip); color: #fff; }

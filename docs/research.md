@@ -180,8 +180,17 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       sample = game sample + 0x170 + fact[1]; loop points come from `smpl`, shifted by
       fact[1] − fact[2].
     - psprecomp's sceAudio paced output but dropped the samples. `src/audio_persona.c` replaces
-      it: every channel is mixed into one ring indexed by host time, then played through waveOut
-      in window mode, or written to a WAV file (`PERSONA_AUDIO_WAV`).
+      it: every channel is mixed into one ring indexed by host time, then played through SDL3
+      (waveOut in a build without it) in window mode, or written to a WAV file (`PERSONA_AUDIO_WAV`).
+    - Late buffers: a channel's first buffer is placed about 58 ms ahead of the clock, each later one right after
+      the one before it. If playback has passed that place, the buffer goes 58 ms ahead again, which leaves a
+      gap. The earlier rule did this whenever the place was less than 58 ms ahead; headless runs keep it, so that
+      they repeat exactly. In an 80 s run from the game's start through loading a save, the effects channel had
+      72 gaps (2.7 s in all) before, 3 (63 ms) after, and none with `PERSONA_AUDIO_LARGE_BUFFER` (151 ms).
+    - Volumes: `src/atrac_persona.c` applies the music's and `src/mpeg_persona.c` the movies' as they decode.
+      The effects' is applied during mixing, to every buffer that isn't 2048 samples long: music and movie sound
+      comes in buffers of 2048, the Sas core's effects in buffers of 256. The master volume scales the finished
+      mix. `PERSONA_ECHO=0` replaces the reverb with a `psp_sas_set_effect` function that adds nothing.
     - The sound effects are VAG samples played by psprecomp's Sas core
       (`external/psprecomp/src/hle/sascore.c`). A trace from the title screen into a battle has 48
       effects played, 31 of them at 8 to 12 kHz.

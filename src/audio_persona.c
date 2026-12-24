@@ -26,14 +26,17 @@
 #define MIX_SIZE   65536u          /* frames, a power of two */
 #define OUT_BUF    512u            /* frames per device buffer */
 #define OUT_NBUF   4
-#define LATENCY    ((OUT_NBUF + 1) * OUT_BUF)
+#define LATENCY    (OUT_BUF * (uint32_t)g_ahead)
 #define FMT_MONO   0x10
 #define VOL_MAX    0x8000
+#define AT3_FRAME  2048u            /* samples in an ATRAC3+ frame: what the game plays music and movies in */
 
 typedef struct { int reserved; uint32_t samples, format; uint64_t cursor; } channel;
 static channel  g_ch[CHANNELS];
 static int32_t  g_mix[MIX_SIZE][2];
 static uint64_t g_t0_us;
+static int      g_ahead = OUT_NBUF + 1;            /* device buffers written ahead (PERSONA_AUDIO_LARGE_BUFFER) */
+static int      g_master = 100, g_effects = 100;   /* percent */
 
 #include "host_persona.h"                          /* host_us, the lock */
 #ifdef _WIN32
@@ -56,18 +59,26 @@ static void unlock(void) { host_lock_give(&g_lock); }
 static uint64_t g_play;
 
 static void take(int16_t *out) {
-    uint64_t now = now_frames();
-    /* Stay between now and the producers' write point. */
-    if (g_play < now || g_play > now + LATENCY - OUT_BUF) g_play = now + (OUT_NBUF - 1) * OUT_BUF;
     lock();
+    const uint64_t now = now_frames();   /* under the lock, as in output(): waiting for it takes time */
+    /* Stay between now and the producers' write point. */
+    if (g_play < now || g_play > now + LATENCY - OUT_BUF) {
+        const uint64_t to = now + (OUT_NBUF - 1) * OUT_BUF;
+        /* What is passed over is cleared, or it would sound when the ring comes round again. */
+        for (uint64_t i = to > g_play && to - g_play > MIX_SIZE ? to - MIX_SIZE : g_play; i < to; i++)
+            g_mix[i & (MIX_SIZE - 1)][0] = g_mix[i & (MIX_SIZE - 1)][1] = 0;
+        g_play = to;
+    }
     for (uint32_t i = 0; i < OUT_BUF; i++) {
         int32_t *m = g_mix[(g_play + i) & (MIX_SIZE - 1)];
-        for (int c = 0; c < 2; c++)
-            out[i * 2 + c] = (int16_t)(m[c] > 32767 ? 32767 : m[c] < -32768 ? -32768 : m[c]);
+        for (int c = 0; c < 2; c++) {
+            const int32_t v = m[c] * g_master / 100;
+            out[i * 2 + c] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+        }
         m[0] = m[1] = 0;
     }
-    unlock();
     g_play += OUT_BUF;
+    unlock();
 }
 
 static FILE    *g_wav;
@@ -178,19 +189,26 @@ static void output(uint32_t ch, uint32_t vl, uint32_t vr, uint32_t buf, int bloc
     uint32_t n = c->samples, stereo = !(c->format & FMT_MONO);
     if (vl > VOL_MAX) vl = VOL_MAX;
     if (vr > VOL_MAX) vr = VOL_MAX;
-    uint64_t now = now_frames();
-    if (c->cursor < now + LATENCY) c->cursor = now + LATENCY;   /* start or underrun */
+    if (n != AT3_FRAME) {                          /* the Sas mixer's grains: the sound effects */
+        vl = vl * (uint32_t)g_effects / 100;
+        vr = vr * (uint32_t)g_effects / 100;
+    }
     const int16_t *s = buf ? psp_mem_ptr(buf, n * (stereo ? 4 : 2)) : NULL;
+    lock();
+    const uint64_t now = now_frames(), ready = now + LATENCY;
+    /* A buffer that comes late still goes right after the channel's last one while that place has not been
+     * played, so the sound has no gap; after that, or at a start, it goes at the latency point. Headless runs
+     * keep to the clock alone, as they must repeat. */
+    if (!c->cursor || c->cursor < (psp_clock_fixed() ? ready : g_play > now ? g_play : now)) c->cursor = ready;
     if (s && n <= MIX_SIZE / 4) {
-        lock();
         for (uint32_t i = 0; i < n; i++) {
             int32_t l = stereo ? s[i * 2] : s[i], r = stereo ? s[i * 2 + 1] : s[i];
             int32_t *m = g_mix[(c->cursor + i) & (MIX_SIZE - 1)];
             m[0] += (l * (int32_t)vl) >> 15;
             m[1] += (r * (int32_t)vr) >> 15;
         }
-        unlock();
     }
+    unlock();
     c->cursor += n;
     while (block && c->cursor > now_frames() + LATENCY + n) psp_threadman_yield();
     psp_ret(n);
@@ -210,9 +228,20 @@ static void hle_GetChannelRestLength(void) {
 
 static void hle_ok(void) { psp_ret(0); }
 
+/* Stands in for the Sas mixer's reverb: adds nothing, so the effects play dry. */
+static void no_echo(const int16_t *send, int16_t *mix, int frames, int rate) {
+    (void)send; (void)mix; (void)frames; (void)rate;
+}
+
 /* `speakers`: play through the default device (window mode). PERSONA_AUDIO_WAV
- * writes the mix to a file instead, which also works headless. */
+ * writes the mix to a file instead, which also works headless. The music's and the
+ * movies' volumes are applied where they are decoded (atrac_persona.c, mpeg_persona.c). */
 void persona_audio_register(int speakers) {
+    g_master = host_volume("PERSONA_MASTER_VOLUME");
+    g_effects = host_volume("PERSONA_EFFECTS_VOLUME");
+    const char *echo = getenv("PERSONA_ECHO"), *large = getenv("PERSONA_AUDIO_LARGE_BUFFER");
+    if (echo && *echo && !atoi(echo)) psp_sas_set_effect(no_echo);
+    if (large && atoi(large)) g_ahead = OUT_NBUF + 1 + 8;           /* about 151 ms instead of 58 */
     g_t0_us = host_us();
     psp_hle_register(0x5EC81C55, "sceAudio", "sceAudioChReserve",            hle_ChReserve);
     psp_hle_register(0x6FC46853, "sceAudio", "sceAudioChRelease",            hle_ChRelease);

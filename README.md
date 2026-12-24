@@ -73,6 +73,10 @@ a set step each frame, so 60 also doubles the walking speed. The idea comes from
 [Persona 1 FPS mod](https://gamebanana.com/mods/534851); this setting uses none of its files. The mod itself can
 now be built into the game as an EBOOT mod, but that has not been tested.
 
+**Sound** has its own screen in the launcher, with sliders for the overall volume, music, sound effects and movies.
+You can also turn off the echo on effects. If the sound crackles, try the larger sound buffer; everything is then
+heard slightly later. Changes apply the next time you press Play.
+
 <img src="docs/readme/stripes.svg" width="100%" alt="">
 
 ## What the port adds

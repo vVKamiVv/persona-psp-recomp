@@ -123,6 +123,10 @@ target_link_libraries(test_savedata PRIVATE psprecomp allegrex_core)
 add_test(NAME savedata COMMAND test_savedata)
 add_executable(test_vcdiff tests/test_vcdiff.c src/vcdiff.c)
 add_test(NAME vcdiff COMMAND test_vcdiff)
+# The sound output's volumes and ring, without a device.
+add_executable(test_audio tests/test_audio.c)
+target_link_libraries(test_audio PRIVATE psprecomp allegrex_core)
+add_test(NAME audio COMMAND test_audio)
 # The disc's directory, mods, sceIoOpen, ATRAC and PARAM.SFO parsers on an image the test builds; once without mods, once with.
 add_executable(test_io_mods tests/test_io_mods.c src/mods_persona.c src/vcdiff.c)
 target_link_libraries(test_io_mods PRIVATE psprecomp allegrex_core at3_standalone)

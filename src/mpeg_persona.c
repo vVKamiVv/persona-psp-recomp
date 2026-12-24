@@ -51,6 +51,7 @@ static uint32_t be32(uint32_t addr) {
 #include <libavcodec/avcodec.h>
 #include <libavutil/frame.h>
 #include "at3_decoders.h"
+#include "host_persona.h"                          /* host_volume */
 
 #define ATRAC_FRAME_SAMPLES 2048
 #define AUDIO_PTS_STEP      (ATRAC_FRAME_SAMPLES * 90000 / 44100)
@@ -361,9 +362,11 @@ static void hle_AtracDecode(void) {
     static float l[AT3_MAX_SAMPLES], r[AT3_MAX_SAMPLES];
     int n = 0;
     if (g_mv.adec && o && at3_decode(g_mv.adec, frame, align, l, r, &n) >= 0) {
+        static float gain = -1.0f;
+        if (gain < 0.0f) gain = 32768.0f * (float)host_volume("PERSONA_MOVIE_VOLUME") / 100.0f;
         int16_t *s = o;
         for (int i = 0; i < n && i < ATRAC_FRAME_SAMPLES; i++) {
-            float v[2] = { l[i] * 32768.0f, r[i] * 32768.0f };
+            float v[2] = { l[i] * gain, r[i] * gain };
             for (int c = 0; c < 2; c++)
                 s[i * 2 + c] = (int16_t)(v[c] > 32767 ? 32767 : v[c] < -32768 ? -32768 : v[c]);
         }
