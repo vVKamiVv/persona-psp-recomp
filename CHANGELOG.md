@@ -2,8 +2,19 @@
 
 ## Unreleased
 
+### Added
+
+- **A Sound screen in the launcher**, asked for on GitHub (issue 3).
+  - Volume sliders for everything together, the music, the sound effects and the movies.
+  - A switch to turn off the echo the game puts on many of its sound effects.
+  - A larger sound buffer, for when the sound crackles on a busy PC. Everything is then heard about a tenth of a
+    second later.
+  - RecompLauncher has the same settings.
+
 ### Fixed
 
+- **Fewer gaps in the sound.** When the game was a little late with a piece of sound, a short silence came before
+  it. Now it follows the last piece without a gap in most cases. The gaps were mostly in the sound effects.
 - **Sound effects closer to the PSP's.** The music is unchanged.
   - Most effects are stored in low quality and used to come out harsh. They now sound smoother.
   - The echo the game puts on many of its effects can now be heard. Its timing and strength have not been checked

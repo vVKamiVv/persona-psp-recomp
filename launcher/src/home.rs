@@ -107,6 +107,15 @@ pub struct Settings {
     pub encounter_steps: u32,
     /// frames a second in dungeons: 0 = the game's own (uneven, about 40), else 20, 30 or 60
     pub dungeon_fps: u32,
+    /// volumes in percent, 0 to 100: everything, then each kind of sound within it
+    pub master_volume: u32,
+    pub music_volume: u32,
+    pub effects_volume: u32,
+    pub movie_volume: u32,
+    /// the echo the game puts on its sound effects
+    pub effects_echo: bool,
+    /// more sound kept ready, for a busy PC; it is heard a little later
+    pub large_sound_buffer: bool,
     /// a PPSSPP texture pack folder; empty = none
     pub texture_pack: String,
     pub fullscreen: bool,
@@ -136,6 +145,12 @@ impl Default for Settings {
             psp_timing: false,
             encounter_steps: 100,
             dungeon_fps: 0,
+            master_volume: 100,
+            music_volume: 100,
+            effects_volume: 100,
+            movie_volume: 100,
+            effects_echo: true,
+            large_sound_buffer: false,
             texture_pack: String::new(),
             fullscreen: false,
             ppsspp_saves: String::new(),
@@ -243,6 +258,16 @@ impl Settings {
         if self.encounter_steps != 100 {
             env.push(("PERSONA_ENCOUNTER_STEPS", self.encounter_steps.clamp(10, 2000).to_string()));
         }
+        for (name, volume) in [
+            ("PERSONA_MASTER_VOLUME", self.master_volume),
+            ("PERSONA_MUSIC_VOLUME", self.music_volume),
+            ("PERSONA_EFFECTS_VOLUME", self.effects_volume),
+            ("PERSONA_MOVIE_VOLUME", self.movie_volume),
+        ] {
+            env.push((name, volume.min(100).to_string()));
+        }
+        env.push(("PERSONA_ECHO", on(self.effects_echo)));
+        env.push(("PERSONA_AUDIO_LARGE_BUFFER", on(self.large_sound_buffer)));
         if self.fullscreen {
             env.push(("BPR_FULLSCREEN", "1".into()));
         }
@@ -281,6 +306,22 @@ mod tests {
         assert_eq!((s.msaa, s.anisotropy, s.fullscreen), (4, 16, true));
         assert!(s.env().contains(&("PERSONA_ANISOTROPY", "16".into())));
         let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn sound_settings_reach_the_game() {
+        // a file from before these settings: everything at full volume, with the echo
+        let old: Settings = serde_json::from_str(r#"{"scale":4}"#).unwrap();
+        for name in ["PERSONA_MASTER_VOLUME", "PERSONA_MUSIC_VOLUME", "PERSONA_EFFECTS_VOLUME", "PERSONA_MOVIE_VOLUME"] {
+            assert!(old.env().contains(&(name, "100".into())), "{name}");
+        }
+        assert!(old.env().contains(&("PERSONA_ECHO", "1".into())));
+        assert!(old.env().contains(&("PERSONA_AUDIO_LARGE_BUFFER", "0".into())));
+        let s = Settings { music_volume: 40, movie_volume: 900, effects_echo: false, large_sound_buffer: true, ..old };
+        assert!(s.env().contains(&("PERSONA_MUSIC_VOLUME", "40".into())));
+        assert!(s.env().contains(&("PERSONA_MOVIE_VOLUME", "100".into())));
+        assert!(s.env().contains(&("PERSONA_ECHO", "0".into())));
+        assert!(s.env().contains(&("PERSONA_AUDIO_LARGE_BUFFER", "1".into())));
     }
 
     #[test]

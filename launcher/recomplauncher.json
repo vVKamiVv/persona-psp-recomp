@@ -123,6 +123,60 @@
         { "label": "On", "set": { "psp_timing": "true" } }
       ],
       "defaults": { "psp_timing": "false" }
+    },
+    {
+      "id": "master_volume",
+      "label": "Overall volume",
+      "help": "Everything the game plays, in percent.",
+      "group": "Sound",
+      "slider": { "key": "master_volume", "min": 0, "max": 100, "step": 5, "format": "%g" },
+      "defaults": { "master_volume": "100" }
+    },
+    {
+      "id": "music_volume",
+      "label": "Music",
+      "help": "Background music, in percent.",
+      "group": "Sound",
+      "slider": { "key": "music_volume", "min": 0, "max": 100, "step": 5, "format": "%g" },
+      "defaults": { "music_volume": "100" }
+    },
+    {
+      "id": "effects_volume",
+      "label": "Sound effects",
+      "help": "Menus, steps and battles, in percent.",
+      "group": "Sound",
+      "slider": { "key": "effects_volume", "min": 0, "max": 100, "step": 5, "format": "%g" },
+      "defaults": { "effects_volume": "100" }
+    },
+    {
+      "id": "movie_volume",
+      "label": "Movies",
+      "help": "Everything heard in the movies, in percent.",
+      "group": "Sound",
+      "slider": { "key": "movie_volume", "min": 0, "max": 100, "step": 5, "format": "%g" },
+      "defaults": { "movie_volume": "100" }
+    },
+    {
+      "id": "effects_echo",
+      "label": "Echo on effects",
+      "help": "The echo the game puts on many of its sound effects.",
+      "group": "Sound",
+      "choices": [
+        { "label": "Off", "set": { "effects_echo": "false" } },
+        { "label": "On", "set": { "effects_echo": "true" } }
+      ],
+      "defaults": { "effects_echo": "true" }
+    },
+    {
+      "id": "large_sound_buffer",
+      "label": "Sound buffer",
+      "help": "Larger if the sound crackles, such as while recording. Everything is then heard a little later.",
+      "group": "Sound",
+      "choices": [
+        { "label": "Normal", "set": { "large_sound_buffer": "false" } },
+        { "label": "Larger", "set": { "large_sound_buffer": "true" } }
+      ],
+      "defaults": { "large_sound_buffer": "false" }
     }
   ],
   "exit_codes": {

@@ -65,6 +65,15 @@ static inline uint64_t host_us(void) {
     return (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u;
 }
 
+/* A volume option in percent, 0 to 100; 100 when unset or not a number. */
+static inline int host_volume(const char *name) {
+    const char *e = getenv(name);
+    char *end;
+    long v = e ? strtol(e, &end, 10) : 100;
+    if (!e || end == e || v > 100) return 100;
+    return v < 0 ? 0 : (int)v;
+}
+
 /* Paths and variables in UTF-8: on Windows getenv and fopen take only the ANSI code page, the wide calls every character. */
 static inline FILE *host_fopen_utf8(const char *path, const char *mode) {
 #ifdef _WIN32

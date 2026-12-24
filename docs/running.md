@@ -61,6 +61,11 @@ Options, all off by default:
   200 doubles them, 50 halves them (item 54). The launcher's "Dungeon battles" option sets it.
 - `PERSONA_PSP_SPEED=1` makes each frame take as many vblanks as its CPU and GPU work would take
   on a PSP, so the game slows down where the PSP did (item 46).
+- `PERSONA_MASTER_VOLUME=<0-100>` turns all sound down to that percentage of the game's own level.
+  `PERSONA_MUSIC_VOLUME`, `PERSONA_EFFECTS_VOLUME` and `PERSONA_MOVIE_VOLUME` do the same for one kind of sound;
+  music in a movie counts as movie sound. `PERSONA_ECHO=0` removes the echo the game puts on many sound effects.
+  `PERSONA_AUDIO_LARGE_BUFFER=1` helps against gaps on a busy PC: it keeps about 151 ms of sound ready instead
+  of 58, so all sound is heard about 93 ms later (item 15). The launcher's Sound screen sets all six.
 - `PERSONA_AUDIO_WAV=build/audio.wav` writes the game's sound to a WAV file instead of the
   speakers, headless runs included.
 

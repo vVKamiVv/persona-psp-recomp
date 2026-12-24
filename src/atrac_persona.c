@@ -20,6 +20,7 @@
 #include <string.h>
 
 #include "at3_decoders.h"
+#include "host_persona.h"                          /* host_volume */
 
 #define ATRAC_ERROR_NO_ATRACID           0x80630003u
 #define ATRAC_ERROR_BAD_ATRACID          0x80630005u
@@ -114,10 +115,12 @@ static void load_frame(track *t, int32_t k) {
     static float l[AT3_MAX_SAMPLES], r[AT3_MAX_SAMPLES];
     int n = 0;
     if (!frame || at3_decode(t->dec, frame, (int)t->align, l, r, &n) < 0) return;
+    static float gain = -1.0f;
+    if (gain < 0.0f) gain = 32768.0f * (float)host_volume("PERSONA_MUSIC_VOLUME") / 100.0f;
     for (int i = 0; i < n && i < AT3_MAX_SAMPLES; i++) {
         float s[2] = { l[i], r[i] };
         for (uint32_t ch = 0; ch < t->channels; ch++) {
-            float v = s[ch] * 32768.0f;
+            float v = s[ch] * gain;
             out[i * t->channels + ch] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
         }
     }

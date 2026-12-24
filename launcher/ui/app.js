@@ -1,4 +1,4 @@
-// The launcher page: eight screens over one state from the launcher's Rust side (src/lib.rs).
+// The launcher page: its screens over one state from the launcher's Rust side (src/lib.rs).
 'use strict';
 
 const T = window.__TAURI__;
@@ -9,7 +9,7 @@ const listen = preview ? () => {} : T.event.listen;
 
 let state = null;
 let screen = 'play';
-let sel = 0;
+const sel = { gfx: 0, snd: 0 };  // the picked row of the Options and Sound screens
 let isoPath = null;
 let building = false;
 let playing = false;    // from Play until game-exit: one game at a time, and no build under it
@@ -26,7 +26,7 @@ const el = (tag, cls, text) => {
   return e;
 };
 
-const NAMES = { play: 'PSP recomp', saves: 'Saves', graphics: 'Options', mods: 'Mods', gamebanana: 'GameBanana', controls: 'Controls', achievements: 'Achievements', setup: 'Setup', about: 'About',
+const NAMES = { play: 'PSP recomp', saves: 'Saves', graphics: 'Options', sound: 'Sound', mods: 'Mods', gamebanana: 'GameBanana', controls: 'Controls', achievements: 'Achievements', setup: 'Setup', about: 'About',
   install: 'Install', uninstall: 'Uninstall' };
 // the install and uninstall screens stand alone: no tabs, no Esc
 const alone = () => screen === 'install' || screen === 'uninstall';
@@ -72,7 +72,79 @@ const ROWS = [
     opts: [['Off', false], ['On', true]],
     desc: 'Starts the game in borderless fullscreen. F11 switches between window and fullscreen while you play.' },
 ];
-const DEFAULTS = { scale: 0, msaa: 1, anisotropy: 1, smooth_gradients: false, inbetween_frames: false, psp_timing: false, encounter_steps: 100, dungeon_fps: 0, fullscreen: false };
+// --- Sound rows: a row without opts is a volume in percent ---
+const SOUND_ROWS = [
+  { key: 'master_volume', name: 'Overall volume', hint: 'Everything the game plays',
+    desc: 'Turns all of the game’s sound up or down together. 100% is the volume the game has on its own.' },
+  { key: 'music_volume', name: 'Music', hint: 'Background music',
+    desc: 'The volume of the background music. The music inside movies follows the Movies volume.' },
+  { key: 'effects_volume', name: 'Sound effects', hint: 'Menus, steps and battles',
+    desc: 'The volume of menu sounds, footsteps, attacks and the game’s other effects.' },
+  { key: 'movie_volume', name: 'Movies', hint: 'Everything heard in them',
+    desc: 'The volume of the animated movies, with everything heard in them.' },
+  { key: 'effects_echo', name: 'Echo on effects', hint: 'The game adds it to many effects',
+    opts: [['Off', false], ['On', true]],
+    desc: 'The game puts an echo on many of its sound effects, as on the PSP. Turn it off to hear them without it.' },
+  { key: 'large_sound_buffer', name: 'Sound buffer', hint: 'Larger if the sound crackles',
+    opts: [['Normal', false], ['Larger', true]],
+    desc: 'Larger keeps more sound ready, which helps against gaps and crackling when the PC is busy, such as while recording. Everything is then heard about a tenth of a second later.' },
+];
+const DEFAULTS = { scale: 0, msaa: 1, anisotropy: 1, smooth_gradients: false, inbetween_frames: false, psp_timing: false, encounter_steps: 100, dungeon_fps: 0, fullscreen: false,
+  master_volume: 100, music_volume: 100, effects_volume: 100, movie_volume: 100, effects_echo: true, large_sound_buffer: false };
+
+// A screen's setting rows into #<id>; the picked one is explained in #<id>-name and #<id>-desc. Picking marks the
+// row in place, so the slider or button in use keeps the focus.
+function renderRows(id, rows) {
+  const s = state.settings, box = $(id);
+  const first = !box.childElementCount;  // rows rise in once, not on every click
+  box.replaceChildren();
+  const mark = (picked) => {
+    sel[id] = picked;
+    [...box.children].forEach((row, i) => {
+      row.classList.toggle('sel', i === picked);
+      row.querySelector('.row-pick').setAttribute('aria-pressed', String(i === picked));
+      row.querySelector('.cursor').textContent = i === picked ? '▸' : '';
+    });
+    $(id + '-name').textContent = rows[picked].name;
+    $(id + '-desc').textContent = rows[picked].desc;
+  };
+  rows.forEach((r, i) => {
+    const row = el('div', 'row' + (first ? ' rise2' : ''));
+    const pick = el('button', 'row-pick');
+    pick.type = 'button';
+    const names = el('span');
+    names.append(el('span', 'row-name', r.name), el('span', 'row-hint', r.hint));
+    pick.append(el('span', 'cursor'), names);
+    pick.onclick = () => mark(i);
+    const chips = el('div', 'chips');
+    for (const [label, value] of r.opts ?? []) {
+      const c = el('button', 'chip', label);
+      c.type = 'button';
+      c.setAttribute('aria-pressed', String(s[r.key] === value));
+      c.onclick = () => { sel[id] = i; s[r.key] = value; saveSettings(); render(); };
+      chips.append(c);
+    }
+    if (!r.opts) {
+      const v = el('input', 'volume'), shown = el('span', 'volume-value');
+      Object.assign(v, { type: 'range', min: 0, max: 100, step: 5, value: s[r.key] });
+      v.setAttribute('aria-label', r.name);
+      shown.setAttribute('aria-hidden', 'true');  // the slider says it
+      v.oninput = () => { shown.textContent = v.value + '%'; v.setAttribute('aria-valuetext', v.value + '%'); };
+      v.oninput();
+      v.onchange = () => { s[r.key] = Number(v.value); saveSettings(); mark(i); };
+      chips.append(v, shown);
+    }
+    row.append(pick, chips);
+    box.append(row);
+  });
+  mark(sel[id]);
+}
+
+function restoreDefaults(rows) {
+  for (const r of rows) state.settings[r.key] = DEFAULTS[r.key];
+  saveSettings();
+  render();
+}
 
 const KEYS = [
   ['✕', 'Confirm', 'Z'], ['○', 'Cancel', 'X'], ['□', 'Square', 'A'], ['△', 'Menu', 'S'],
@@ -147,32 +219,9 @@ function render() {
   $('ppsspp-path').textContent = s.ppsspp_saves || 'No folder chosen';
   $('import-head').textContent = s.ppsspp_saves ? 'Ready to import' : 'How it works';
 
-  // Graphics
-  const gfx = $('gfx');
-  const firstGfx = !gfx.childElementCount;  // rows rise in once, not on every click
-  gfx.replaceChildren();
-  ROWS.forEach((r, i) => {
-    const row = el('div', 'row' + (firstGfx ? ' rise2' : '') + (i === sel ? ' sel' : ''));
-    const pick = el('button', 'row-pick');
-    pick.type = 'button';
-    pick.setAttribute('aria-pressed', String(i === sel));
-    const names = el('span');
-    names.append(el('span', 'row-name', r.name), el('span', 'row-hint', r.hint));
-    pick.append(el('span', 'cursor', i === sel ? '▸' : ''), names);
-    pick.onclick = () => { sel = i; render(); };
-    const chips = el('div', 'chips');
-    for (const [label, value] of r.opts) {
-      const c = el('button', 'chip', label);
-      c.type = 'button';
-      c.setAttribute('aria-pressed', String(s[r.key] === value));
-      c.onclick = () => { sel = i; s[r.key] = value; saveSettings(); render(); };
-      chips.append(c);
-    }
-    row.append(pick, chips);
-    gfx.append(row);
-  });
-  $('sel-name').textContent = ROWS[sel].name;
-  $('sel-desc').textContent = ROWS[sel].desc;
+  // Options and Sound
+  renderRows('gfx', ROWS);
+  renderRows('snd', SOUND_ROWS);
   $('pack-clear').hidden = !s.texture_pack;
   $('pack-path').textContent = s.texture_pack ? 'Texture pack: ' + s.texture_pack : 'No texture pack (PPSSPP packs for this game work unchanged).';
 
@@ -484,11 +533,8 @@ function wire() {
     saveSettings();
     render();
   };
-  $('gfx-reset').onclick = () => {
-    Object.assign(state.settings, DEFAULTS);
-    saveSettings();
-    render();
-  };
+  $('gfx-reset').onclick = () => restoreDefaults(ROWS);
+  $('snd-reset').onclick = () => restoreDefaults(SOUND_ROWS);
 
   const addMod = async (path, replace = false) => {
     if (!path) return;
