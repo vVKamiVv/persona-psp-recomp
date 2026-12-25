@@ -4,16 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Persona PSP recomp</title>
-  <meta name="claude:search" content="A project website for a native PC port of the PSP role-playing game Shin Megami Tensei: Persona. Visitors see in-game screenshots, compare the GPU and software renderers, check a moon-phase compatibility list and read setup steps and FAQs. Deep violet pages with plum accents, game-HUD dialogue boxes and a Velvet Room zigzag divider.">
   <meta name="description" content="Shin Megami Tensei: Persona (PSP), rebuilt to run natively on Windows, Linux and macOS from your own copy.">
   <meta property="og:title" content="Persona PSP recomp">
   <meta property="og:description" content="Persona, rebuilt to run natively on your PC, with a GPU renderer up to 8× the PSP's resolution.">
-  <meta property="og:image" content="https://vvkamivv.github.io/persona-psp-recomp/img/infirmary.jpg">
+  <meta property="og:image" content="https://vvkamivv.github.io/persona-psp-recomp/img/battle-1920.jpg">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="preload" href="fonts/Jost.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
   <script>
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('motion');
+    // .motion: things may move. .dawn: the opening, on a visit that starts at the top (style.css).
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('motion', ...(location.hash ? [] : ['dawn']));
   </script>
 </head>
 <body>
@@ -39,7 +40,7 @@
       <div class="header-right">
         <a href="#status" class="dial" aria-label="Status">
           <span class="dial-sash">
-            <span class="moon" aria-hidden="true"><i></i></span>
+            <span class="moon m6" aria-hidden="true"><i></i></span>
             <span class="dial-readout" aria-hidden="true">
               <strong class="dial-frac">6/8</strong>
               <span class="dial-label">MOON</span>
@@ -55,42 +56,39 @@
 
   <main id="main">
     <section id="top" class="hero">
-      <div class="wrap hero-grid">
-        <div class="hero-head">
+      <div class="hero-grid">
+        <div class="hero-copy">
           <div class="hero-kicker-row">
             <span class="loc-plate">Shin Megami Tensei: Persona</span>
             <span class="disc-code">PSP · ULUS-10432</span>
           </div>
           <h1 class="hero-title"><span class="hl">Persona,</span> rebuilt to run natively on your PC</h1>
-        </div>
-
-        <div class="hero-text">
-          <p class="hero-lead">The 2009 PSP remake, recompiled ahead of time into a native program for Windows, Linux and macOS. No emulator in between, and a GPU renderer for sharper pictures. Playable from a new game through SEBEC.</p>
+          <p class="hero-lead">The 2009 PSP remake, recompiled ahead of time into a native program for Windows, Linux and macOS. No emulator in between, and a GPU renderer for sharper pictures. Playable from a new game through SEBEC, with a gamepad or the keyboard.</p>
 
           <div class="buttons">
             <a href="https://github.com/vVKamiVv/persona-psp-recomp/releases/latest" class="btn btn-gold" target="_blank" rel="noopener">Download</a>
             <a href="#download" class="btn psp-cmd">How setup works</a>
           </div>
-
-          <div class="psp-dialogue" role="note">
-            <div class="dlg-frame">
-              <div class="dlg-speaker">Before you start</div>
-              <p>You bring the game. No ISO, EBOOT, assets, keys or generated code are shared here: you choose your own disc image, and the launcher builds the game from it on your PC.</p>
-              <span class="dlg-chev" aria-hidden="true"></span>
-            </div>
-          </div>
         </div>
 
         <figure class="psp-screen hero-shot">
-          <a href="img/infirmary.jpg" class="screen-link" data-lightbox="0" data-cap="Ms. Saeko in the infirmary, St. Hermelin High.">
-            <img src="img/infirmary.jpg" width="1920" height="1088" alt="Ms. Saeko in St. Hermelin's infirmary, drawn at four times the PSP's resolution.">
+          <a href="img/battle.jpg" class="screen-link" data-lightbox="0" data-cap="A battle, with an HD texture pack for the menus and portraits." data-size="GPU · 8× · 3840×2176">
+            <img src="img/battle-1920.jpg" srcset="img/battle-1280.jpg 1280w, img/battle-1920.jpg 1920w, img/battle.jpg 3840w" sizes="(max-width: 1000px) 100vw, 57vw" width="3840" height="2176" fetchpriority="high" alt="A battle: a party of five faces three demons in green kimono on a dark tiled floor. The battle menu is on the left, the moon dial at 6 of 8 on the right, and the party's portraits with HP and SP bars run along the bottom.">
             <span class="zoom-hint" aria-hidden="true">Open full size</span>
           </a>
           <figcaption>
-            <span>Infirmary · St. Hermelin High</span>
-            <span class="readout">GPU · 4× · 1920×1088</span>
+            <span>A battle, with the <a href="https://gamebanana.com/mods/309876" target="_blank" rel="noopener">HD UI texture pack</a> by Karasu</span>
+            <span class="readout">GPU · 8× · 3840×2176</span>
           </figcaption>
         </figure>
+      </div>
+
+      <div class="psp-dialogue" role="note">
+        <div class="dlg-frame">
+          <div class="dlg-speaker">Before you start</div>
+          <p>You bring the game. No ISO, EBOOT, assets, keys or generated code are shared here: you choose your own disc image, and the launcher builds the game from it on your PC.</p>
+          <span class="dlg-chev" aria-hidden="true"></span>
+        </div>
       </div>
     </section>
 
@@ -112,12 +110,12 @@
             <p class="r-sub">Direct3D 12, Vulkan or Metal</p>
             <dl class="r-stats">
               <div><dt>Resolution</dt><dd>8<span>×</span></dd></div>
-              <div><dt>Anti-aliasing</dt><dd>4<span>×</span> MSAA</dd></div>
-              <div><dt>Frame rate</dt><dd>60<span>+</span></dd></div>
+              <div><dt>Anti-aliasing</dt><dd>8<span>×</span> MSAA</dd></div>
+              <div><dt>In-between frames</dt><dd>60<span>+</span> Hz</dd></div>
             </dl>
             <ul>
-              <li>8× with 4× MSAA holds 60 fps, with no dithering.</li>
-              <li>On displays above 60 Hz, in-between frames follow the game’s own camera.</li>
+              <li>Smooth gradients in place of the PSP’s dithering.</li>
+              <li>Floors and walls stay sharp into the distance (anisotropic filtering).</li>
               <li>PPSSPP texture packs, several at once.</li>
             </ul>
           </article>
@@ -134,9 +132,8 @@
               <div><dt>Title screens</dt><dd>1.000</dd></div>
             </dl>
             <ul>
-              <li>The PSP’s own resolution.</li>
-              <li>Matches PPSSPP across 78 scenes; title screens match exactly.</li>
-              <li>At 1× the GPU renderer draws what this one does.</li>
+              <li>Compared with PPSSPP over 78 scenes; 1 would be the same picture.</li>
+              <li>At 1× the GPU renderer draws the same picture, pixel for pixel.</li>
             </ul>
           </article>
         </div>
@@ -146,37 +143,71 @@
     <section id="gallery" class="band gallery-band">
       <div class="wrap">
         <div class="sec-head">
-          <h2>Screens</h2>
-          <p class="lead">Captured in the port with the GPU renderer at 4× · 1920×1088. Open one for the full size.</p>
+          <h2>One battle, up close</h2>
+          <p class="lead">A single frame from the port at 8×. Pick a command and look closer.</p>
+        </div>
+
+        <div class="closeup">
+          <div class="cmds" role="group" aria-label="Look closer at">
+            <button type="button" class="cmd" aria-pressed="true" data-view="0 0 3840" data-help="The whole battle: 3840×2176, eight times the PSP’s 480×272.">Screen</button>
+            <button type="button" class="cmd" aria-pressed="false" data-view="0 0 1300" data-help="The game’s own menu, with its lettering redrawn by an HD texture pack.">Menu</button>
+            <button type="button" class="cmd" aria-pressed="false" data-view="3060 0 780" data-help="The game counts its moon in eighths. This page counts the port’s progress the same way.">Moon</button>
+            <button type="button" class="cmd" aria-pressed="false" data-view="1070 1360 1440" data-help="Portraits, plates and bars shade smoothly. The PSP dithers them.">Party</button>
+            <button type="button" class="cmd" aria-pressed="false" data-view="980 610 1500" data-help="The sprites keep the pixels they were drawn with.">Sprites</button>
+            <button type="button" class="cmd" aria-pressed="false" data-view="2150 330 1690" data-help="The floor’s lines stay thin all the way to the far corner.">Floor</button>
+            <button type="button" class="cmd auto" aria-pressed="false">Auto</button>
+          </div>
+
+          <div class="stage-col">
+            <p class="help-line" aria-live="polite">The whole battle: 3840×2176, eight times the PSP’s 480×272.</p>
+            <figure class="psp-screen">
+              <div class="stage">
+                <img src="img/battle.jpg" width="3840" height="2176" loading="lazy" alt="The battle from the top of the page, in parts: its menu, moon dial, party, sprites and floor.">
+              </div>
+              <figcaption>
+                <a href="img/battle.jpg" data-open="0">Open full size</a>
+                <span class="readout stage-size">3840×2176</span>
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+
+        <div class="more-head">
+          <h3>Elsewhere in the game</h3>
+          <p>At 4×, with the game’s own textures and the PSP’s dithering left on.</p>
         </div>
 
         <div class="gallery">
-          <figure class="psp-screen gal-featured">
-            <a href="img/tree.jpg" class="screen-link" data-lightbox="1" data-cap="The save point: saves and Suspend work.">
-              <img src="img/tree.jpg" width="1920" height="1088" loading="lazy" alt="The party at the Agastya Tree, which says: Take care on your journey, young ones.">
+          <figure class="psp-screen">
+            <a href="img/infirmary.jpg" class="screen-link" data-lightbox="1" data-cap="Ms. Saeko in the infirmary, St. Hermelin High." data-size="GPU · 4× · 1920×1088">
+              <img src="img/infirmary.jpg" width="1920" height="1088" loading="lazy" alt="Ms. Saeko in St. Hermelin’s infirmary, with the dialogue box below.">
               <span class="zoom-hint" aria-hidden="true">Open full size</span>
             </a>
-            <figcaption><span>The save point: saves and Suspend work</span></figcaption>
+            <figcaption><span>St. Hermelin High</span></figcaption>
           </figure>
-
           <figure class="psp-screen">
-            <a href="img/reception.jpg" class="screen-link" data-lightbox="2" data-cap="Town: Mikage Hospital’s reception desk.">
+            <a href="img/reception.jpg" class="screen-link" data-lightbox="2" data-cap="Town: Mikage Hospital’s reception desk." data-size="GPU · 4× · 1920×1088">
               <img src="img/reception.jpg" width="1920" height="1088" loading="lazy" alt="The party at the reception desk of Mikage Hospital.">
               <span class="zoom-hint" aria-hidden="true">Open full size</span>
             </a>
-            <figcaption><span>Town: Mikage Hospital</span></figcaption>
+            <figcaption><span>Mikage Hospital</span></figcaption>
           </figure>
-
           <figure class="psp-screen">
-            <a href="img/sebec.jpg" class="screen-link" data-lightbox="3" data-cap="Dungeon map and party bars, SEBEC Building 1F.">
-              <img src="img/sebec.jpg" width="1920" height="1088" loading="lazy" alt="A first-person corridor in the SEBEC building, with the map and the party's HP and SP bars.">
+            <a href="img/sebec.jpg" class="screen-link" data-lightbox="3" data-cap="Dungeon map and party bars, SEBEC Building 1F." data-size="GPU · 4× · 1920×1088">
+              <img src="img/sebec.jpg" width="1920" height="1088" loading="lazy" alt="A first-person corridor in the SEBEC building, with the map and the party’s HP and SP bars.">
               <span class="zoom-hint" aria-hidden="true">Open full size</span>
             </a>
-            <figcaption><span>Dungeon map and party bars</span></figcaption>
+            <figcaption><span>SEBEC, with the map</span></figcaption>
           </figure>
-
+          <figure class="psp-screen has-petals">
+            <a href="img/tree.jpg" class="screen-link" data-lightbox="4" data-cap="The save point: saves and Suspend work." data-size="GPU · 4× · 1920×1088">
+              <img src="img/tree.jpg" width="1920" height="1088" loading="lazy" alt="The party at the Agastya Tree, which says: Take care on your journey, young ones.">
+              <span class="zoom-hint" aria-hidden="true">Open full size</span>
+            </a>
+            <figcaption><span>The save point</span></figcaption>
+          </figure>
           <figure class="psp-screen">
-            <a href="img/title.jpg" class="screen-link" data-lightbox="4" data-cap="Title screen.">
+            <a href="img/title.jpg" class="screen-link" data-lightbox="5" data-cap="Title screen." data-size="GPU · 4× · 1920×1088">
               <img src="img/title.jpg" width="1920" height="1088" loading="lazy" alt="The title screen.">
               <span class="zoom-hint" aria-hidden="true">Open full size</span>
             </a>
@@ -195,7 +226,7 @@
               <li><span class="moon m8" aria-hidden="true"><i></i></span>Full moon: works</li>
               <li><span class="moon m4" aria-hidden="true"><i></i></span>Half moon: works with limits</li>
               <li><span class="moon m0" aria-hidden="true"><i></i></span>New moon: not tested yet</li>
-              <li class="tested">Last tested Dec 10, 2026</li>
+              <li class="tested">Last tested Dec 12, 2026, on Windows 11</li>
             </ul>
           </div>
 
@@ -208,6 +239,22 @@
         </div>
 
         <ul class="status">
+          <li class="scard limits lead-card" data-state="limits">
+            <span class="moon" aria-hidden="true"><i></i></span>
+            <div class="sbody">
+              <h3><span>Story</span><small>With limits</small></h3>
+              <div class="bar" aria-hidden="true"><i></i></div>
+              <p>From a new game through SEBEC into the other world’s St. Hermelin, the Velvet Room included.</p>
+            </div>
+          </li>
+          <li class="scard untested" data-state="untested">
+            <span class="moon" aria-hidden="true"><i></i></span>
+            <div class="sbody">
+              <h3><span>The rest of the game</span><small>Not tested</small></h3>
+              <div class="bar" aria-hidden="true"><i></i></div>
+              <p>Nothing past the other world’s St. Hermelin has been tested yet.</p>
+            </div>
+          </li>
           <li class="scard works" data-state="works">
             <span class="moon" aria-hidden="true"><i></i></span>
             <div class="sbody">
@@ -222,22 +269,6 @@
               <h3><span>Boot, title and menus</span><small>Works</small></h3>
               <div class="bar" aria-hidden="true"><i></i></div>
               <p>In a window and full screen.</p>
-            </div>
-          </li>
-          <li class="scard limits" data-state="limits">
-            <span class="moon" aria-hidden="true"><i></i></span>
-            <div class="sbody">
-              <h3><span>Story</span><small>With limits</small></h3>
-              <div class="bar" aria-hidden="true"><i></i></div>
-              <p>From a new game through SEBEC into the other world’s St. Hermelin, the Velvet Room included.</p>
-            </div>
-          </li>
-          <li class="scard untested" data-state="untested">
-            <span class="moon" aria-hidden="true"><i></i></span>
-            <div class="sbody">
-              <h3><span>The rest of the game</span><small>Not tested</small></h3>
-              <div class="bar" aria-hidden="true"><i></i></div>
-              <p>Reports are welcome.</p>
             </div>
           </li>
           <li class="scard works" data-state="works">
@@ -269,7 +300,7 @@
             <div class="sbody">
               <h3><span>Music, sound and movies</span><small>Works</small></h3>
               <div class="bar" aria-hidden="true"><i></i></div>
-              <p>Everything heard and seen so far plays.</p>
+              <p>All of it plays, as far as the story has been tested. The Sound screen sets a volume for each and turns the echo off.</p>
             </div>
           </li>
           <li class="scard limits" data-state="limits">
@@ -277,7 +308,7 @@
             <div class="sbody">
               <h3><span>Mods</span><small>With limits</small></h3>
               <div class="bar" aria-hidden="true"><i></i></div>
-              <p>Texture packs, replacement files and .xdelta patches, EBOOT and disc mods included, several at once; tried with GameBanana mods, not played through.</p>
+              <p>Texture packs, replacement files and .xdelta patches, several at once, from the launcher’s GameBanana screen. No mod has been played through yet.</p>
             </div>
           </li>
           <li class="scard works" data-state="works">
@@ -342,14 +373,14 @@
             <span class="moon m6" aria-hidden="true"><i></i></span>
             <div>
               <div class="step-head"><span class="step-num">Step 3 of 4</span><em>Build</em></div>
-              <p>The launcher recompiles the game’s code to C and builds it on your PC with the compiler it ships. Nothing from the game is downloaded.</p>
+              <p>The launcher recompiles the game’s code to C and builds it on your PC with the compiler it ships, in about a minute. Nothing from the game is downloaded.</p>
             </div>
           </li>
           <li class="step-card">
             <span class="moon m8" aria-hidden="true"><i></i></span>
             <div>
               <div class="step-head"><span class="step-num">Step 4 of 4</span><em>Play</em></div>
-              <p>Pick a resolution, anti-aliasing and mods on the launcher’s screens, then press Play.</p>
+              <p>Set the resolution, anti-aliasing, sound and mods, then press Play. For dungeons you can also set a steady 20, 30 or 60 frames a second, and how many steps you walk before a battle can start.</p>
             </div>
           </li>
         </ol>
@@ -366,7 +397,7 @@
           </div>
           <div>
             <dt>Can I play it start to finish?</dt>
-            <dd>Not tested yet. The opening chapters through SEBEC work; the rest of the story hasn’t been tried.</dd>
+            <dd>Not tested yet. It works from a new game through SEBEC into the other world’s St. Hermelin; the rest hasn’t been tried.</dd>
           </div>
           <div>
             <dt>Why recompile instead of emulate?</dt>
@@ -378,7 +409,7 @@
           </div>
           <div>
             <dt>Which mods work?</dt>
-            <dd>Texture packs, replacement files and .xdelta patches, as <a href="https://gamebanana.com/games/12961" target="_blank" rel="noopener">GameBanana</a>’s Persona mods come. Mods that change the game’s code are built in when the launcher builds the game, several together; cheats and PSP plugins don’t work yet.</dd>
+            <dd>Texture packs, replacement files and .xdelta patches, which is how the Persona mods on <a href="https://gamebanana.com/games/12961" target="_blank" rel="noopener">GameBanana</a> come. A mod that changes the game’s code is built into the game: switch it on, then press Build again. Cheats and PSP plugins don’t work yet.</dd>
           </div>
         </dl>
       </div>
@@ -387,7 +418,7 @@
     <section class="follow">
       <div class="wrap follow-inner">
         <div class="follow-copy">
-          <h2>Past SEBEC, the game is untested</h2>
+          <h2>Help test the rest of the game</h2>
           <p>Play further, or on Linux or a Mac, and report what breaks on GitHub, with the area and what you were doing. Star the repository for release news.</p>
         </div>
         <div class="buttons">
@@ -405,6 +436,7 @@
         <p>A fan project, not affiliated with or endorsed by Atlus or SEGA. Shin Megami Tensei: Persona is their trademark. No game data is distributed here; the screenshots were captured in the port.</p>
       </div>
       <nav class="footer-nav" aria-label="Footer">
+        <a class="hub" href="https://vvkamivv.github.io/">TruEKami, the hub</a>
         <a href="https://github.com/vVKamiVv/persona-psp-recomp" target="_blank" rel="noopener">GitHub</a>
         <a href="https://github.com/vVKamiVv/persona-psp-recomp/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
         <a href="https://github.com/vVKamiVv/persona-psp-recomp/blob/main/docs/research.md" target="_blank" rel="noopener">Research log</a>
@@ -419,9 +451,9 @@
     <div class="lb-backdrop" data-close></div>
     <div class="lb-dialog">
       <div class="lb-bar">
-        <span class="readout" id="lb-count">1 / 5</span>
+        <span class="readout" id="lb-count" aria-live="polite">1 / 6</span>
         <div class="lb-actions">
-          <a class="lb-raw" id="lb-raw" href="img/infirmary.jpg" target="_blank" rel="noopener">Raw image</a>
+          <a class="lb-raw" id="lb-raw" href="img/battle.jpg" target="_blank" rel="noopener">Raw image</a>
           <button type="button" class="lb-btn" id="lb-prev" aria-label="Previous screenshot">‹</button>
           <button type="button" class="lb-btn" id="lb-next" aria-label="Next screenshot">›</button>
           <button type="button" class="lb-btn lb-close" id="lb-close" aria-label="Close">✕</button>
@@ -431,12 +463,13 @@
         <img id="lb-img" alt="">
       </div>
       <div class="lb-foot">
-        <span id="lb-cap"></span>
-        <span class="readout">GPU · 4× · 1920×1088</span>
+        <span id="lb-cap" aria-live="polite"></span>
+        <span class="readout" id="lb-size">GPU · 8× · 3840×2176</span>
       </div>
     </div>
   </div>
 
+  <script src="fx.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
