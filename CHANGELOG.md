@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **`.7z` mods with a file that points outside the mod's folder now install.** Such a file could stop the whole mod
+  with a checksum error. It is now left out and the rest is installed, as with a `.zip`.
+
+### Security
+
+- **`.7z` unpacker updated** (`sevenz-rust2` 0.30.0). The old version had a known flaw that let an archive write
+  outside its folder (RUSTSEC-2026-0624). The launcher checks every file name itself, so it was not affected.
+
 ## v0.3.7 (2026-12-24)
 
 ### Added
