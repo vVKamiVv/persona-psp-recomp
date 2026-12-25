@@ -341,7 +341,11 @@ impl Budget {
 
     /// Writes one file, refusing it once the mod as a whole passes the limit.
     fn write<R: std::io::Read + ?Sized>(&mut self, from: &mut R, path: &Path) -> std::io::Result<()> {
-        let n = std::io::copy(&mut std::io::Read::take(from, self.bytes + 1), &mut fs::File::create(path)?)?;
+        self.copy(from, &mut fs::File::create(path)?)
+    }
+
+    fn copy<R: std::io::Read + ?Sized>(&mut self, from: &mut R, to: &mut impl std::io::Write) -> std::io::Result<()> {
+        let n = std::io::copy(&mut std::io::Read::take(from, self.bytes + 1), to)?;
         self.bytes = self.bytes.checked_sub(n).ok_or_else(|| std::io::Error::other("This mod unpacks to more than 8 GB."))?;
         Ok(())
     }
@@ -368,9 +372,16 @@ fn unzip(archive: &Path, to: &Path, mut budget: Budget) -> Result<(), String> {
 }
 
 fn un7z(archive: &Path, to: &Path, mut budget: Budget) -> Result<(), String> {
-    sevenz_rust2::decompress_file_with_extract_fn(archive, to, |entry, reader, _| {
+    let mut archive = sevenz_rust2::ArchiveReader::open(archive, sevenz_rust2::Password::empty()).map_err(|e| e.to_string())?;
+    // Not through the package's own `decompress` functions: they refuse the whole archive for one bad name, where
+    // `inside` leaves that file out or renames it.
+    let unpacked = archive.for_each_entries(|entry, reader| {
         budget.entry()?;
-        let Some(path) = inside(to, entry.name()) else { return Ok(true) };
+        let Some(path) = inside(to, entry.name()) else {
+            // The package unpacks what is left unread, so a file left out counts too: a huge one would take minutes.
+            budget.copy(reader, &mut std::io::sink())?;
+            return Ok(true);
+        };
         if entry.is_directory() {
             fs::create_dir_all(&path)?;
         } else {
@@ -380,8 +391,8 @@ fn un7z(archive: &Path, to: &Path, mut budget: Budget) -> Result<(), String> {
             budget.write(reader, &path)?;
         }
         Ok(true)
-    })
-    .map_err(|e| e.to_string())
+    });
+    unpacked.map_err(|e| e.to_string())
 }
 
 fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
@@ -561,6 +572,31 @@ mod tests {
         let err = unzip(&zip_path, &home.join("out2"), Budget { bytes: 10_000, entries: 1 }).unwrap_err();
         assert!(err.contains("too many files"), "two entries past one: {err}");
         assert!(unzip(&zip_path, &home.join("out3"), Budget { bytes: 1200, entries: 2 }).is_ok(), "exactly the budget fits");
+    }
+
+    #[test]
+    fn a_7z_leaves_out_bad_names_and_keeps_the_rest() {
+        let home = temp("7z");
+        let archive = home.join("mod.7z");
+        let mut writer = sevenz_rust2::ArchiveWriter::create(&archive).unwrap();
+        // One solid block: every file after a skipped one depends on it being read past.
+        let files = [("../evil.bin", 1u8), ("sdata/com1.bin", 2), ("sdata/good.bin", 3)];
+        let entries = files.iter().map(|(name, _)| sevenz_rust2::ArchiveEntry::new_file(name)).collect();
+        let contents = files.iter().map(|(_, byte)| std::io::Cursor::new(vec![*byte; 600]).into()).collect();
+        writer.push_archive_entries(entries, contents).unwrap();
+        writer.finish().unwrap();
+
+        let out = home.join("out");
+        un7z(&archive, &out, Budget { bytes: 1800, entries: 3 }).unwrap();
+        assert!(!home.join("evil.bin").exists(), "a name that leaves the folder is not written");
+        assert_eq!(fs::read(out.join("sdata").join("_com1.bin")).unwrap(), [2; 600]);
+        assert_eq!(fs::read(out.join("sdata").join("good.bin")).unwrap(), [3; 600]);
+
+        let err = un7z(&archive, &home.join("out2"), Budget { bytes: 1700, entries: 3 }).unwrap_err();
+        assert!(err.contains("more than 8 GB"), "1800 bytes, the file left out included, past 1700: {err}");
+        let err = un7z(&archive, &home.join("out3"), Budget { bytes: 1800, entries: 2 }).unwrap_err();
+        assert!(err.contains("too many files"), "three entries past two: {err}");
+        let _ = fs::remove_dir_all(&home);
     }
 
     #[test]
