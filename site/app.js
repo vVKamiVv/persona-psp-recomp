@@ -2,6 +2,8 @@
   'use strict';
 
   const motion = document.documentElement.classList.contains('motion');
+  const fx = window.PersonaFx || {}; // fx.js: decoration only, may be missing
+  setTimeout(() => document.documentElement.classList.remove('dawn'), 2400); // the opening is over
 
   /* Moon dial: phase in eighths, computed from the status list.
      With motion it steps from new moon up to the phase; otherwise it shows the phase at once. */
@@ -49,7 +51,9 @@
     });
   });
 
-  /* Status bars fill when the list scrolls into view */
+  statusRows.forEach((row, i) => row.style.setProperty('--n', i));
+
+  /* The moons turn and the bars fill when the list scrolls into view */
   const statusList = document.querySelector('.status');
   if (statusList) {
     if (motion && 'IntersectionObserver' in window) {
@@ -75,6 +79,7 @@
   const lbCap = document.getElementById('lb-cap');
   const lbCount = document.getElementById('lb-count');
   const lbRaw = document.getElementById('lb-raw');
+  const lbSize = document.getElementById('lb-size');
   const lbPrev = document.getElementById('lb-prev');
   const lbNext = document.getElementById('lb-next');
   const lbClose = document.getElementById('lb-close');
@@ -85,12 +90,18 @@
       idx: Number(el.dataset.lightbox),
       href: el.getAttribute('href'),
       cap: el.dataset.cap || '',
+      size: el.dataset.size || '',
       alt: el.querySelector('img')?.getAttribute('alt') || '',
     }))
     .sort((a, b) => a.idx - b.idx);
 
   let current = 0;
   let lastFocused = null;
+
+  function turn(step) {
+    render(current + step);
+    fx.turned?.(lb.querySelector('.lb-media'), current, items.length, step < 0);
+  }
 
   function render(index) {
     current = (index + items.length) % items.length;
@@ -100,6 +111,7 @@
     lbCap.textContent = item.cap;
     lbCount.textContent = `${current + 1} / ${items.length}`;
     lbRaw.href = item.href;
+    lbSize.textContent = item.size;
   }
 
   function open(index, trigger) {
@@ -110,6 +122,7 @@
     background.forEach((el) => (el.inert = true));
     document.body.classList.add('lb-open');
     lbClose.focus();
+    fx.opened?.(lb.querySelector('.lb-dialog'), trigger, current, items.length);
   }
 
   function close() {
@@ -118,19 +131,21 @@
     background.forEach((el) => (el.inert = false));
     document.body.classList.remove('lb-open');
     if (lastFocused && typeof lastFocused.focus === 'function') lastFocused.focus();
+    fx.closed?.();
   }
 
-  triggers.forEach((el) => {
+  // a [data-open] link opens a capture that another part of the page holds
+  [...triggers, ...document.querySelectorAll('[data-open]')].forEach((el) => {
     el.addEventListener('click', (e) => {
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
       e.preventDefault();
-      open(Number(el.dataset.lightbox), el);
+      open(Number(el.dataset.lightbox ?? el.dataset.open), el);
     });
   });
 
   if (lb) {
-    lbPrev.addEventListener('click', () => render(current - 1));
-    lbNext.addEventListener('click', () => render(current + 1));
+    lbPrev.addEventListener('click', () => turn(-1));
+    lbNext.addEventListener('click', () => turn(1));
     lbClose.addEventListener('click', close);
     lb.querySelectorAll('[data-close]').forEach((el) => el.addEventListener('click', close));
 
@@ -150,12 +165,73 @@
     });
   }
 
+  /* The battle up close: each command moves the view to a part of the one capture.
+     data-view is that part's left edge, top edge and width, in the capture's own pixels. */
+  const stage = document.querySelector('.stage');
+  if (stage) {
+    const FULL = 3840;
+    const img = stage.querySelector('img');
+    const views = Array.from(document.querySelectorAll('.cmd[data-view]'));
+    const auto = document.querySelector('.cmd.auto');
+    const help = document.querySelector('.help-line');
+    const size = document.querySelector('.stage-size');
+    let tour = 0;
+    let used = false;
+
+    // quiet: the view moved by itself, so a screen reader is not told
+    const look = (btn, quiet) => {
+      help.setAttribute('aria-live', quiet ? 'off' : 'polite');
+      const [x, y, w] = btn.dataset.view.split(' ').map(Number);
+      img.style.transform = `scale(${FULL / w}) translate(${(-100 * x) / FULL}%, ${(-100 * y) / 2176}%)`;
+      views.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+      help.textContent = btn.dataset.help;
+      size.textContent = w === FULL ? '3840×2176' : `${w}×${Math.round((w * 272) / 480)} of 3840×2176`;
+    };
+    const stop = () => {
+      clearInterval(tour);
+      tour = 0;
+      auto.setAttribute('aria-pressed', 'false');
+    };
+    views.forEach((btn) => btn.addEventListener('click', () => {
+      used = true;
+      stop();
+      look(btn);
+    }));
+    // Auto goes round all of them once, as the game's own Auto fights the round for you, and ends where it began
+    auto.addEventListener('click', () => {
+      used = true;
+      if (tour) return stop();
+      let left = views.length;
+      const next = () => {
+        const i = views.findIndex((b) => b.getAttribute('aria-pressed') === 'true');
+        look(views[(i + 1) % views.length], true);
+        left -= 1;
+        if (!left) stop();
+      };
+      auto.setAttribute('aria-pressed', 'true');
+      tour = setInterval(next, 3600);
+      return next();
+    });
+    document.querySelector('.cmds').addEventListener('keydown', (e) => {
+      const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      const all = [...views, auto];
+      all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus();
+    });
+    // fx.js has drawn the whole picture: go and look at the party, unless the visitor was quicker
+    stage.addEventListener('drawn', () => {
+      if (!used) look(views[3], true);
+    });
+  }
+
   /* Mobile menu */
   const menuBtn = document.getElementById('menu-toggle');
   const mainNav = document.getElementById('main-nav');
   const setMenu = (open) => {
     mainNav.classList.toggle('open', open);
     menuBtn.setAttribute('aria-expanded', String(open));
+    if (open) mainNav.querySelector('a').focus(); // the links come before the button in the page
   };
   if (menuBtn && mainNav) {
     menuBtn.addEventListener('click', () => setMenu(!mainNav.classList.contains('open')));
@@ -165,8 +241,8 @@
   window.addEventListener('keydown', (e) => {
     if (lb && !lb.hidden) {
       if (e.key === 'Escape') close();
-      else if (e.key === 'ArrowLeft') render(current - 1);
-      else if (e.key === 'ArrowRight') render(current + 1);
+      else if (e.key === 'ArrowLeft') turn(-1);
+      else if (e.key === 'ArrowRight') turn(1);
       return;
     }
     if (e.key === 'Escape' && mainNav && mainNav.classList.contains('open')) {
