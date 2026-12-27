@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## v0.3.8 (2026-12-27)
+
+### Added
+
+- **System requirements for RecompLauncher.** The game's RecompLauncher page now shows minimum and recommended
+  specs for Windows, Linux and macOS, including the graphics API each system uses.
 
 ### Fixed
 
