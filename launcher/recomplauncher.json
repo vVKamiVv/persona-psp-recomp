@@ -183,8 +183,53 @@
     "2": "Persona isn't set up yet. Set it up again on the game's page."
   },
   "system": {
-    "windows": { "version": "10" },
-    "linux": { "glibc": "2.35" },
-    "macos": { "version": "11" }
+    "windows": {
+      "version": "10",
+      "graphics": { "d3d12": "11_0" },
+      "minimum": {
+        "os": "Windows 10 or 11 (64-bit)",
+        "gpu": "Direct3D 12 (Shader Model 6.0) or Vulkan 1.0 GPU, e.g. GeForce GTX 900, Radeon RX 400 or Intel HD 510 (falls back to software rendering at 480×272)"
+      },
+      "recommended": {
+        "gpu": "Direct3D 12 or Vulkan GPU with 2 GB VRAM (4 GB for 8× with 8× MSAA and texture packs), e.g. GeForce GTX 1050, Radeon RX 560 or Intel Iris Xe"
+      }
+    },
+    "linux": {
+      "glibc": "2.35",
+      "graphics": { "vulkan": "1.0" },
+      "minimum": {
+        "os": "64-bit Linux with glibc 2.35 or newer (Ubuntu 22.04, SteamOS)",
+        "gpu": "Vulkan 1.0 GPU, e.g. GeForce GTX 600, Radeon HD 7750 or Intel HD 510"
+      },
+      "recommended": {
+        "gpu": "Vulkan GPU with 2 GB VRAM (4 GB for 8× with 8× MSAA and texture packs), e.g. GeForce GTX 1050, Radeon RX 560 or Intel Iris Xe"
+      }
+    },
+    "macos": {
+      "version": "11",
+      "graphics": { "metal": "2.1" },
+      "minimum": {
+        "os": "macOS 11 or newer",
+        "cpu": "Apple Silicon (M1 or newer); Intel Macs are not supported",
+        "gpu": "Apple Silicon integrated GPU (Metal)",
+        "ram": "8 GB"
+      },
+      "recommended": {
+        "cpu": "Apple Silicon (M1 or newer)",
+        "gpu": "Apple Silicon integrated GPU (Metal)",
+        "ram": "8 GB"
+      }
+    },
+    "minimum": {
+      "cpu": "Any 64-bit dual-core x86-64 processor",
+      "ram": "4 GB",
+      "storage": "2 GB (about 1.4 GB on Windows and macOS)"
+    },
+    "recommended": {
+      "cpu": "64-bit quad-core x86-64 processor (faster first-run build)",
+      "ram": "8 GB",
+      "storage": "4 GB (extra room for disc mods and texture packs)"
+    },
+    "notes": "First-run setup builds the game from your own US PSP disc image (ULUS-10432) and keeps a copy of it (~0.8 GB). Disc mods keep a patched copy of the image alongside it. On Windows, the game falls back to 480×272 software rendering if no GPU backend starts."
   }
 }

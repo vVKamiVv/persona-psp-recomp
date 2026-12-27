@@ -32,12 +32,25 @@ whose fixes are offered upstream ([#43](https://github.com/sp00nznet/psprecomp/p
      Privacy & Security.
 
    [RecompLauncher](https://recomplauncher.com/game/persona-psp-recomp) can install it too.
-2. On **Setup**, choose your `.iso` of the US release (ULUS-10432). The game is built in about a minute.
+2. On **Setup**, choose your `.iso` of the US release (ULUS-10432). The launcher builds the game in about a minute.
 3. Press **Play**.
 
-Needs 64-bit Windows 10 or later, a Linux with glibc 2.35 or later (Ubuntu 22.04, SteamOS) or macOS 11 or later,
-and about 1.4 GB of disk space. Saves and settings are kept in `%APPDATA%\Persona PSP Recomp` on Windows (also
-after uninstalling), `~/.local/share/persona-psp-recomp` on Linux and
+**System requirements.** Allow 2 GB of free disk space (about 1.4 GB on Windows and macOS), or 4 GB for disc mods
+and texture packs. Setup keeps a copy of the disc image (about 0.8 GB).
+
+- **Windows:** 64-bit Windows 10 or 11, a dual-core x86-64 CPU (quad-core recommended), 4 GB of RAM (8 GB
+  recommended), and a Direct3D 12 or Vulkan 1.0 GPU. The game falls back to 480×272 software rendering if no GPU
+  backend starts.
+- **Linux:** 64-bit Linux with glibc 2.35 or later (Ubuntu 22.04, SteamOS), a dual-core x86-64 CPU (quad-core
+  recommended), 4 GB of RAM (8 GB recommended), and a Vulkan 1.0 GPU.
+- **macOS:** macOS 11 or later on Apple Silicon (M1 or newer) with 8 GB of RAM and Metal. Intel Macs are not
+  supported.
+
+For higher settings on Windows and Linux, a GPU with 2 GB of video memory (VRAM) is recommended (4 GB for 8× scale
+with 8× anti-aliasing and texture packs).
+
+**Saves and settings.** The launcher stores them in `%APPDATA%\Persona PSP Recomp` on Windows (kept after
+uninstalling), `~/.local/share/persona-psp-recomp` on Linux, and
 `~/Library/Application Support/Persona PSP Recomp` on macOS.
 
 **Mods** from [GameBanana](https://gamebanana.com/games/12961): the launcher's GameBanana screen lists Persona's
@@ -46,10 +59,10 @@ launcher opens the link in your browser, and an **Add** button puts the file in 
 can also add a `.zip`, `.7z` or folder on the Mods screen. Texture packs, replacement files and `.xdelta` patches
 work. Each mod is a folder in `mods` beside the saves (under RecompLauncher, its "Open Mods Folder"). On the Mods
 screen, the arrows set which mod wins when two change the same file (the higher one), and the bin icon deletes a
-mod for good. Installing or adding a mod that is already there replaces it. Several EBOOT mods can be built in
+mod for good. Installing or adding a mod that is already there replaces it. Several EBOOT (game program) mods can be built in
 together; where two change the same part of the game's code, the higher one keeps it, and the Mods screen says so.
 
-Mods that patch the game's program (its EBOOT) or the whole disc image are built into the game during setup. Each
+Mods that patch the game's program (EBOOT) or the whole disc image are built into the game during setup. Each
 starts switched off. Turning it on shows a warning, because the mod's code runs on your PC with your account's
 rights. After switching one on or off, press **Build again** on the Mods screen before you play. When a mod has
 several patches for the same file, such as one per frame rate, pick the one you want in the list under it. A disc
@@ -71,7 +84,7 @@ choice applies the next time you press Play. The idea comes from Megaflan's
 40 frames a second, unevenly; the choices are a steady 30, 20 like the PlayStation original, or 60. The game moves
 a set step each frame, so 60 also doubles the walking speed. The idea comes from Quantum_Dog's
 [Persona 1 FPS mod](https://gamebanana.com/mods/534851); this setting uses none of its files. The mod itself can
-now be built into the game as an EBOOT mod, but that has not been tested.
+be built into the game as an EBOOT mod, but that has not been tested.
 
 **Sound** has its own screen in the launcher, with sliders for the overall volume, music, sound effects and movies.
 You can also turn off the echo on effects. If the sound crackles, try the larger sound buffer; everything is then
