@@ -1,7 +1,8 @@
 """A minimal client for PPSSPP's WebSocket debugger (standard library only).
 
-PPSSPP serves it at ws://127.0.0.1:PORT/debugger when started with
-`PPSSPPHeadless.exe game.iso --debugger=PORT`. Requests and replies are JSON
+PPSSPP's GUI build serves it at ws://127.0.0.1:PORT/debugger with
+RemoteDebuggerOnStartup = True and RemoteISOPort = PORT in ppsspp.ini; the headless
+build can't on Windows (docs/running.md, "Comparing with PPSSPP"). Requests and replies are JSON
 objects named by "event"; the method list is in PPSSPP's
 Core/Debugger/WebSocket/*.cpp. Besides replies, PPSSPP sends unsolicited
 events (cpu.stepping, cpu.resume, log, game.start, ...), which `recv` returns

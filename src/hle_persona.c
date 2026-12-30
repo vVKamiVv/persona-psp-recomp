@@ -130,8 +130,8 @@ static void hle_ReferEventFlagStatus(void) {
  * game's vblank waits instead stalled loading: threads wait on that flag while
  * the main thread is not drawing. So the handler is registered behind a gate at
  * a host-only address, and the gate passes at most one call per 1/59.94 s of host
- * time, the vblank rate on hardware. psprecomp still does the delivery and the
- * enable/release bookkeeping. */
+ * time (virtual time in headless runs), the vblank rate on hardware. psprecomp
+ * still does the delivery and the enable/release bookkeeping. */
 #define VBLANK_INTR   30
 #define VBLANK_GATE   0x0FFF0000u            /* outside RAM; only the dispatch table knows it */
 #define VBLANK_US     16683u
@@ -333,7 +333,8 @@ static void hle_SasGetGrain(void)       { psp_ret(g_sas_grain); }
 static void hle_SasSetGrain(void)       { g_sas_grain = psp_arg(1); psp_ret(0); }
 static void hle_SasGetOutputmode(void)  { psp_ret(g_sas_outputmode); }
 static void hle_SasSetOutputmode(void)  { g_sas_outputmode = psp_arg(1); psp_ret(0); }
-/* shortcut: reports every voice silent; read real envelopes once psprecomp's sascore exposes them. */
+/* shortcut: reports every voice silent; read the real heights, as psprecomp's __sceSasGetEnvelopeHeight
+ * (sascore.c) does for one voice, if the game turns out to need them. */
 static void hle_SasGetAllEnvelopeHeights(void) {
     uint32_t heights = psp_arg(1);
     for (uint32_t i = 0; i < 32; i++) psp_write32(heights + i * 4, 0);

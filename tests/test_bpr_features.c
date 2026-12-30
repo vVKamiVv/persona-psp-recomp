@@ -31,8 +31,7 @@
 #define TEXF   0x08910000u      /* frame 8's textures, 0x2000 apart */
 #define TEXM   0x08940000u      /* frame 21's levels, 0x1000 apart */
 #define FRAMES 26
-/* primitives left to the software: none from BaiserPortableRenderer 0.2.0 (ab6e0f2); 0.1.x leaves frames 23 and
- * 25's */
+/* primitives left to the software: none from BaiserPortableRenderer 0.2.0; 0.1.x leaves frames 23 and 25's */
 #define SOFT   (strncmp(BPR_VERSION, "0.1.", 4) == 0 ? 2 : 0)
 #define ZBUF   0x04088000u
 #define FB16   0x04100000u      /* the 16-bit framebuffers */
@@ -320,7 +319,7 @@ int main(void) {
     bpr_backend.present(FB, 512, 3);
 
     /* 6: the doubled-alpha blend factors (2 * As, 1 - 2 * As on either side; 2 * Ad
-     * and 1 - 2 * Ad, which the software draws), over bands of destination alpha. */
+     * and 1 - 2 * Ad, which the renderer blends in its shader), over bands of destination alpha. */
     for (int b = 0; b < 4; b++) {
         psp_draw_state c = base();
         c.clear = c.clear_color = c.clear_alpha = 1;
@@ -638,9 +637,9 @@ int main(void) {
     bpr_backend.present(FB, 512, 3);
 
     /* 19: depth the GPU wrote, read as a 565 texture through VRAM's linear-depth mirror
-     * (0x04600000 on): the renderer copies its depth back to VRAM first, which with
-     * BPR_CHECK it compares with the software's (counted in the report). Depths run 64 a
-     * pixel from a whole number, so no pixel lies near a rounding step. */
+     * (0x04600000 on): the renderer builds the texture on the GPU where it can, and with
+     * BPR_CHECK also copies the depth back and compares it with the software's (counted
+     * in the report). Depths run 64 a pixel from a whole number, so no pixel lies near a rounding step. */
     {
         psp_draw_state c = base();
         c.clear = c.clear_color = c.clear_alpha = c.clear_depth = 1;
@@ -667,7 +666,7 @@ int main(void) {
         t.tex_bw = t.tex_w = t.tex_h = 512;
         t.tex_fmt = PSP_TPSM_565;
         t.tex_func = 3;
-        psp_mem_vram_quiet(+1);             /* as the GE draws: the renderer's own read copies depth back */
+        psp_mem_vram_quiet(+1);             /* as the GE draws: the renderer handles its own reads of VRAM */
         sprite(&t, 0, 0, 480, 272, 0, 0, 480, 272, 0xFFFFFFFF);
         psp_mem_vram_quiet(-1);
     }
@@ -921,8 +920,8 @@ int main(void) {
                 failures++;
             }
         }
-        /* What the renderer copied back to VRAM (frame 16's target and frame 20's palette,
-         * frame 19's depth), each like the software's. */
+        /* What the renderer copied back to VRAM (pictures and depth, for the frames above and
+         * read_back), each like the software's. */
         unsigned long long copies, cmiss, zcopies, zmiss;
         if ((m = strstr(line, "runs read their target; ")) != NULL &&
             sscanf(m, "runs read their target; %llu pictures copied back to VRAM (%llu pixels unlike the software's); "

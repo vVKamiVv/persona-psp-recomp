@@ -5,8 +5,8 @@
 The port keeps plain files plus PARAM.BIN (the game's sfoParam: title[0x80],
 savedataTitle[0x80], detail[0x400], parental level). PPSSPP wants a PARAM.SFO;
 one without SAVEDATA_PARAMS reads as unencrypted (SavedataParam::GetSaveCryptMode
-returns 0), so the data files are copied as they are. The other direction, PPSSPP's
-encrypted saves into the port, is not possible yet.
+returns 0), so the data files are copied as they are. PERSONA_IMPORT_PPSSPP does the
+other direction, PPSSPP's encrypted saves into the port (src/ppsspp_save.c).
 """
 import os
 import shutil

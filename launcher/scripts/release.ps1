@@ -14,7 +14,7 @@
   4. Every file that goes out is searched for this PC's user name and folders; any hit stops the release.
   5. The Setup is signed for the updater with the key in -KeyDir (updater.key and updater.key.password, read into
      environment variables for the signing command only and never printed), and latest.json is written for the
-     GitHub release v<version> with that version's section of CHANGELOG.md as its notes.
+     GitHub release v<version>, its notes the bold headlines of that version's CHANGELOG.md section and a link.
   6. Persona-<version>-windows-x64.zip is Persona.exe, setup\, recomplauncher.json, LICENSE and THIRD-PARTY.txt:
      what RecompLauncher installs (it runs no installers), and a portable copy when unzipped by hand.
 
@@ -52,7 +52,7 @@ function Invoke-Native([string] $What, [scriptblock] $Block) {
 
 $manifest = [IO.File]::ReadAllText((Join-Path $root "launcher\Cargo.toml"))
 $version = [regex]::Match($manifest, '(?m)^version\s*=\s*"([^"]+)"').Groups[1].Value
-# the notes of latest.json: the "## v<version>" section of the changelog, checked before the long build
+# the "## v<version>" section of the changelog, which latest.json's notes are made from: checked before the long build
 $section = [regex]::Match([IO.File]::ReadAllText((Resolve-Path -LiteralPath $NotesFile)), "(?ms)^## v$([regex]::Escape($version))\b[^\n]*\n(.*?)(?=^## |\z)")
 if (-not $section.Success) { throw "$NotesFile has no '## v$version' section for the version in launcher\Cargo.toml." }
 $key = Join-Path $KeyDir "updater.key"

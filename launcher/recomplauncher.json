@@ -228,8 +228,8 @@
     "recommended": {
       "cpu": "64-bit quad-core x86-64 processor (faster first-run build)",
       "ram": "8 GB",
-      "storage": "4 GB (extra room for disc mods and texture packs)"
+      "storage": "4 GB (extra room for texture packs)"
     },
-    "notes": "First-run setup builds the game from your own US PSP disc image (ULUS-10432) and keeps a copy of it (~0.8 GB). Disc mods keep a patched copy of the image alongside it. On Windows, the game falls back to 480×272 software rendering if no GPU backend starts."
+    "notes": "First-run setup builds the game from your own US PSP disc image (ULUS-10432) and keeps a copy of it (~0.8 GB). On Windows, the game falls back to 480×272 software rendering if no GPU backend starts."
   }
 }

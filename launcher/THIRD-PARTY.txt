@@ -8,12 +8,14 @@ The port itself and its launcher: MIT, see LICENSE.
 
 In the setup kit (setup\)
 -------------------------
+The file names below are the Windows kit's; what differs on Linux and macOS is listed after them.
+
 zig 0.17.1 (setup\zig) - MIT, setup\zig\LICENSE. https://ziglang.org
   Inside it: Clang, LLD, libc++, libc++abi, libunwind and compiler-rt from the LLVM Project (Apache-2.0 WITH
   LLVM-exception, https://llvm.org/LICENSE.txt), and the mingw-w64 headers and C runtime (permissive licences,
   mostly ZPL-2.1 and public domain, https://www.mingw-w64.org).
 psprecomp (setup\include, setup\lib\libpsprecomp.a, setup\allegrexrecomp.exe) - MIT, Copyright (c) 2026 sp00nznet.
-  https://github.com/sp00nznet/psprecomp
+  https://github.com/sp00nznet/psprecomp, through the port's fork https://github.com/vVKamiVv/psprecomp
 FFmpeg 4.4.5 (setup\lib\libavcodec.a, libavutil.a), built with only the H.264 decoder and parser - LGPL-2.1 or
   later, setup\lib\FFmpeg-COPYING.LGPLv2.1. Source: https://ffmpeg.org/releases/ffmpeg-4.4.5.tar.xz; the build
   recipe is launcher/scripts/build-ffmpeg.sh in the port's repository. The game is linked on your PC from the
@@ -32,13 +34,38 @@ BaiserPortableRenderer (setup\lib\libbaiser.a, libbaiser_prims.a), the GPU rende
   https://github.com/vVKamiVv/BaiserPortableRenderer
 SDL 3.4.22 (setup\lib\libSDL3.a) - zlib licence. https://libsdl.org
 Basis Universal 2.0.3 (in setup\lib\libbaiser_deps.a) - Apache-2.0. https://github.com/BinomialLLC/basis_universal
+  Inside it: the zstd decoder, Copyright (c) Meta Platforms, Inc. and affiliates - BSD-3-Clause,
+  https://github.com/facebook/zstd
 miniz 3.1.2 (in setup\lib\libbaiser_deps.a) - MIT. https://github.com/richgel999/miniz
 bcdec (in setup\lib\libbaiser_deps.a) - MIT or Unlicense. https://github.com/iOrange/bcdec
 
+On Linux and macOS (setup/)
+---------------------------
+The same software, with these differences:
+- BaiserPortableRenderer, SDL, Basis Universal, miniz, bcdec and FFmpeg are together in one shared library,
+  setup/lib/libpersona_runtime.so (Linux) or libpersona_runtime.dylib (macOS), which setup copies beside the game.
+- FFmpeg's build recipe is the FFmpeg step of .github/workflows/release-unix.yml in the port's repository. To use a
+  changed FFmpeg, build libpersona_runtime with it from that repository, as the workflow's next step does
+  (-DPERSONA_RUNTIME_SHARED=ON, -DFFMPEG_DIR), and put it in place of the one beside the game.
+- zig carries no mingw-w64. On Linux it has the GNU C Library's headers and start-up code (LGPL-2.1 or later, and the
+  licences in setup/zig/lib/libc/glibc/LICENSES, https://www.gnu.org/software/libc/) and the Linux kernel's headers
+  (GPL-2.0 WITH Linux-syscall-note, https://www.kernel.org); on macOS, Apple's system headers (mostly the Apple
+  Public Source License 2.0, https://opensource.apple.com).
+
 In the launcher
 ---------------
-Tauri 2 and the Rust crates it is built from - MIT or Apache-2.0. https://tauri.app
-RustCrypto aes, cbc, sha1, sha2 - MIT or Apache-2.0. https://github.com/RustCrypto
-windows-rs (windows-registry, windows-sys) - MIT or Apache-2.0. https://github.com/microsoft/windows-rs
+Tauri 2 and its plugins - MIT or Apache-2.0. https://tauri.app
+RustCrypto aes, cbc, ctr, md-5, sha1, sha2 - MIT or Apache-2.0. https://github.com/RustCrypto
+windows-rs (windows, windows-registry, windows-sys) - MIT or Apache-2.0. https://github.com/microsoft/windows-rs
+serde and serde_json - MIT or Apache-2.0. https://github.com/serde-rs
+zip - MIT. https://github.com/zip-rs/zip2
+sevenz-rust2 and lzma-rust2 - Apache-2.0. https://github.com/hasenbanck
+reqwest - MIT or Apache-2.0. https://github.com/seanmonstar/reqwest
+rustls - Apache-2.0, ISC or MIT. https://github.com/rustls/rustls
+ring - Apache-2.0 and ISC. https://github.com/briansmith/ring
+The Rust crates these are built from - most are MIT or Apache-2.0; others are ISC, BSD-3-Clause, Zlib, Unicode-3.0 or
+  bzip2-1.0.6, and cssparser, cssparser-macros, dtoa-short, selectors and option-ext are under the Mozilla Public
+  License 2.0. launcher/Cargo.lock in the port's repository lists every crate and version; the source of each is at
+  https://crates.io.
 Jost (Copyright 2020 The Jost Project Authors) and Barlow Condensed (Copyright 2017 The Barlow Project Authors) -
   SIL Open Font License 1.1, the launcher's ui/fonts/*-OFL.txt in the port's repository.

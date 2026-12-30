@@ -6,7 +6,8 @@
 //! 3. `allegrexrecomp emit` turns it into C; `allegrexrecomp relocate` writes the image the game loads.
 //! 4. The bundled C compiler builds the C, one file per core at a time, and links it with the port's
 //!    own code (prebuilt beside the launcher) into `persona.exe`.
-//! 5. The ISO is copied in, since the game reads its data from it.
+//! 5. The ISO is copied in, since the game reads its data from it, or moved over from the old game when building
+//!    again from the copy kept there.
 //!
 //! Mods that change the EBOOT's code or the whole disc are applied before step 3 (`apply_mods`): xdelta patches
 //! (`xdelta.rs`) to the disc image, which becomes `Persona.modded.iso` beside the player's own, then to the
@@ -15,14 +16,14 @@
 //! the code, the one higher in Mods keeps it, and `game/mod-conflicts.txt` says so.
 //!
 //! Compiled objects are kept in `<home>/.objcache/`, named by a hash of the code and the flags, so a setup
-//! run again only compiles what changed. Everything else is written to `<home>/.setup/` and moved into
-//! `<home>/game/` only when every step
-//! succeeded; the staging folder is removed on failure too.
+//! run again only compiles what changed; the compiler's own cache is `<home>/.zigcache/`. Everything else is
+//! written to `<home>/.setup/` and moved into `<home>/game/` only when every step succeeded; the staging folder is
+//! removed on failure too.
 //!
-//! The compiler's command lines come from `setup/build.json` beside the launcher, written by the
-//! release script with the flags the port's own build uses:
-//! `{"compile": [...], "link": [...]}`, where `{setup}` is that folder, `{src}`/`{obj}` a file's
-//! source and object, `{gen}` the folder of generated C, `{objs}` every object (expanded to one
+//! The compiler's command lines come from `setup/build.json` beside the launcher, written by
+//! scripts/setup-kit.ps1 (Windows) or setup-kit.sh with the flags the port's own build uses:
+//! `{"compile": [...], "link": [...], "copy": [...]}`, where `copy` (Linux and macOS) lists files put
+//! beside the program, `{setup}` is that folder, `{src}`/`{obj}` a file's source and object, `{gen}` the folder of generated C, `{objs}` every object (expanded to one
 //! argument each) and `{out}` the program.
 
 use serde::Deserialize;

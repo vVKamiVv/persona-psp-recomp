@@ -42,7 +42,7 @@ function show(name) {
   if (name === 'gamebanana' && !gb.items.length) gbLoad(true);
 }
 
-// --- Graphics rows: each maps to one setting (src/home.rs Settings) ---
+// --- Options rows: each maps to one setting (src/home.rs Settings) ---
 const ROWS = [
   { key: 'scale', name: 'Resolution scale', hint: 'Times the PSP’s 480×272',
     opts: [['Auto', 0], ['2×', 2], ['4×', 4], ['8×', 8]],
@@ -480,7 +480,7 @@ function wire() {
     $('update-go').disabled = $('update-check').disabled = true;
     say('Downloading the update…');
     try {
-      await invoke('install_update');   // the new Setup takes over and this launcher closes
+      await invoke('install_update');   // Windows: the new Setup takes over; Linux and macOS: replaced in place, then restarted
     } catch (e) {
       $('update-go').disabled = $('update-check').disabled = false;
       say('Could not update: ' + e);
@@ -633,7 +633,7 @@ async function gbLoad() {
   }
 }
 
-// The mod an entry's file (`file`) or link (`link`) was installed as, from its persona-mod.json (src/mods.rs Origin).
+// The mod an entry's file (`file`) or link (`key`) was installed as, from its persona-mod.json (src/mods.rs Origin).
 // A link is told apart by its address's key (src/gamebanana.rs link_key), not its place in the entry's list.
 const gbInstalled = (model, id, file, key) => state?.mods.find((m) => m.origin && m.origin.model === model && m.origin.id === id
   && (file === undefined || (file === null ? m.origin.key === key : m.origin.file === file)));

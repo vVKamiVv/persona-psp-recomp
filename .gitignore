@@ -13,13 +13,14 @@ extracted/
 
 # Decryption keys
 *keys*.txt
-!**/psp_keys.example.txt
 
 # C generated from the game's code: derived from the game, never committed (this repo is public).
 generated/
 
 # Build output
 build/
+/launcher/kit/
+/launcher/node_modules/
 out/
 .vs/
 *.exe
@@ -30,8 +31,6 @@ __pycache__/
 
 # Local planning notes
 docs/plan-gpu-60fps.md
-/launcher/kit/
-/launcher/node_modules/
 
 # RetroAchievements sign-in token, made by persona --ra-login
 retroachievements.json

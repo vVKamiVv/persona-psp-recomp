@@ -38,17 +38,18 @@ sevenz-rust2 = "0.30"
 # client and TLS the updater already brings in
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider", "system-proxy", "http2"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
+# GameBanana's file checksums, and MEGA's decryption
 md-5 = "0.10"
+ctr = "0.9"
 # xdelta3 patches applied before the build (src/xdelta.rs): their LZMA-compressed sections are LZMA2 in xz
 lzma-rust2 = { version = "0.15", default-features = false, features = ["std"] }
-ctr = "0.9"
 
 [target.'cfg(windows)'.dependencies]
-# the game ends with the launcher (src/play.rs)
 # the installer's Installed apps entry (src/install.rs)
 windows-registry = "0.6"
 # shortcuts through IShellLinkW: Unicode paths, which WScript.Shell turns into the ANSI code page (src/install.rs)
 windows = { version = "0.62", features = ["Win32_UI_Shell", "Win32_System_Com"] }
+# the game ends with the launcher (src/play.rs)
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
 
 [features]

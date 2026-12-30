@@ -3,10 +3,10 @@
  * A save lives at <root>/ms/PSP/SAVEDATA/<gameName><saveName>/<fileName>, the
  * memory-stick layout, unencrypted, with the save's list text (the 0x504-byte
  * sfoParam: title, savedataTitle, detail) beside it in PARAM.BIN instead of a
- * PARAM.SFO. Persona uses four modes: AUTOLOAD/AUTOSAVE of its system file
- * (saveName "SYSI") and LISTLOAD/LISTSAVE of the slots "0000".."00NN" it passes
- * in saveNameList. The list modes show a slot picker (src/overlay_persona.c)
- * that starts where the param's focus field says, as the firmware does;
+ * PARAM.SFO. Persona uses seven modes: AUTOLOAD/AUTOSAVE of its system file
+ * (saveName "SYSI"), SAVE/LOAD/AUTODELETE of its suspend save ("CNTI"), and
+ * LISTLOAD/LISTSAVE of the slots "0000".."00NN" it passes in saveNameList.
+ * The list modes show a slot picker (src/overlay_persona.c) that starts where the param's focus field says, as the firmware does;
  * overwriting asks first, and the firmware's "Saving…" and "Save completed."
  * screens (and loading's) follow the choice. */
 #include <psprecomp/cpu.h>

@@ -78,9 +78,9 @@ static void encounter_steps(void) {
 static struct { double at, hold; uint32_t buttons; } g_script[MAX_PRESSES];
 static int g_npress, g_next, g_held = -1;
 
-/* PERSONA_LIVE=<file>: a running headless game reads lines appended to the file,
- * so a run can be steered step by step. "down/2" or "cross" queues a press after
- * the ones already queued, "wait 1.5" leaves a gap, "shot" saves the screen as
+/* PERSONA_LIVE=<file>: a running game, headless or in a window, reads lines appended
+ * to the file, so a run can be steered step by step. "down/2" or "cross" queues a press
+ * after the ones already queued, "wait 1.5" leaves a gap, "shot" saves the screen as
  * build/live_NNN.ppm (or in the folder PERSONA_LIVE_SHOTS names) when its turn
  * comes, "quit" ends the run. In turn as well:
  * "peek ADDR [LEN]" logs LEN bytes of guest memory (default 16, up to 256),
@@ -90,7 +90,7 @@ static int g_npress, g_next, g_held = -1;
  * while that is null), "watch ADDR"
  * logs the next 8 writes to ADDR with the guest calls in flight, "watchread ADDR"
  * each function that reads it, "dump PATH" saves the 32 MB of RAM from
- * 0x08000000. Every entry but shot and quit is logged
+ * 0x08000000. Every entry but shot, wait and quit is logged
  * as "persona: live <at>:<entry>" (a press in PERSONA_INPUT syntax). A line that
  * starts "@<at> " runs at that game time instead, so those log lines, rewritten
  * as "@<at> <entry>" in time order, replay a session exactly.
@@ -566,7 +566,7 @@ static int run(int argc, char **argv) {
             rc, (unsigned long long)psp_dispatch_calls());
 
     /* With PSPRECOMP_REAL_THREADS, module_start only starts the game's threads;
-     * they run while the boot thread keeps yielding (docs/THREADING.md). */
+     * they run while the boot thread keeps yielding (external/psprecomp/docs/THREADING.md). */
     if (seconds <= 0) {
         int (*closed)(void) = psp_window_closed;
 #ifdef PERSONA_BAISER
@@ -634,7 +634,7 @@ static int run(int argc, char **argv) {
     bpr_backend_report();
 #endif
     fflush(stderr);
-    _Exit(0); /* guest host threads are still live; skip teardown (THREADING.md) */
+    _Exit(0); /* guest host threads are still live; skip teardown (external/psprecomp/docs/THREADING.md) */
 }
 
 #ifdef PERSONA_BAISER

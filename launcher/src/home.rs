@@ -2,10 +2,13 @@
 //!
 //! - RecompLauncher gives a folder of its own (`RECOMPLAUNCHER_DATA`, see `recomp.rs`).
 //! - A `portable.txt` beside the launcher keeps everything in `data/` there.
-//! - Otherwise `%APPDATA%\Persona PSP Recomp` (Windows) or `$XDG_DATA_HOME/persona-psp-recomp`.
+//! - Otherwise `%APPDATA%\Persona PSP Recomp` (Windows), `~/Library/Application Support/Persona PSP Recomp` (macOS)
+//!   or `$XDG_DATA_HOME/persona-psp-recomp`, by default in `~/.local/share` (Linux).
 //!
-//! Layout: `settings.json`, `game/` (persona.exe, EBOOT.reloc.prx, Persona.iso, version.txt),
-//! `ms/PSP/SAVEDATA/` (the game's saves: the game's root is the home, so `ms0:` lands here), `logs/`.
+//! Layout: `settings.json`, `retroachievements.json` (the sign-in token), `game/` (persona.exe, EBOOT.reloc.prx,
+//! Persona.iso, version.txt, mods.txt; with some mods also Persona.modded.iso and mod-conflicts.txt), `mods/`,
+//! `ms/PSP/SAVEDATA/` (the game's saves: the game's root is the home, so `ms0:` lands here), `logs/`. The setup's and
+//! the downloads' working folders start with a dot: `.setup/`, `.objcache/`, `.zigcache/`, `.downloads/`.
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -46,8 +49,8 @@ pub fn saves_dir(home: &Path) -> PathBuf {
     home.join("ms").join("PSP").join("SAVEDATA")
 }
 
-/// The game is built, by this version of the launcher: after an update it is built again (from the copy of the
-/// disc image it keeps, see `saved_iso`), so the new launcher's code is what runs.
+/// This version's game is built, with the EBOOT and disc mods that are on now. After an update, or once those mods
+/// change, it is built again (from the copy of the disc image it keeps, see `saved_iso`), so what runs is current.
 pub fn is_set_up(home: &Path) -> bool {
     is_built(home) && !mods_changed(home)
 }
@@ -162,8 +165,8 @@ impl Default for Settings {
     }
 }
 
-/// The settings, or the defaults. A file that can't be read as settings is kept as `settings.json.bad` rather than
-/// written over by the next save.
+/// The settings, or the defaults. A file that can't be read as settings is kept as `settings.json.bad-<seconds>` rather
+/// than written over by the next save.
 pub fn load(home: &Path) -> Settings {
     let path = home.join("settings.json");
     let Ok(b) = std::fs::read(&path) else { return Settings::default() };

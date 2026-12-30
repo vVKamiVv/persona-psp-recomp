@@ -31,7 +31,7 @@ Source: a dump of the retail disc, `Shin Megami Tensei - Persona.iso`.
 - `USRDIR/datapack.bin` — holds GIM textures (`MIG.00.1PSP` magic).
 - `USRDIR/sdata/bgm*.at3`, `end_*.at3` — ATRAC3 music (45 tracks). `SE_*.BIN` — sound
   effect banks, which probably go through sceSas.
-- `USRDIR/MOVIE/MV*.pmf` — 62 PSMF movies (H.264 + ATRAC3plus), ~560 MB, most of the disc.
+- `USRDIR/MOVIE/MV*.pmf` — 44 PSMF movies (H.264 + ATRAC3plus), 439 MB, about half the disc.
 - `ICON1.PMF` — the XMB preview video. The recomp does not need it.
 
 So the runtime must provide: GE graphics, sceAtrac (ATRAC3), sceSas, sceMpeg/PSMF,
@@ -590,10 +590,10 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - So the logic is fixed-step, one update per frame, and the game aims for 60 fps. In
       PPSSPP at real time the intro and title run at 60 frames a second and the Mikage
       Hospital field at 40 (standing and walking), sampled from the frame counter. The port
-      runs the field at about 60 frames per second of emulated time (game frame counter against
-      the virtual clock, not script time), so the field plays up
-      to 1.5 times as fast as in PPSSPP. Walking speed in the city is per update (item 29).
-      Item 46 (2026-12-06) measures the port at 40 there too.
+      then ran the field at about 60 frames per second of emulated time (game frame counter against
+      the virtual clock, not script time), up to 1.5 times as fast as PPSSPP. Item 46 (2026-12-06)
+      measures the port at 40 there, the same as PPSSPP. Walking speed in the city is per update
+      (item 29).
     - VRAM: two 8888 framebuffers at 0x000000 and 0x088000 (stride 512), one 16-bit depth
       buffer at 0x110000. No texture or CLUT is read from VRAM in any scene, so nothing renders
       to a texture. Movies decode to main RAM (0x08D19010 and 0x08DA1010, alternating, 480x272,
@@ -727,9 +727,9 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       listed in building.md. Headless pictures at 10, 20 and 30 s of game time were byte-identical
       to the Windows build's. Not yet tested on Linux: the window, and sound through speakers.
       Without `PERSONA_BAISER` a window still needs Windows (psprecomp's Win32 window).
-    - macOS: Persona is not built or run there. BaiserPortableRenderer built and passed its
-      tests once on a macOS CI runner (commit dd253e0), the only macOS compile check so far; its
-      CI now runs on Windows and Ubuntu only.
+    - macOS: at this point only BaiserPortableRenderer had been built there, once, on a CI runner
+      (commit a4bb364). Since item 52 the port is built and tested on macOS in CI and ships as a
+      macOS app; it has not been played there.
 39. **A GPU renderer, optional** (2026-12-05). The SDL3 build (`PERSONA_BAISER_DIR`) now links
     BaiserPortableRenderer's `baiser` library (before: `baiser_platform`), a backend for
     psprecomp's GE interpreter (`psprecomp/render.h`). `PERSONA_RENDERER=baiser` turns it on in
@@ -750,8 +750,8 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       20 frames above `BPR_CHECK_MIN` (default 1), from frame `BPR_CHECK_FROM` on, as
       `fNNNNNN_gpu.ppm` and `fNNNNNN_sw.ppm` pairs.
     - The headless report ends with a `bpr:` line: render targets, pipelines, textures not drawn,
-      primitives drawn in software (a mip level past 1024 texels, a projected vertex at q <= 0,
-      a primitive past its target's stride; Persona's scenes send none), runs that read their
+      primitives drawn in software (the few cases listed in item 50; Persona's scenes send none),
+      runs that read their
       target, pictures and depth buffers copied back to VRAM (with the pixels unlike the
       software's under `BPR_CHECK`) and texture-pack images let go for the budget. (A primitive too long for one batch, over 10,920 vertices, was
       once skipped and counted there; since 2026-12-06 it is split into pieces.)
@@ -1140,7 +1140,10 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       before the next GPU draw. Item 44's switch to software drawing for the rest of the run is
       gone. A frame with such a primitive isn't drawn again by smoothing. Later in this item
       the GPU took over all of these but three: a projected vertex with q <= 0, a mip level past
-      1024 texels and a primitive past its target's stride.
+      1024 texels and a primitive past its target's stride. Since BaiserPortableRenderer 0.2.0 it
+      draws the first and the last too. Left are mip levels past 1024 texels and, past the stride, a
+      primitive as wide as the stride, one with a vertex behind the eye, or one using depth of
+      another stride.
     - Smoothing (item 42) now draws a frame that repaints only part of its buffer again, from a
       copy of the buffer taken before its first primitive (not with MSAA).
     - With MSAA the samples are resolved into the picture once, when something reads it.
@@ -1156,21 +1159,22 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       each of these features on the GPU and in software and compares them, and checks that a
       partial frame is drawn again from the picture before. A frame fails on any pixel that
       differs (the renderer takes the software's barycentrics at the PSP's size, see below); the
-      run fails on a texture not drawn or a primitive left to the software but frames 23 and
-      25's. Later frames: the doubled-alpha blend
+      run fails on a texture not drawn or a primitive left to the software (before
+      BaiserPortableRenderer 0.2.0, frames 23 and 25's were). Later frames: the doubled-alpha blend
       factors, strict depth tests between near-equal depths, and what Persona never draws (every
       texture format, 16-bit framebuffers, every blend op, the texture functions, lines and
       points, partial clears, transformed primitives, a target drawn as a texture, a 512 x 512
       target past the 480 x 272 a screen shows, the stencil from triangles that overlap each
       other, depth the GPU wrote read as a texture through VRAM's mirror at 0x04600000: the
-      renderer copies its depth back first, and the run fails unless that matches the software's;
+      renderer builds the texture on the GPU where it can, and under `BPR_CHECK` also copies its depth
+      back, and the run fails unless that matches the software's;
       a palette the GPU drew, loaded as the GE's CLOAD now reports it, through a T8 texture; mip
       levels of their own sizes with a CLUT4 palette per level, and slope mode, whose level the
-      shader now takes per pixel from w; a projected texture with a corner at q <= 0, the one
-      primitive left to the software, between GPU draws with depth, so its picture and depth
-      must come back to the GPU; a 256 x 1024 target drawn down in steps, its textures and
+      shader now takes per pixel from w; a projected texture with a corner at q <= 0, between
+      GPU draws with depth (before renderer 0.2.0 the software drew it, and its picture and depth had
+      to come back to the GPU); a 256 x 1024 target drawn down in steps, its textures and
       depth growing from 272 rows to 512 and 1024 while keeping what VRAM had; a 256-wide target
-      drawn past its stride, which the software draws as the PSP does, into the next rows). Under
+      drawn past its stride, which goes on into the next rows, as on the PSP). Under
       `BPR_CHECK` every copy-back is compared with the software's VRAM instead of written, and the
       run fails on one unlike it; a second run (`bpr_features_written`) draws with the GPU alone,
       its copy-backs written, and the VRAM the test reads back after nine frames (a 16-bit
@@ -1182,12 +1186,13 @@ project's CMake should pass `/utf-8` to avoid misread comments.
       (`bpr_features_msaa`), where the GPU samples elsewhere in each PSP pixel: a frame fails
       past a mean of 8 (the worst, filtered noise textures, is 7.3; frame 7, whose depths are
       set for the PSP's sample points, is left out), and the pictures copied back past 100,000
-      pixels unlike the software's (24,420 at 2x, 51,025 with MSAA); VRAM read back isn't hashed
+      pixels unlike the software's (24,420 at 2x, 52,229 with MSAA); VRAM read back isn't hashed
       there. With MSAA what reads the target reads the resolved samples, so there too no
-      primitive goes to the software but frames 23 and 25's, and depth is read back from a colour
-      target every pass writes beside the picture: the MSAA run fails on any depth pixel unlike
-      the software's. At 2x depth is only counted: read a quarter pixel from the software's
-      sample point, a steep slope's whole buffer is off. With MSAA no picture before is kept, so
+      primitive goes to the software, and depth is read back from a colour target every pass writes
+      beside the picture. In both runs depth is only counted: at 2x it is read a quarter pixel from
+      the software's sample point, and with MSAA the GPU (since renderer 0.1.1) draws triangles where
+      the GE puts them, without the software's 1/16 pixel nudge, so a steep slope's whole buffer is
+      off either way. With MSAA no picture before is kept, so
       the redraw of the partial frame is not checked there.
     - On a second vendor's GPU (an AMD integrated Radeon, through `BPR_LOW_POWER=1`) every
       textured frame read one texel: SDL's Direct3D 12 backend views a storage buffer as raw,
@@ -1236,7 +1241,8 @@ project's CMake should pass `/utf-8` to avoid misread comments.
         containing `<home>/mods` is rejected. A lone top-level folder inside an added mod (ignoring
         `__MACOSX`) is lifted one level unless its name is a region or disc folder (`jp`, `jpn`,
         `japan`, `pal`, `eu`, `eur`, `europe`, `psp_game`, `usrdir`, `sysdir`, `sdata`, `pack`,
-        `movie`). Mods are ordered case-insensitively by folder name, disabled ones listed in
+        `movie`). Mods are in the player's order (`Settings::mod_order`, since
+        v0.3.1), then by folder name, ignoring case; disabled ones are listed in
         `Settings::mods_off`, and enabled folder paths are passed to the game in `PERSONA_MODS`
         (one UTF-8 path per line, first mod winning a file).
       - Because Persona reads the disc by sector (`disc0:/sce_lbn<lba>_size<n>`) rather than by
@@ -1327,9 +1333,9 @@ project's CMake should pass `/utf-8` to avoid misread comments.
         `SHGetKnownFolderPath` instead of PowerShell `WScript.Shell`, which corrupted paths outside
         the ANSI code page.
     - **Metal backend and macOS GPU tests** (`.github/workflows/release-unix.yml`):
-      - `release-unix.yml` checks out `BaiserPortableRenderer` at tag `v0.1.0`, the first release
-        with a Metal backend, so Apple Silicon Macs draw on the GPU rather than falling back to
-        software.
+      - `release-unix.yml` checks out `BaiserPortableRenderer` at a release tag (v0.3.4 as of the
+        port's v0.3.8; v0.1.0 was the first with a Metal backend), so Apple Silicon Macs draw on the GPU
+        rather than falling back to software.
       - Because GitHub's macOS runners have a GPU, the macOS job in `release-unix.yml` runs the
         full `ctest` suite—including all four `bpr_features` GPU runs (`bpr_features`,
         `bpr_features_written`, `bpr_features_2x`, `bpr_features_msaa`) on Metal—while Linux
@@ -1487,8 +1493,8 @@ project's CMake should pass `/utf-8` to avoid misread comments.
     - **Tested:** `cargo test --lib` (40 passed); two GameBanana installs, a MEGA file of 87,818,705 bytes and a
       Drive file of 585,532,325 bytes; headless setups with test patches, Weaksona and Music Restoration. The
       Music Restoration build booted, loaded a SEBEC 1F save and streamed `bgm141.at3`.
-    - **Not tested yet:** Weaksona in a battle; a build with the FPS mod; the browser fallback (both direct
-      downloads worked); clicking the GameBanana tab's buttons (the same functions were called directly).
+    - **Not tested yet:** Weaksona in a battle; play in a build with the FPS mod, beyond booting it to
+      SEBEC 1F; the browser fallback (both direct downloads worked); clicking the GameBanana tab's buttons (the same functions were called directly).
       RecompLauncher has neither the GameBanana tab nor the warning dialog, so EBOOT and disc mods can be turned
       on only in the port's own launcher.
 
@@ -1507,9 +1513,10 @@ Open issues:
   primitive, where PPSSPP chooses per 2x2 pixels (dithering added in item 36; mip levels are in
   psprecomp's `docs/RENDERER.md`, "Later GE features").
 - GPU renderer (items 39, 40, 43, 44, 45): VRAM the CPU wrote stays at 480x272 detail when scaled.
-  A projected vertex with q <= 0, a mip level past 1024 texels and a primitive past its target's
-  stride are drawn by the software a primitive at a time (item 50), and a frame with one isn't
-  drawn again by smoothing. With MSAA, what reads the target or depth reads their samples' mean
+  A mip level past 1024 texels and, past the target's stride, a primitive as wide as it, behind the
+  eye or using depth of another stride are drawn by the software a primitive at a time (item 50),
+  and a frame with one isn't drawn again by smoothing. With MSAA, what reads the target or
+  depth reads their samples' mean
   at an edge, and a frame that repaints only part of its buffer isn't drawn again by smoothing
   (no copy of the picture before is kept). With
   software drawing on (`BPR_SOFTWARE`), texel reads are most of its cost.

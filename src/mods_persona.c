@@ -1,8 +1,9 @@
 /* Mods: each a folder, unpacked as it came (from GameBanana or elsewhere), read once at start.
  *  - A folder holding textures.ini is a PPSSPP texture pack; the GPU renderer layers them.
- *  - An .xdelta patch is applied to the disc file its header names (xdelta3 keeps the source's name);
- *    one made for another region's file fails its checksum and is passed over. One made for the EBOOT or
- *    the whole disc image is the launcher's, which applies it when it builds the game.
+ *  - An .xdelta or .vcdiff patch is applied to the disc file its header names (xdelta3 keeps the source's
+ *    name), or else the one its own file name gives; one made for another region's file fails its checksum
+ *    and is passed over. One made for the EBOOT or the whole disc image is the launcher's, which
+ *    applies it when it builds the game.
  *  - Any other file named like one of the disc's replaces it. Folders named for another region (JP,
  *    PAL, ...) are passed over: mods often carry a copy per region.
  * Persona reads the disc by sector (disc0:/sce_lbn..., src/io_persona.c), never by name, so a file is

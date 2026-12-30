@@ -399,7 +399,7 @@ struct Update {
     notes: String,
 }
 
-/// The newer release, if there is one; only the installed copy updates itself.
+/// The newer release, if there is one; only a copy that updates itself looks (`Program::updates`).
 #[tauri::command]
 async fn check_update(app: tauri::AppHandle) -> Result<Option<Update>, String> {
     use tauri_plugin_updater::UpdaterExt;

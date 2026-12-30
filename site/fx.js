@@ -287,7 +287,7 @@ window.PersonaFx = (() => {
   const LINES = [
     null, // the one in the page
     ['Which copy?', 'The US release for the PSP, ULUS-10432, as an .iso. The launcher checks it before it builds anything.'],
-    ['How far does it go?', 'From a new game through SEBEC. Past that the game is untested, so take care, and report what you find.'],
+    ['How far does it go?', 'From a new game through SEBEC into the other world’s St. Hermelin. Past that the game is untested, so take care, and report what you find.'],
   ];
   function dialogue() {
     const box = $('.dlg-frame');

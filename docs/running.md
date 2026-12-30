@@ -159,7 +159,7 @@ time.
     in flight), `watchread ADDR` (names each reading function, `-DPERSONA_TRACE=ON` builds only)
     and `dump PATH` (the 32 MB of RAM).
 
-  Each entry but `shot` and `quit` is logged as `persona: live <seconds>:<entry>`; a line
+  Each entry but `shot`, `wait` and `quit` is logged as `persona: live <seconds>:<entry>`; a line
   starting `@<seconds> ` runs at that game time, so the logged lines replay a session exactly.
   While 256 shots and memory entries wait, the file is not read further.
 - `PERSONA_SAVE_ROOT=<dir>` keeps a run's saves in `<dir>/ms/PSP/SAVEDATA` instead of `extracted/ms`.

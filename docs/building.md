@@ -90,7 +90,8 @@ its code is not shipped.
    builds the port with zig in `build/release-zig`, the setup kit, the portable launcher and
    `Persona-Setup.exe` (the launcher with the kit inside), checks that none of them holds a path or
    user name of the PC they were built on, signs the Setup for the updater and writes `latest.json`
-   with the version's section of [CHANGELOG.md](../CHANGELOG.md) as its notes. It then packs
+   with the bold headlines of the version's [CHANGELOG.md](../CHANGELOG.md) section, and a link to the
+   release, as its notes. It then packs
    `Persona-<version>-windows-x64.zip` (the launcher, `setup\`, `recomplauncher.json`, LICENSE and
    THIRD-PARTY.txt) and writes `SHA256SUMS.txt` (without `latest.json`, which the Linux and macOS
    workflow rewrites). The version comes from `launcher/Cargo.toml`, and [CHANGELOG.md](../CHANGELOG.md)

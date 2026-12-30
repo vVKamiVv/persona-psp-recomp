@@ -337,9 +337,6 @@ pub fn keep_download(file: &Path, downloads: &Path) -> Option<PathBuf> {
 mod tests {
     use super::*;
 
-    /// Real downloads into PERSONA_DL_HOME, through the Install buttons' code: GameBanana files by
-    /// "Model:entry:file" in PERSONA_DL_GB (comma-separated), and "Model:entry:index" links in PERSONA_DL_LINKS.
-    /// Skipped without PERSONA_DL_HOME.
     #[test]
     fn a_kept_download_never_replaces_a_file() {
         let d = std::env::temp_dir().join(format!("persona-keep-{}", std::process::id()));
@@ -355,6 +352,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// Real downloads into PERSONA_DL_HOME, through the Install buttons' code: GameBanana files by
+    /// "Model:entry:file" in PERSONA_DL_GB (comma-separated), and "Model:entry:index" links in PERSONA_DL_LINKS.
+    /// Files already downloaded are added from "file|name" in PERSONA_DL_ADD. Skipped without PERSONA_DL_HOME.
     #[test]
     fn downloads_for_real() {
         let Ok(home) = std::env::var("PERSONA_DL_HOME") else {

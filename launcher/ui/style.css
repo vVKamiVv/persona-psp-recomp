@@ -1,5 +1,5 @@
 /* Velvet Window: the launcher's look, from the project's design (night violet, plum, a turning moon). */
-/* Jost (variable, 300 to 500) and Barlow Condensed, SIL OFL 1.1 (fonts/*-OFL.txt), latin subsets. */
+/* Jost (variable; weights 300 to 500 used) and Barlow Condensed, SIL OFL 1.1 (fonts/*-OFL.txt), latin subsets. */
 @font-face { font-family: Jost; src: url(fonts/Jost.woff2) format("woff2"); font-weight: 300 500; font-display: swap; }
 @font-face { font-family: "Barlow Condensed"; src: url(fonts/BarlowCondensed-Medium.woff2) format("woff2"); font-weight: 500; font-display: swap; }
 @font-face { font-family: "Barlow Condensed"; src: url(fonts/BarlowCondensed-SemiBold.woff2) format("woff2"); font-weight: 600; font-display: swap; }
@@ -129,7 +129,7 @@ main { position: relative; z-index: 1; flex: 1 1 auto; min-height: 0; }
 .slot.latest .slot-tag { color: var(--green); }
 .empty { color: var(--mute); padding: 20px 0; }
 
-/* Graphics */
+/* Setting rows: Options, Sound, Mods */
 .rows { display: flex; flex-direction: column; gap: 6px; }
 .row { display: flex; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--card-line); padding: 0 12px 0 0; min-height: 52px; }
 .row.sel { background: var(--chip); border-color: var(--pink); }

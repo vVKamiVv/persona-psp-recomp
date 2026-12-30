@@ -84,7 +84,7 @@ choice applies the next time you press Play. The idea comes from Megaflan's
 40 frames a second, unevenly; the choices are a steady 30, 20 like the PlayStation original, or 60. The game moves
 a set step each frame, so 60 also doubles the walking speed. The idea comes from Quantum_Dog's
 [Persona 1 FPS mod](https://gamebanana.com/mods/534851); this setting uses none of its files. The mod itself can
-be built into the game as an EBOOT mod, but that has not been tested.
+be built into the game as an EBOOT mod; such a build starts, but has not been played through.
 
 **Sound** has its own screen in the launcher, with sliders for the overall volume, music, sound effects and movies.
 You can also turn off the echo on effects. If the sound crackles, try the larger sound buffer; everything is then
@@ -94,17 +94,17 @@ heard slightly later. Changes apply the next time you press Play.
 
 ## What the port adds
 
-<img src="docs/readme/features.svg" width="100%" alt="8×: the GPU renderer draws up to 8 times the PSP's 480×272, with MSAA and no dithering. 60+: in-between frames follow the game's own camera on displays above 60 Hz. 0.997: at 1× the GPU draws what the software renderer does, which matches PPSSPP across 78 scenes. Import: saves from PPSSPP can be imported.">
+<img src="docs/readme/features.svg" width="100%" alt="8×: the GPU renderer draws up to 8 times the PSP's 480×272, with MSAA and no dithering. 60+: in-between frames follow the game's own camera on displays above 60 Hz. 0.997: at 1× the GPU draws what the software renderer does, which matches PPSSPP across 21 scenes. Import: saves from PPSSPP can be imported.">
 
 <img src="docs/readme/stripes.svg" width="100%" alt="">
 
 ## Status
 
-*How far the moon has turned.* Last tested 2026-12-12, on Windows 11.
+*How far the moon has turned.* Last tested 2026-12-24, on Windows 11.
 
 | Area | State | Notes |
 |---|---|---|
-| **Launcher** | 🌕 Works | Install, setup from the disc image, play and uninstall. Self-update is first tried from v0.1.0 to v0.1.1. |
+| **Launcher** | 🌕 Works | Install, setup from the disc image, play and uninstall. |
 | **Boot, title screen, menus** | 🌕 Works | |
 | **Story** | 🌓 With limits | From a new game through SEBEC into the other world's St. Hermelin, the Velvet Room included. |
 | **The rest of the game** | 🌑 Not tested | Reports are welcome. |
@@ -132,7 +132,7 @@ PSP recomps can use it.
 | GPU renderer (Direct3D 12, Vulkan or Metal) | Software renderer |
 |---|---|
 | Up to 8× the resolution, with MSAA (smoothed edges) | 480×272, as on the PSP |
-| The same picture as the software at 1×, pixel for pixel | Matches PPSSPP at 0.997 over 78 scenes |
+| The same picture as the software at 1×, pixel for pixel | Matches PPSSPP at 0.997 over 78 pictures from 21 scenes |
 | Smooth gradients, anisotropic filtering, in-between frames above 60 Hz, texture packs | |
 
 All of it is set on the launcher's Options screen.
@@ -162,7 +162,8 @@ SDL3 knows works, mapped by position.
 
 **Is the game included?** No. You need your own PSP copy.
 
-**Can I play it start to finish?** Not tested past SEBEC yet. Reports are welcome.
+**Can I play it start to finish?** Not tested yet. It works from a new game through SEBEC into the other world's
+St. Hermelin; the rest hasn't been tried. Reports are welcome.
 
 **Why recompile instead of emulate?** The game runs as a native program, which leaves room for higher
 resolutions and frame rates.
@@ -175,7 +176,8 @@ can't be shared.
 **Linux, Steam Deck or Mac?** Yes: an AppImage for Linux and an app for Apple Silicon Macs, both new and
 not played through yet.
 
-**How can I help?** Play past SEBEC and [report](https://github.com/vVKamiVv/persona-psp-recomp/issues) what breaks.
+**How can I help?** Play past the other world's St. Hermelin and
+[report](https://github.com/vVKamiVv/persona-psp-recomp/issues) what breaks.
 
 <img src="docs/readme/stripes.svg" width="100%" alt="">
 

@@ -409,7 +409,7 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The name `add` gives a mod: its folder's, or its archive's without the extension.
+/// The name a mod gets when the player adds it: its folder's, or its archive's without the extension.
 pub fn name_for(source: &Path) -> String {
     let stem = if source.is_dir() { source.file_name() } else { source.file_stem() };
     clean_name(&stem.unwrap_or_default().to_string_lossy())
