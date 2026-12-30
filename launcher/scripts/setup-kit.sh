@@ -56,6 +56,18 @@ ach="$root/external/RecompAchievements"
 cp "$ach/LICENSE" "$out/lib/RecompAchievements-LICENSE.txt"
 cp "$ach/sdk/third_party/rcheevos/LICENSE" "$out/lib/rcheevos-LICENSE.txt"
 cp "$ach/sdk/third_party/cjson/LICENSE" "$out/lib/cJSON-LICENSE.txt"
+cp "$root/external/psprecomp/LICENSE" "$out/lib/psprecomp-LICENSE.txt"
+baiser=$(sed -n 's/^PERSONA_BAISER_DIR:PATH=//p' "$build/CMakeCache.txt")
+cp "$baiser/LICENSE" "$out/lib/BaiserPortableRenderer-LICENSE.txt"
+deps="$build/_deps"
+cp "$deps/sdl3-src/LICENSE.txt" "$out/lib/SDL-LICENSE.txt"
+cp "$deps/sdl3-src/src/hidapi/LICENSE-bsd.txt" "$out/lib/hidapi-LICENSE.txt"
+cp "$deps/sdl3-src/src/video/yuv2rgb/LICENSE" "$out/lib/yuv2rgb-LICENSE.txt"
+cp "$deps/basisu-src/LICENSE" "$out/lib/BasisUniversal-LICENSE.txt"
+cp "$deps/basisu-src/NOTICE" "$out/lib/BasisUniversal-NOTICE.txt"
+cp "$deps/basisu-src/zstd/LICENSE" "$out/lib/zstd-LICENSE.txt"
+cp "$deps/miniz-src/LICENSE" "$out/lib/miniz-LICENSE.txt"
+cp "$deps/bcdec-src/LICENSE" "$out/lib/bcdec-LICENSE.txt"
 cp "$root/LICENSE" "$root/launcher/THIRD-PARTY.txt" "$out/"
 
 list() { for x; do printf ', "{setup}/lib/%s"' "$(basename "$x")"; done; }

@@ -5,7 +5,8 @@
 ### Fixed
 
 - **The list of third-party software is complete again.** `THIRD-PARTY.txt` now names every library the launcher uses
-  directly, the licences of the rest, and what differs on Linux and macOS.
+  directly, the licences of the rest, and what differs on Linux and macOS. The full licence texts of the libraries
+  the game is linked with now come with it, in the setup kit's `lib` folder.
 - **The installer shows the right size**, about 420 MB instead of 330.
 
 ## v0.3.8 (2026-12-27)

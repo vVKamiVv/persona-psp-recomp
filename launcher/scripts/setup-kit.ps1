@@ -72,6 +72,18 @@ $ach = "$root\external\RecompAchievements"
 Copy-Item -LiteralPath "$ach\LICENSE" -Destination "$lib\RecompAchievements-LICENSE.txt"
 Copy-Item -LiteralPath "$ach\sdk\third_party\rcheevos\LICENSE" -Destination "$lib\rcheevos-LICENSE.txt"
 Copy-Item -LiteralPath "$ach\sdk\third_party\cjson\LICENSE" -Destination "$lib\cJSON-LICENSE.txt"
+Copy-Item -LiteralPath "$root\external\psprecomp\LICENSE" -Destination "$lib\psprecomp-LICENSE.txt"
+$baiser = [regex]::Match($cache, "(?m)^PERSONA_BAISER_DIR:PATH=(.+)$").Groups[1].Value.Trim()
+Copy-Item -LiteralPath "$baiser\LICENSE" -Destination "$lib\BaiserPortableRenderer-LICENSE.txt"
+$deps = "$BuildDir\_deps"
+Copy-Item -LiteralPath "$deps\sdl3-src\LICENSE.txt" -Destination "$lib\SDL-LICENSE.txt"
+Copy-Item -LiteralPath "$deps\sdl3-src\src\hidapi\LICENSE-bsd.txt" -Destination "$lib\hidapi-LICENSE.txt"
+Copy-Item -LiteralPath "$deps\sdl3-src\src\video\yuv2rgb\LICENSE" -Destination "$lib\yuv2rgb-LICENSE.txt"
+Copy-Item -LiteralPath "$deps\basisu-src\LICENSE" -Destination "$lib\BasisUniversal-LICENSE.txt"
+Copy-Item -LiteralPath "$deps\basisu-src\NOTICE" -Destination "$lib\BasisUniversal-NOTICE.txt"
+Copy-Item -LiteralPath "$deps\basisu-src\zstd\LICENSE" -Destination "$lib\zstd-LICENSE.txt"
+Copy-Item -LiteralPath "$deps\miniz-src\LICENSE" -Destination "$lib\miniz-LICENSE.txt"
+Copy-Item -LiteralPath "$deps\bcdec-src\LICENSE" -Destination "$lib\bcdec-LICENSE.txt"
 Copy-Item -LiteralPath "$root\LICENSE", "$root\launcher\THIRD-PARTY.txt" -Destination $OutDir
 $system = "winmm", "winhttp", "pthread", "bcrypt", "xinput9_1_0", "m", "kernel32", "user32", "gdi32", "imm32", "ole32", "oleaut32", "version", "uuid", "advapi32", "setupapi", "shell32", "dinput8", "winspool", "comdlg32"
 
