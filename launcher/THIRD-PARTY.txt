@@ -57,6 +57,11 @@ The same software, with these differences:
   licences in setup/zig/lib/libc/glibc/LICENSES, https://www.gnu.org/software/libc/) and the Linux kernel's headers
   (GPL-2.0 WITH Linux-syscall-note, https://www.kernel.org); on macOS, Apple's system headers (mostly the Apple
   Public Source License 2.0, https://opensource.apple.com).
+- The Linux AppImage and tarball also hold the libraries the launcher's window needs (WebKitGTK, GTK, GLib, GStreamer
+  and those they use), from Ubuntu 22.04's packages. usr/share/doc/<package>/copyright is each one's licence, for many
+  the LGPL, and usr/share/common-licenses has the full texts. Their source: https://packages.ubuntu.com/source/jammy/
+- The AppImage starts through the AppImage runtime (MIT, https://github.com/AppImage/type2-runtime; inside it libfuse,
+  LGPL-2.1, squashfuse, zstd, zlib and musl) and linuxdeploy's AppRun (MIT, https://github.com/linuxdeploy/linuxdeploy).
 
 In the launcher
 ---------------

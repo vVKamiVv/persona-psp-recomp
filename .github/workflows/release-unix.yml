@@ -179,6 +179,16 @@ jobs:
           chmod -R go+rX squashfs-root
           test -x squashfs-root/usr/lib/Persona/setup/zig/zig && test -x squashfs-root/usr/lib/Persona/setup/allegrexrecomp
           cp ../launcher/recomplauncher.json squashfs-root/
+          # The bundled Ubuntu libraries' licences. linuxdeploy leaves some packages out, and the licence files
+          # point to common-licenses, which other systems lack. dpkg fails, and the build with it, on a file no package owns.
+          cp -r /usr/share/common-licenses squashfs-root/usr/share/
+          find squashfs-root/usr/lib squashfs-root/usr/share/glib-2.0 -path squashfs-root/usr/lib/Persona -prune -o \
+            \( -name '*.so*' -o -name '*.gschema.xml' \) -printf '*/%f\n' | sort -u | xargs dpkg -S > owners
+          sed '/^diversion /d; s/: .*//; s/, /\n/g' owners | sed 's/:.*//' | sort -u | while read -r package; do
+            mkdir -p "squashfs-root/usr/share/doc/$package"
+            cp -L "/usr/share/doc/$package/copyright" "squashfs-root/usr/share/doc/$package/"
+          done
+          echo "Licence files of $(ls squashfs-root/usr/share/doc | wc -l) Ubuntu packages"
           head -c "$("../$image" --appimage-offset)" "../$image" > runtime
           curl -sSfL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
           echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  appimagetool" | sha256sum -c -
