@@ -68,7 +68,8 @@ cmake --build build/game --config Release --target persona
 The launcher ([launcher/](../launcher)) is a Tauri app. `cargo build --release --features release` in
 `launcher/` builds it; `cargo test --release` runs its tests. It sets the game up with the setup kit in
 `setup\` beside it: zig, the recompiler, psprecomp's headers, the port's own code compiled with zig,
-and `build.json` with the compile and link command lines. The kit is made by
+and `build.json` with the compile and link command lines. It also holds the licence texts of everything in the kit and
+the launcher (`launcher/scripts/rust-licenses.py` collects the Rust packages', and needs Python 3). The kit is made by
 `launcher/scripts/setup-kit.ps1 -BuildDir <build> -Zig <zig folder> -OutDir <new folder>` from a zig
 build of the port with the GPU renderer and an FFmpeg from `build-ffmpeg.sh` (below):
 

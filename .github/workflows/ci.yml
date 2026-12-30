@@ -67,3 +67,7 @@ jobs:
         run: cargo test --release
       - name: Build
         run: cargo build --release --features release
+      # Stops when a package of the launcher holds no licence text, before a release does (scripts/setup-kit.*)
+      - name: Licence texts
+        shell: bash
+        run: $(command -v python3 || command -v python) -I scripts/rust-licenses.py ../RUST-LICENSES.txt

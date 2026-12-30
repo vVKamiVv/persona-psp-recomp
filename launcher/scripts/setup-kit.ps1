@@ -10,7 +10,7 @@
     include\          psprecomp's headers, which the generated C includes
     lib\              the port's own code, already compiled: its objects and static libraries
     build.json        the compile and link command lines (see launcher/src/setup.rs)
-    LICENSE, THIRD-PARTY.txt  the port's licence and every other part's
+    LICENSE, THIRD-PARTY.txt, RUST-LICENSES.txt  the port's licence, every other part's, the launcher's Rust packages'
   -BuildDir is a build made with cmake/zig-toolchain.cmake, so its objects link with what the kit compiles.
 
 .EXAMPLE
@@ -85,6 +85,8 @@ Copy-Item -LiteralPath "$deps\basisu-src\zstd\LICENSE" -Destination "$lib\zstd-L
 Copy-Item -LiteralPath "$deps\miniz-src\LICENSE" -Destination "$lib\miniz-LICENSE.txt"
 Copy-Item -LiteralPath "$deps\bcdec-src\LICENSE" -Destination "$lib\bcdec-LICENSE.txt"
 Copy-Item -LiteralPath "$root\LICENSE", "$root\launcher\THIRD-PARTY.txt" -Destination $OutDir
+python -I "$root\launcher\scripts\rust-licenses.py" "$OutDir\RUST-LICENSES.txt"
+if ($LASTEXITCODE) { throw "The Rust packages' licences could not be collected (exit code $LASTEXITCODE)." }
 $system = "winmm", "winhttp", "pthread", "bcrypt", "xinput9_1_0", "m", "kernel32", "user32", "gdi32", "imm32", "ole32", "oleaut32", "version", "uuid", "advapi32", "setupapi", "shell32", "dinput8", "winspool", "comdlg32"
 
 $target = "zig/zig.exe", "-target", "x86_64-windows-gnu"

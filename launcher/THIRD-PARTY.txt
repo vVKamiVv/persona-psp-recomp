@@ -71,7 +71,9 @@ rustls - Apache-2.0, ISC or MIT. https://github.com/rustls/rustls
 ring - Apache-2.0 and ISC. https://github.com/briansmith/ring
 The Rust crates these are built from - most are MIT or Apache-2.0; others are ISC, BSD-3-Clause, Zlib, Unicode-3.0 or
   bzip2-1.0.6, and cssparser, cssparser-macros, dtoa-short, selectors and option-ext are under the Mozilla Public
-  License 2.0. launcher/Cargo.lock in the port's repository lists every crate and version; the source of each is at
-  https://crates.io.
+  License 2.0. RUST-LICENSES.txt in the setup kit lists every one with its version and licence text, those above too;
+  the source of each is at https://crates.io.
+Microsoft's WebView2 loader (on Windows, in the webview2-com-sys crate) - BSD-3-Clause, in RUST-LICENSES.txt.
+  https://www.nuget.org/packages/Microsoft.Web.WebView2
 Jost (Copyright 2020 The Jost Project Authors) and Barlow Condensed (Copyright 2017 The Barlow Project Authors) -
   SIL Open Font License 1.1, the launcher's ui/fonts/*-OFL.txt in the port's repository.

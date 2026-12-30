@@ -8,7 +8,7 @@
 #   lib/              the port's own code, already compiled: its objects, its static libraries, and
 #                     libpersona_runtime (the renderer, SDL3 and FFmpeg), which setup copies beside the game
 #   build.json        the compile and link command lines (see launcher/src/setup.rs)
-#   LICENSE, THIRD-PARTY.txt  the port's licence and every other part's
+#   LICENSE, THIRD-PARTY.txt, RUST-LICENSES.txt  the port's licence, every other part's, the launcher's Rust packages'
 # <build dir> is a build configured with -DPERSONA_RUNTIME_SHARED=ON, the renderer and FFmpeg.
 #   launcher/scripts/setup-kit.sh <build dir> <zig dir> <out dir>
 set -eu
@@ -69,6 +69,7 @@ cp "$deps/basisu-src/zstd/LICENSE" "$out/lib/zstd-LICENSE.txt"
 cp "$deps/miniz-src/LICENSE" "$out/lib/miniz-LICENSE.txt"
 cp "$deps/bcdec-src/LICENSE" "$out/lib/bcdec-LICENSE.txt"
 cp "$root/LICENSE" "$root/launcher/THIRD-PARTY.txt" "$out/"
+python3 -I "$root/launcher/scripts/rust-licenses.py" "$out/RUST-LICENSES.txt"
 
 list() { for x; do printf ', "{setup}/lib/%s"' "$(basename "$x")"; done; }
 cat > "$out/build.json" <<EOF
